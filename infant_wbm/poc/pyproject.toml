@@ -1,0 +1,39 @@
+[project]
+name = "pku-poc"
+version = "0.1.0"
+description = "Graph-learning programme on exact LP defect atlases of human metabolism, examined on PKU"
+requires-python = ">=3.12,<3.13"
+license = "GPL-3.0-or-later"
+dependencies = [
+  "pku-wbm",
+  "torch==2.12.1",
+  "torch-geometric==2.8.1",
+  "optuna==5.1.0",
+  "captum==0.9.0",
+  "datashader==0.19.1",
+  "colorcet>=3.1",
+  "python-igraph==1.0.0",
+  "umap-learn==0.6.0",
+  "scikit-learn>=1.6",
+  "rdkit==2026.9.3",
+  "pyarrow>=16",
+  "pandas>=2.2",
+  "scipy>=1.13",
+  "matplotlib>=3.9",
+  "pyyaml>=6",
+  "swiglpk>=5",
+  "pytest>=8",
+]
+
+[tool.uv.sources]
+pku-wbm = { path = "..", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pku_poc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

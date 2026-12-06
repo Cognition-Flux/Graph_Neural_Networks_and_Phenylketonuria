@@ -1,0 +1,115 @@
+# Graph-learning programme on exact LP defect atlases (PKU). Pre-registered constants.
+# The run copies this file into its directory and records its SHA-256 before Phase 2; later changes go to
+# DEVIATIONS.md. Plan: ~/.claude/plans/temporal-humming-glacier.md.
+
+seed: 20261206
+
+networks:
+  redhuman:
+    path: COBRA_models/GEM_Recon3_thermocurated_redHUMAN_AA.mat   # relative to the repository root
+  humangem:
+    path: Human-GEM/model/Human-GEM.mat                            # relative to $PKU_WBM_DATA/raw
+  wholebody:
+    path: dataverse/SGQUEH_female_infant_WBMs/female_day_1.mat      # relative to $PKU_WBM_DATA/raw
+
+protocol:
+  nutrient_cap: 1.0          # uptake bound of every nutrient; everything else is 0 or +-inf (cap-free medium)
+  growth_floor: 0.5          # biomass >= floor * max
+  min_frac: 0.75             # healthy arm: s * sum_R v >= min_frac * z
+  zmin: 1.0e-7
+  marker_wmin: 1.0           # markers need a finite wild-type maximum W >= 1 (keeps h, d in [-1, 1])
+  changed_tol: 1.0e-5        # |delta| in normalised units that counts as a change
+  lp_tol: 1.0e-7             # HiGHS primal/dual feasibility tolerance, passed explicitly
+  lp_time_limit_s: 30
+
+markers:
+  n_panel: 120
+  n_panel_fallback: 100      # if the pilot projects the atlas at more than table_cap_projected_min
+  table_cap_projected_min: 28
+  focus_redhuman: [phe_L_e, tyr_L_e, phpyr_e, phlac_e, pac_e, pheacgln_e, 2hyoxplac_e, 34hpp_e, 34hpl_e, 4hphac_e,
+                   hgentis_e, actyr_e, thbpt_e, dhbpt_e, CE2705_e, HC01361_e, 34dhphe_e, dopa_e, nrpphr_e, trp_L_e,
+                   5htrp_e, srtn_e, leu_L_e, ile_L_e, val_L_e, met_L_e, cit_L_e, arg_L_e, orn_e, gly_e, ala_L_e,
+                   glu_L_e, gln_L_e, pro_L_e, crn_e, ivcrn_e, c5dc_e, c8crn_e, c10crn_e, pmtcrn_e, urea_e, nh4_e,
+                   fum_e, acac_e, bhb_e, lac_L_e, pyr_e]
+  # Human-GEM markers are matched by metabolite name in compartment e
+  focus_humangem: [L-phenylalanine, L-tyrosine, phenylpyruvate, phenyllactate, phenylacetate, phenylacetylglutamine,
+                   2-hydroxyphenylacetate, 4-hydroxyphenylpyruvate, homogentisate, tetrahydrobiopterin,
+                   dihydrobiopterin, L-DOPA, dopamine, L-tryptophan, serotonin, L-leucine, L-isoleucine, L-valine,
+                   L-methionine, citrulline, L-arginine, ornithine, glycine, L-alanine, L-glutamate, L-glutamine,
+                   L-proline, carnitine, urea, fumarate, L-lactate, pyruvate]
+  pku_family: [phe_L_e, phpyr_e, phlac_e, pac_e, pheacgln_e, 2hyoxplac_e]
+  tyr: tyr_L_e
+  hpp: 34hpp_e
+  bh4: thbpt_e
+  bh2: dhbpt_e
+  qbh2: CE2705_e
+
+exam:
+  subsystems: [Phenylalanine metabolism, Tetrahydrobiopterin metabolism]
+  named_genes: {PAH: "5053", GCH1: "2643", PTS: "5805", SPR: "6697", QDPR: "5860", PCBD1: "5092"}
+  named_genes_humangem: {PAH: ENSG00000171759, GCH1: ENSG00000131979, PTS: ENSG00000150787, SPR: ENSG00000116096,
+                         QDPR: ENSG00000151552, PCBD1: ENSG00000166228}
+  quarantine_cosine: 0.8
+  quarantine_anchors: [PAH, QDPR, PCBD1, GCH1]
+
+splits:
+  identical_label_tol: 1.0e-6
+  test_c_exclude_subsystems: [Phenylalanine metabolism, Tetrahydrobiopterin metabolism, Tyrosine metabolism]
+  test_c_min_defects_per_subsystem: 8
+  test_c_target: [40, 60]
+  test_b_frac: 0.15
+  val_frac: 0.10
+  dissimilar_cosine: 0.9
+  humangem: {n_defects: 200, n_markers: 50, test: 60, few_shot_k: [10, 30, 100]}
+
+labels:
+  task_size: 8
+  nproc: 12
+  nproc_beside_gpu: 8
+  table_time_cap_min: 30
+  l2: {n_perturbations: 3000, set_size: [1, 6], frac_forced: 0.5, markers_per_perturbation: 24}
+  l4: {n_pairs: 30, near_candidates: 300, random_candidates: 100, top_per_method: 50, near_steps: 3}
+  l5: {rounds: 2, per_round: 1500, pool: 5000}
+
+model:
+  backbone: {family: stoichnet, layers: 12, width: 64, global_node: true, gene_node: true, coef: log1p, norm: sym}
+  batch_defects: 8           # x 2 arms = 16 conditions per step
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  warmup_steps: 100
+  grad_clip: 1.0
+  loss_lambda_E: 1.0
+  run_minutes: 5             # sets the fixed step count N in preflight
+  epochs_target: 22
+
+pretraining: {minutes: 30, mask_frac: 0.15, checkpoint_every_min: 5}
+midtraining: {minutes: 25}
+search:
+  d1: {trials: 24, stoichnet_trials: 16, max_minutes_per_trial: 3, memory_guard_gb: 11}
+  d2: {trials: 10, max_minutes_per_trial: 2}
+
+evaluation:
+  response_threshold: 0.05
+  bootstrap: 2000
+  explanation_delta: 0.02
+
+criteria:   # pass conditions (design choices, not literature values)
+  H3_top_k: {true_top: 5, predicted_top: 10, min_hits: 3}
+  H3_own_rank_max: 5
+  H3_family_shift_min: 0.25
+  H3_family_residual_min: 0.05
+  H3_tyr_shift_max: -0.05
+  H3_neighbours: 10
+  H5_truth_auroc: 0.75
+  H5_truth_spearman: 0.5
+  H5_method_auroc: 0.70
+  H5_jaccard: 0.5
+  H5_untrained_gap: 0.10
+  C6_recall_vs_oracle: 0.9
+  inconclusive_val_drop: 0.05
+
+figures:
+  journal: nature            # nature | cell | science (widths checked against the current author guides)
+  dpi: 600
+  font: Arial
+  font_pt: [5, 7]

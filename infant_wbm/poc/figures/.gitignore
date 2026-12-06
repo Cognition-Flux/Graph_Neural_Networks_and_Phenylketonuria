@@ -1,0 +1,3 @@
+# Rendered figures and panels (PDF, SVG, TIFF, PNG) are build outputs: regenerate them with run_programme.py.
+*
+!.gitignore
