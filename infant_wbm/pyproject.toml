@@ -1,0 +1,52 @@
+[project]
+name = "pku-wbm"
+version = "0.1.0"
+description = "Infant whole-body metabolic models (faithful Recon3D/Harvey port and a new Human-GEM v2.1.1 build) for PKU: regeneration and upgrade of Zaunseder et al., Cell Metab 2024"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.13",
+  "pandas>=2.2",
+  "pyarrow>=16",
+  "h5py>=3.11",
+  "highspy==1.16.1",
+  "gurobipy==14.0.0",
+  "cobra==0.32.1",
+  "optlang==1.9.1",
+  "pyyaml>=6",
+  "requests>=2.32",
+  "tqdm>=4.66",
+  "matplotlib>=3.9",
+  "pdfplumber>=0.11",
+  "openpyxl>=3.1",
+  "mat-io==1.0.2",
+  "piqp>=0.5",
+  "clarabel>=0.10",
+]
+
+[project.optional-dependencies]
+organs = ["raven-toolbox==3.0.0b3"]
+uncertainty = ["hopsy==1.7.0", "PolyRound==0.5.0"]
+thermo = ["equilibrator-api==0.8.1"]
+enzyme = ["geckopy==4.0.0b3"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+workflow = ["snakemake==9.27.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pku_wbm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "data: needs the downloaded inputs under PKU_WBM_DATA (default ~/data/pku_infant_wbm)",
+  "slow: solves whole-body LPs (minutes)",
+]

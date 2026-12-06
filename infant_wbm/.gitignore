@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.snakemake/
+# data, models and results live in ~/data/pku_infant_wbm (outside git)
+data/
+*.mat
+*.parquet
+*.lp
+*.mps
+gurobi.log

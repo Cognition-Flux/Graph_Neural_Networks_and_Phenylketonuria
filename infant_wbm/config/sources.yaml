@@ -1,0 +1,271 @@
+# Every external input of the project.
+#
+# scripts/fetch_inputs.py downloads each source into $PKU_WBM_DATA/raw/<dest>. It checks the file against the
+# provider's checksum where one exists (Dataverse md5, GCS md5, Zenodo md5) and records size and SHA-256 in
+# raw/MANIFEST.tsv. Re-running skips files that are already present and valid.
+#
+# Licence notes tell you what may be redistributed. Nothing under raw/ is ever committed.
+#
+# Kinds:
+#   github_archive  tarball of a pinned commit
+#   github_files    single files at pinned commits
+#   gcs             Google Cloud Storage objects
+#   url             plain HTTPS
+#   dataverse       Harvard Dataverse dataset at a pinned version, optionally filtered
+
+sources:
+
+  # --- P1: the authors' pipeline, models, inputs and results -------------------------------------------------
+  - id: infant_wbm_paper
+    kind: github_archive
+    repo: ThieleLab/infant-WBM-paper
+    ref: 1fc4f93f0fc8bee12e3aad7234f4ae0174f1bb9d   # main, 2025-09-15
+    dest: infant-WBM-paper
+    licence: none stated; research use only, never redistributed
+    cite: Zaunseder et al., Cell Metab 36:1882 (2024)
+
+  - id: infant_day_models_female
+    kind: dataverse
+    doi: 10.7910/DVN/SGQUEH
+    version: "1.0"
+    dest: dataverse/SGQUEH_female_infant_WBMs
+    licence: CC BY-NC 4.0
+    note: 180 built day models (female_day_<d>.mat), ground truth for the day-model builder
+
+  - id: infant_day_models_male
+    kind: dataverse
+    doi: 10.7910/DVN/ECAJUW
+    version: "1.0"
+    dest: dataverse/ECAJUW_male_infant_WBMs
+    licence: CC BY-NC 4.0
+
+  # COBRA Toolbox functions and tables used by the infant pipeline, pinned to the commits current in 2022-2023.
+  # github_files are stored under <dest>/<ref[:10]>/<path>, so several versions of one file can coexist.
+  - id: cobratoolbox
+    kind: github_files
+    repo: opencobra/cobratoolbox
+    dest: cobratoolbox
+    licence: GPL-3.0
+    files:
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/physiologicalConstraintsHMDBbased.m}
+      - {ref: 855551bbb652c1b6e2dbf9fe4b395c12298e2c1d, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/physiologicalConstraintsHMDBbased.m}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/inputData/NormalBloodConcExtractedHMDB.txt}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/inputData/NormalCSFConcExtractedHMDB.txt}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/inputData/NormalUrineConcExtractedHMDB.txt}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/inputData/16_01_29_OrganWeights.xlsx}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/inputData/16_01_26_BloodFlowRatesPercentages.xlsx}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/organWeight/getOrganWeightFraction.m}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/setConstraints/standardPhysiolDefaultParameters.m}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/adjustWholeBodyRxnCoeff.m}
+      - {ref: 77c139adaf9450d55df8c32e069ef8884c4b8790, path: src/analysis/wholeBody/PSCMToolbox/io/OrganLists.m}
+      - {ref: 109241d1a6e0dda17ae9f557e386272a0f4bd820, path: src/analysis/wholeBody/PSCMToolbox/checkIEM_WBM.m}
+      - {ref: 109241d1a6e0dda17ae9f557e386272a0f4bd820, path: src/analysis/wholeBody/PSCMToolbox/getRxnsFromGene.m}
+      - {ref: 109241d1a6e0dda17ae9f557e386272a0f4bd820, path: src/reconstruction/refinement/addDemandReaction.m}
+      - {ref: 109241d1a6e0dda17ae9f557e386272a0f4bd820, path: src/analysis/coupling/coupleRxnList2Rxn.m}
+      - {ref: 109241d1a6e0dda17ae9f557e386272a0f4bd820, path: src/analysis/FBA/changeObjective.m}
+      - {ref: 31cb663243ab130b2a367bb35b55ec57e6f5dca8, path: src/analysis/wholeBody/PSCMToolbox/performIEMAnalysis.m}
+      - {ref: 9d9f942fc211218cbc994575436b98212debf243, path: src/analysis/wholeBody/PSCMToolbox/optimizeWBModel.m}
+      - {ref: 12da16a567a81685a69cb15194f1bcf8df66e042, path: src/analysis/FBA/optimizeCbModel.m}
+      - {ref: 12da16a567a81685a69cb15194f1bcf8df66e042, path: src/base/solvers/buildLPproblemFromModel.m}
+      - {ref: ddc4f8db2eb8158021d095f391f97fd31ab0d2a6, path: src/analysis/wholeBody/Nutrition_Modelling_Toolbox/getMetaboliteFlux.m}
+      - {ref: ddc4f8db2eb8158021d095f391f97fd31ab0d2a6, path: src/analysis/wholeBody/Nutrition_Modelling_Toolbox/fdTable.mat}
+      - {ref: ddc4f8db2eb8158021d095f391f97fd31ab0d2a6, path: src/analysis/wholeBody/Nutrition_Modelling_Toolbox/fdCategoriesTable.mat}
+      - {ref: ddc4f8db2eb8158021d095f391f97fd31ab0d2a6, path: src/analysis/wholeBody/Nutrition_Modelling_Toolbox/metabolite_table.csv}
+      # The AGORA essential-metabolite list changed in 2024; all three versions are kept for the provenance test.
+      - {ref: 855551bbb652c1b6e2dbf9fe4b395c12298e2c1d, path: src/analysis/wholeBody/PSCMToolbox/hostMicrobeInteraction/AGORAEssentialMetabolites.m}
+      - {ref: 478fe8d16832f5956e677482a8023ab244241cce, path: src/analysis/wholeBody/PSCMToolbox/hostMicrobeInteraction/AGORAEssentialMetabolites.m}
+      - {ref: 6751a0e9b54b935af0f95640fa6fb01aa6c87496, path: src/analysis/wholeBody/PSCMToolbox/hostMicrobeInteraction/AGORAEssentialMetabolites.m}
+
+  # --- P2-P3: Human-GEM, DevelopWBM (cross-check only) ---------------------------------------------------------
+  - id: human_gem
+    kind: github_archive
+    repo: SysBioChalmers/Human-GEM
+    ref: 6812be2a5c1504a89ea9e84d770786a84f5f3ce2   # tag v2.1.1
+    dest: Human-GEM
+    licence: CC BY 4.0
+    cite: Robinson et al., Sci Signal 13:eaaz1482 (2020); Human-GEM v2.1.1
+
+  - id: developwbm
+    kind: github_files
+    repo: LiLabTsinghua/DevelopWBM
+    dest: DevelopWBM
+    licence: MIT
+    cite: Luo et al., PNAS 123(15) (2026)
+    files:
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: codes/runMergeModels.m}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: codes/Gen_Organ_models.m}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: codes/WBMTaskRxns.m}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: codes/releaseWBMConstraints.m}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Fetus_biofluid_mets.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Fetus_biofluid_rxns.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Harvey_biofluid_mets.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Harvey_biofluid_rxns.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Harvetta_biofluid_mets.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Biofluids/Harvetta_biofluid_rxns.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/metabolicTasks_Essential.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Male_PresentTasks_Mets.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Male_PresentTasks_Rxns.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Female_PresentTasks_Mets.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/Female_PresentTasks_Rxns.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/No_tasks.tsv}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/OrganTasks/LiverTasks_Human.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/OrganTasks/KidneyTasks_Human.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/OrganTasks/HeartTasks_Human.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/metabolicTasks/OrganTasks/AdipocytesTasks_Human.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/Organ_Exp/Fetus_expression_data.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: data/Organ_Exp/Readme.txt}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/RBC.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Human2.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Fetus_models.mat}
+      # Human2 adult WBMs: P0 solver benchmarks and the PSCM-namespace check
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/WBMs/AdultMale_WBM_withPSCM.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/WBMs/AdultFemale_WBM_withPSCM.mat}
+      # Harvey/Harvetta 1.03d and their organ atlases: RBC/Platelet content and translation cross-checks
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Harvey_Harvetta/Harvey_1_03d.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Harvey_Harvetta/Harvetta_1_03d.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Harvey_Harvetta/OrganAtlas_Harvey.mat}
+      - {ref: ebd5be010b7e8b9258633429b8bce7f7dba88881, path: models/Harvey_Harvetta/OrganAtlas_Harvetta.mat}
+
+  # --- P2b: expression data ---------------------------------------------------------------------------------
+  - id: dgtex_v1
+    kind: gcs
+    bucket: developmental-gtex
+    dest: dGTEx_v1
+    licence: GTEx open-access tier; no explicit licence string (cite)
+    cite: Coorens et al., Nature 637:557 (2025); dGTEx V1 (2026-05-05)
+    objects:
+      - bulk-gex/v1/rna-seq/dGTEx_Analysis_2025-07-21_v1_RNASeQCv2.4.3_gene_tpm.parquet
+      - bulk-gex/v1/rna-seq/dGTEx_Analysis_2025-07-21_v1_RNASeQCv2.4.3_gene_reads.parquet
+      - annotations/v1/metadata-files/dGTEx_Analysis_2026-01-30_v1_Sample_Attributes_Dataset_DS_open.xlsx
+      - annotations/v1/metadata-files/dGTEx_Analysis_2026-01-30_v1_Sample_Attributes_Public_DD.xlsx
+      - annotations/v1/metadata-files/dGTEx_Analysis_2026-01-30_v1_Subject_Phenotypes_Dataset_DS_open.xlsx
+      - annotations/v1/metadata-files/dGTEx_Analysis_2026-01-30_v1_Subject_Phenotypes_Public_DD.xlsx
+      - references/v1/reference-tables/gencode.v47.genes.collapsed.stranded.gtf
+
+  - id: gtex_v10_adult_proxies
+    kind: gcs
+    bucket: adult-gtex
+    dest: GTEx_v10
+    licence: GTEx open-access tier (cite)
+    note: v10 replaces DevelopWBM's v8 (RNA-SeQC 2.4.x like dGTEx); only the adult-proxy tissues are fetched
+    objects:
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_brain_spinal_cord_cervical_c-1.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_bladder.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_prostate.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_breast_mammary_tissue.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_ovary.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_uterus.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_cervix_ectocervix.gct.gz
+      - bulk-gex/v10/rna-seq/tpms-by-tissue/gene_tpm_v10_cervix_endocervix.gct.gz
+      - annotations/v10/metadata-files/GTEx_Analysis_v10_Annotations_SampleAttributesDS.txt
+      - annotations/v10/metadata-files/GTEx_Analysis_v10_Annotations_SubjectPhenotypesDS.txt
+
+  - id: cardoso_moreira_2019
+    kind: url
+    dest: E-MTAB-6814
+    licence: EMBL-EBI ArrayExpress terms (open)
+    cite: Cardoso-Moreira et al., Nature 571:505 (2019)
+    urls:
+      - https://ftp.ebi.ac.uk/biostudies/fire/E-MTAB-/814/E-MTAB-6814/Files/Human.RPKM.txt
+      - https://ftp.ebi.ac.uk/biostudies/fire/E-MTAB-/814/E-MTAB-6814/Files/Human.CPM.txt
+      - https://ftp.ebi.ac.uk/biostudies/fire/E-MTAB-/814/E-MTAB-6814/Files/E-MTAB-6814.sdrf.txt
+      - https://ftp.ebi.ac.uk/biostudies/fire/E-MTAB-/814/E-MTAB-6814/Files/E-MTAB-6814.idf.txt
+
+  - id: brainspan
+    kind: url
+    dest: BrainSpan
+    licence: Allen Institute terms of use (cite)
+    cite: BrainSpan Atlas of the Developing Human Brain, RNA-Seq Gencode v10 summarized to genes
+    urls:
+      - {url: "https://www.brainspan.org/api/v2/well_known_file_download/267666525", name: genes_matrix_csv.zip}
+
+  - id: hpa_v26
+    kind: url
+    dest: HPA_v26
+    licence: CC BY 4.0
+    cite: Human Protein Atlas v26.0 (2026-11-11)
+    urls:
+      - https://v26.proteinatlas.org/download/tsv/rna_tissue_consensus.tsv.zip
+      - https://v26.proteinatlas.org/download/tsv/rna_tissue_hpa.tsv.zip
+      - https://v26.proteinatlas.org/download/tsv/rna_immune_cell.tsv.zip
+
+  # --- P4/P6: growth references, genotype tables ----------------------------------------------------------------
+  - id: who_weight_for_age
+    kind: url
+    dest: WHO_growth
+    licence: WHO terms (cite)
+    cite: WHO Child Growth Standards (2006), weight-for-age expanded tables
+    urls:
+      - https://cdn.who.int/media/docs/default-source/child-growth/child-growth-standards/indicators/weight-for-age/expanded-tables/wfa-boys-percentiles-expanded-tables.xlsx
+      - https://cdn.who.int/media/docs/default-source/child-growth/child-growth-standards/indicators/weight-for-age/expanded-tables/wfa-girls-percentiles-expanded-tables.xlsx
+
+  - id: biopku
+    kind: url
+    dest: BIOPKU
+    licence: copyrighted (BIOPKU); local parsing only, never redistributed
+    cite: BIOPKU / PAHvdb; Himmelreich et al., Mol Genet Metab 125:86 (2018)
+    urls:
+      - https://www.biopku.org/home/docs/APV.pdf
+      - {url: "https://www.biopku.org/home/docs/PAH%20in%20vitro%20expression%20data.pdf", name: PAH_in_vitro_expression_data.pdf}
+
+  # --- P6.6: microbiome ---------------------------------------------------------------------------------------
+  - id: ena_erp005989
+    kind: url
+    dest: ENA_ERP005989
+    licence: ENA open data
+    cite: Bäckhed et al., Cell Host Microbe 17:690 (2015)
+    urls:
+      - {url: "https://www.ebi.ac.uk/ena/portal/api/filereport?accession=PRJEB6456&result=read_run&fields=run_accession,sample_accession,sample_alias,sample_title,library_strategy,read_count&format=tsv&limit=0", name: PRJEB6456_read_run.tsv}
+
+  - id: apollo_communities_erp005989
+    kind: dataverse
+    doi: 10.7910/DVN/SOBQ4R
+    version: latest
+    dest: dataverse/SOBQ4R_APOLLO_communities
+    licence: CC BY-NC-SA 4.0
+    cite: Heinken et al., Cell Syst 16:101196 (2025)
+    # newborn (B) and 4-month (4M) samples of ERP005989, selected through the ENA sample aliases
+    ena_filter: {accession: PRJEB6456, alias_suffixes: [B, 4M], file_template: "microbiota_model_samp_{run}.mat"}
+
+  - id: moghimi2026_models_female
+    kind: dataverse
+    doi: 10.7910/DVN/OUSN8Y
+    version: "1.0"
+    dest: dataverse/OUSN8Y_moghimi_female
+    licence: CC0 1.0
+    cite: Moghimi et al., Microbiome 14:263 (2026)
+
+  - id: moghimi2026_models_male
+    kind: dataverse
+    doi: 10.7910/DVN/ETMO4Q
+    version: "1.0"
+    dest: dataverse/ETMO4Q_moghimi_male
+    licence: CC0 1.0
+
+  - id: moghimi2026_results
+    kind: dataverse
+    doi: 10.7910/DVN/DW9UJE
+    version: latest
+    dest: dataverse/DW9UJE_moghimi_results
+    licence: see dataset
+    optional: true
+
+  - id: moghimi2026_code
+    kind: github_files
+    repo: opencobra/COBRA.papers
+    dest: COBRA.papers_2025_PKU
+    licence: see repository
+    files:
+      - {ref: 38dd041a4db835f93e3bc4f67284eb29183deedc, path: 2025_PKU/README_PKU.txt}
+      - {ref: 38dd041a4db835f93e3bc4f67284eb29183deedc, path: 2025_PKU/PKU_Biomarker_MicrobiomePipeline.mlx}
+      - {ref: 38dd041a4db835f93e3bc4f67284eb29183deedc, path: 2025_PKU/microbiomeDir/microbiomeDir_female.csv}
+      - {ref: 38dd041a4db835f93e3bc4f67284eb29183deedc, path: 2025_PKU/Data/Biomarkers.mat}
+      - {ref: 38dd041a4db835f93e3bc4f67284eb29183deedc, path: "2025_PKU/Data/IMDs Biomarkers.xlsx"}
+
+  - id: pan_species_agora2_apollo
+    kind: dataverse
+    doi: 10.7910/DVN/JAXTWY
+    version: latest
+    dest: dataverse/JAXTWY_pan_species
+    licence: CC0 1.0
+    optional: true
