@@ -52,12 +52,16 @@ EXPECTED = {
 }
 
 
-@pytest.mark.parametrize("warm", [True, False])
+# warm sessions, cold sessions, and independent cold LPs (in-process and in worker processes)
+MODES = {"warm": dict(warm=True), "cold": dict(warm=False), "tasks": dict(workers=1), "pool": dict(workers=2)}
+
+
+@pytest.mark.parametrize("mode", list(MODES))
 @pytest.mark.parametrize("sex", ["female", "male"])
-def test_pku_protocol(sex, warm):
+def test_pku_protocol(sex, mode):
     m, f = iem.timepoint_setup(toy(), sex, 1)
     assert f == pytest.approx(2.0)
-    r = iem.perform_iem_analysis(m, iem.PAH, ["phe_L", "tyr_L", "c81crn"], causal=1, warm=warm, log=None)
+    r = iem.perform_iem_analysis(m, iem.PAH, ["phe_L", "tyr_L", "c81crn"], causal=1, log=None, **MODES[mode])
     e = EXPECTED[sex]
     assert r.iem_rxns == ["Liver_PHETHPTOX2"]
     assert r.solution.z == pytest.approx(e["z"]) and r.solution.lb_dummy == pytest.approx(e["lb"])
@@ -70,6 +74,41 @@ def test_pku_protocol(sex, warm):
     assert table["DM_tyr_L[bc]"] == e["tyr"]
     assert table["DM_c81crn[bc]"] == ("NA", "NA") and r.missing == ["DM_c81crn[bc]"]
     assert [t[0] for t in r.table] == ["5053"] * 3
+
+
+def test_resume_and_whole_options():
+    """Values of an interrupted run are reused (not solved again); the knockout growth LP takes its own options."""
+    m, _ = iem.timepoint_setup(toy(), "female", 1)
+    known = {"z": 9.5, ("Healthy", "DM_phe_L[bc]"): 123.0, ("Disease", "DM_tyr_L[bc]"): None}
+    r = iem.perform_iem_analysis(m, iem.PAH, ["phe_L", "tyr_L"], causal=1, log=None, workers=1, known=known,
+                                 whole_opts=dict(method="ipm"))
+    table = {t[1]: (t[2], t[3]) for t in r.table}
+    assert table["DM_phe_L[bc]"] == ("123", "9.5") and table["DM_tyr_L[bc]"] == ("10.5", "NaN")
+    methods = {(x["arm"], x["label"]): x["method"] for x in r.solution.lps}
+    assert methods[("healthy", "max sum IEM")] == "reused" and methods[("healthy", "max DM_phe_L[bc]")] == "reused"
+    assert methods[("disease", "max Whole")] == "ipm" and methods[("disease", "max DM_phe_L[bc]")] != "reused"
+
+
+def test_knockout_growth_lp_at_the_time_limit():
+    """A knockout max v_Whole LP that ran out of time does not mean an infeasible knockout: the biomarker rows stay."""
+    m, _ = iem.timepoint_setup(toy(), "female", 1)
+    known = {"z": 9.5, "whole": None, ("Disease", "DM_tyr_L[bc]"): None}
+    r = iem.perform_iem_analysis(m, iem.PAH, ["phe_L", "tyr_L"], causal=1, log=None, workers=1, known=known)
+    assert {t[1]: (t[2], t[3]) for t in r.table} == {"DM_phe_L[bc]": ("2.375", "9.5"), "DM_tyr_L[bc]": ("10.5", "NaN")}
+    rows = {row[0]: row[1] for row in r.solution.rows}
+    assert rows["WB obj - Disease"] == "NaN" and rows["IEM Rxns All obj - Disease"] == "0"
+    assert r.solution.whole_disease is None
+
+
+def test_setup_without_the_growth_lp():
+    """ub(v_Whole) = f is redundant (f is the maximum), so skipping the growth LP gives the same table."""
+    for sex in ("female", "male"):
+        m, f = iem.timepoint_setup(toy(), sex, 1, growth="skip")
+        assert f is None and m.ub[m.rxn("Whole_body_objective_rxn")] == 2.0
+        r = iem.perform_iem_analysis(m, iem.PAH, ["phe_L", "tyr_L"], causal=1, log=None)
+        e = EXPECTED[sex]
+        assert {t[1]: (t[2], t[3]) for t in r.table} == {"DM_phe_L[bc]": e["phe"], "DM_tyr_L[bc]": e["tyr"]}
+        assert {row[0]: row[1] for row in r.solution.rows}["WB obj - Disease"] == e["whole_ko"]
 
 
 def test_phe_ratio_is_fixed_by_the_method():

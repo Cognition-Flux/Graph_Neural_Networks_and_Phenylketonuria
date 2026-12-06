@@ -157,3 +157,11 @@ def test_highs_inf_bound_exact(method):
     sol = solve(lp, "highs", method=method, inf_bound=1e6)
     assert sol.ok and np.isclose(sol.objective, 1e6) and sol.retries >= 1
     assert sol.violation["max_col_violation"] <= 1e-6
+
+
+def test_highs_infeasible_is_rechecked_with_bounds():
+    """An infeasible verdict reached without the ±1e6 bounds is re-checked with them (one cold retry)."""
+    lp = _two_col_lp(5.0, 1.0)
+    lp.col_lb[0], lp.col_ub[0] = 7.0, 1e6      # x0 + x1 = 5 with x0 >= 7 and x1 >= 1: infeasible
+    sol = solve(lp, "highs", method="simplex", inf_bound=1e6)
+    assert sol.status == "infeasible" and sol.retries == 1

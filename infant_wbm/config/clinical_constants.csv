@@ -1,0 +1,65 @@
+key,value,unit,source,status
+v_dist,0.7,L/kg,Prior centre: total body water of the term newborn (about 0.75 L/kg; Friis-Hansen 1961); Kaufman 1999 used 0.5 L/kg for adults. Fitted in run_clinical.py,"from memory, verify in pass 2"
+vmax_pah,10800,umol/kg/day,"Kaufman, PNAS 96:3160 (1999) and its corrections (full text not open access): 0.9 umol/mL/h x 0.5 L/kg x 24 h. Start value only; fitted to the normal Phe range","from memory, verify in pass 2"
+km_pah,510,umol/L,"Kaufman, PNAS 96:3160 (1999) and its corrections (full text not open access): Km of recombinant human PAH for Phe","from memory, verify in pass 2"
+ka_pah,540,umol/L,"Kaufman, PNAS 96:3160 (1999) and its corrections (full text not open access): Phe activation constant; rate law Vmax*C/(Km+C)*C/(Ka+C)","from memory, verify in pass 2"
+vmax_ta,756,umol/kg/day,"Kaufman, PNAS 96:3160 (1999) and its corrections (full text not open access): 0.063 umol/mL/h x 0.5 L/kg x 24 h (adults). Prior centre; fitted to the untreated rise","from memory, verify in pass 2"
+km_ta,1370,umol/L,"Kaufman, PNAS 96:3160 (1999) and its corrections (full text not open access): apparent Km of Phe transamination","from memory, verify in pass 2"
+k_urine,0.04,L/kg/day,GFR about 1.4 mL/min/kg at 2-8 weeks x fractional Phe excretion about 2 %,"from memory, verify in pass 2"
+l0,10,umol/kg/day,Obligatory skin and faecal nitrogen losses (about 0.04 g protein/kg/day; FAO/WHO/UNU 2007) x Phe content,"from memory, verify in pass 2"
+k_tyr,4,L/kg/day,Start value only; fitted to the normal Tyr range,model choice
+protein_gain,0.12,g protein per g weight gain,"Fomon et al., Am J Clin Nutr 35:1169 (1982), reference infant 0-6 months","from memory, verify in pass 2"
+accretion_ramp,7,days,Term infants are back at birth weight at about 7-10 days; weight change before that is mostly water,"from memory, verify in pass 2"
+neonatal_proteolysis,0.5,g protein/kg/day,Net protein breakdown of the newborn before milk comes in (urinary nitrogen about 80-130 mg N/kg/day in the first two days),"from memory, verify in pass 2"
+phe_protein,42,mg/g protein,Phe content of whole-body protein (Widdowson 1979; Davis et al. 1993),"from memory, verify in pass 2"
+tyr_protein,31,mg/g protein,Tyr content of whole-body protein (same sources),"from memory, verify in pass 2"
+milk_phe,46,mg/100 mL,"van Wegberg et al., Orphanet J Rare Dis 12:162 (2017), PMC5639803: breast milk 'is low in Phe (46 mg/100 mL)'",checked
+milk_tyr,53,mg/100 mL,"USDA FoodData Central, human milk, mature","from memory, verify in pass 2"
+milk_early_boost,0.7,fraction,Colostrum and transitional milk hold about 1.5-2 times the protein of mature milk,"from memory, verify in pass 2"
+milk_early_tau,6,days,Decay of the extra protein over the first two weeks,"from memory, verify in pass 2"
+absorbed,0.9,fraction,True digestibility of breast-milk protein in infants (0.85-0.95),"from memory, verify in pass 2"
+k_low,5,umol/L,Numerical switch: growth and L0 stop as the pool empties,model choice
+phe_birth,80,umol/L,"Blood Phe at birth, also in PKU (the mother clears fetal Phe)","from memory, verify in pass 2"
+tyr_birth,70,umol/L,Blood Tyr at birth,"from memory, verify in pass 2"
+milk_volume_knots,see dynamics.MILK_KNOTS,L/day,"Neville et al., Am J Clin Nutr 48:1375 (1988), days 1-7; Dewey & Lonnerdal 1983, months 1-6","from memory, verify in pass 2"
+v_dist_prior_sd_log,0.2,log units,Width of the prior on v_dist,model choice
+vmax_ta_prior_sd_log,1.0,log units,"Width of the prior on vmax_ta (adult value, infant capacity unknown)",model choice
+milk_phe_lo,42,mg/100 mL,Range in the approved plan,"from memory, verify in pass 2"
+milk_phe_hi,48,mg/100 mL,Range in the approved plan,"from memory, verify in pass 2"
+normal_phe_lo_0_6d,49,umol/L,"SickKids reference intervals, plasma Phe 0-6 days (approved plan)","from memory, verify in pass 2"
+normal_phe_hi_0_6d,107,umol/L,same,"from memory, verify in pass 2"
+normal_phe_lo_1mo_1y,52,umol/L,"SickKids reference intervals, plasma Phe 1 month-1 year (approved plan)","from memory, verify in pass 2"
+normal_phe_hi_1mo_1y,116,umol/L,same,"from memory, verify in pass 2"
+normal_tyr_lo_0_6d,27,umol/L,"SickKids reference intervals, plasma Tyr 0-6 days (approved plan)","from memory, verify in pass 2"
+normal_tyr_hi_0_6d,187,umol/L,same,"from memory, verify in pass 2"
+normal_tyr_lo_1mo_1y,34,umol/L,"SickKids reference intervals, plasma Tyr 1 month-1 year (approved plan)","from memory, verify in pass 2"
+normal_tyr_hi_1mo_1y,151,umol/L,same,"from memory, verify in pass 2"
+untreated_phe_day2,240,umol/L,"Haitjema et al., J Inherit Metab Dis (2026), PMC13283850: 'an untreated Phe level of 240 umol/L on day 2 can exceed 1200 umol/L by day 7'",checked
+untreated_phe_day7,1200,umol/L,same sentence,checked
+untreated_rise_sd_log,0.25,log units,Weight of that anchor in the fit,model choice
+washout_days_classic,7,days,"Porta, Ponzone, Spada, Metab Brain Dis (2020), PMID 32661828, abstract: Phe-free formula until blood Phe is normal, classic PKU 7 +/- 2 days",checked
+washout_days_classic_sd,2,days,same,checked
+washout_days_mild,4,days,"Porta, Ponzone, Spada, Metab Brain Dis (2020), PMID 32661828, abstract: mild PKU 4 +/- 2 days",checked
+tolerance_classic_0_3mo,55,mg/kg/day,"van Wegberg et al., Orphanet J Rare Dis 12:162 (2017), PMC5639803: tolerance '55 mg/kg/day at 0-3 months of age to 27 mg/kg/day at 12 months'",checked
+tolerance_classic_12mo,27,mg/kg/day,same sentence,checked
+tolerance_classic_mg_day,200,mg/day,"Porta, Ponzone, Spada, Metab Brain Dis (2020), PMID 32661828, abstract: classic PKU, about 200 mg/day through the first 6 years",checked
+target_phe_lo,120,umol/L,European guideline target range 120-360 umol/L up to 12 years (approved plan),"from memory, verify in pass 2"
+target_phe_hi,360,umol/L,"van Wegberg et al., Orphanet J Rare Dis 12:162 (2017), PMC5639803: 360 umol/L as the upper target below 12 years",checked
+gpv_classic_max,2.7,GPV,"Garbade et al., Genet Med 21:580 (2019), PMID 29997390, abstract: 0.0-2.7 classic, 2.8-6.6 mild, 6.7-10.0 MHP",checked
+gpv_mild_max,6.6,GPV,same,checked
+phe_classic_min,1200,umol/L,"Haitjema et al., J Inherit Metab Dis (2026), PMC13283850, Table 1: pretreatment Phe > 1200 classic, 600-1200 mild, < 600 MHP",checked
+phe_mild_min,600,umol/L,same,checked
+phe_mhp_min,120,umol/L,Upper limit of normal blood Phe used as the lower bound of MHP,"from memory, verify in pass 2"
+in_vitro_activity_classic,21.1,% of wild type,"Himmelreich et al., Mol Genet Metab 125:86 (2018), PMID 30037505, abstract: classic variants 21.1 +/- 7.0 %",checked
+in_vitro_activity_mild,40.2,% of wild type,same: mild PKU variants 40.2 +/- 7.6 %,checked
+in_vitro_activity_mhp,52.1,% of wild type,same: MHP variants 52.1 +/- 8.5 %,checked
+gpv_accuracy_classic,99.2,%,"Garbade 2019, abstract: genotype-based prediction 99.2 % classic, 46.2 % mild, 89.5 % MHP",checked
+gpv_accuracy_mild,46.2,%,same,checked
+gpv_accuracy_mhp,89.5,%,same,checked
+titration_first_dose,55,mg/kg/day,First Phe prescription after the wash-out: the guideline tolerance at 0-3 months (tolerance_classic_0_3mo),model choice
+load_test_mg_kg,180,mg/kg/day,"Haitjema et al., J Inherit Metab Dis (2026), PMC13283850: Blaskovics loading test, 180 mg Phe/kg/day on three consecutive days; Lutz 1982/1990 the same",checked
+load_test_days,3,days,same,checked
+load_test_age,180,days,"Haitjema et al., J Inherit Metab Dis (2026), PMC13283850: loading tests were done 'usually at 6 months of age' (Guttler)",checked
+load_test_start_phe,240,umol/L,Blood Phe before the load: the middle of the treatment target,model choice
+load_classic_lo,1818,umol/L,"Haitjema et al., J Inherit Metab Dis (2026), PMC13283850, Table 1: Blaskovics 1974, classical PKU (types I and II) 1818-6060 umol/L on the standardized load",checked
+load_classic_hi,6060,umol/L,same,checked

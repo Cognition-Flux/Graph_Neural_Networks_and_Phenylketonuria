@@ -10,3 +10,6 @@ data/
 *.lp
 *.mps
 gurobi.log
+
+# reviewed constants are code inputs, unlike the data files the repository ignores
+!config/*.csv

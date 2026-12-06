@@ -18,18 +18,28 @@ Values are MATLAB num2str strings. |f| ≤ 1e-6 prints as 0, except in the disea
 value (as the MATLAB code does). If an LP comes back infeasible, the MATLAB code retries with lb(D) = 1000 and then
 lb(D) = 10 (meant as a numerical rescue for CPLEX); both retries are kept here so the outcome matches.
 
-Every LP is solved on the fully coupled model (coupling constraints as rows). The first healthy LP uses the
-session's method; with HiGHS that should be dual simplex, because its interior-point method stalls on these LPs
-(the dual does not converge) and then restarts with simplex anyway. The disease arm starts from the healthy optimal
-basis, and every later LP is a simplex re-solve from the previous basis, which stays valid because only the
-objective and a few bounds change. Biomarker values are optimal objective values, so they do not
-depend on which optimal vertex a solver returns.
+Every LP is solved on the fully coupled model (coupling constraints as rows). Two ways to run the LPs:
+
+* `workers > 0` (default in `scripts/run_iem.py`): every LP is solved cold, with presolve, and the biomarker LPs
+  run in parallel processes. On an infant day model HiGHS presolve shrinks the LP from 170k x 86k to 48k x 31k and a
+  cold dual simplex takes about a minute; a warm re-solve skips presolve and takes 5-40 min. D is left unbounded
+  above (the ±1e5 box only gives dual simplex a far-away start: 5-8 min instead of 1), which changes nothing while
+  z < 1e5. The disease "max D" LP is not solved: with every IEM reaction closed D is 0 whenever the knockout model
+  is feasible, and the next LP (max v_Whole) gives that feasibility.
+* `workers = 0`: one session per arm with warm re-solves, as CPLEX would do it (fine on small models).
+
+HiGHS's interior-point method stalls on these LPs (the dual does not converge) and falls back to simplex, so dual
+simplex is the method. Biomarker values are optimal objective values, so they do not depend on which optimal vertex
+a solver returns.
 """
 
 from __future__ import annotations
 
+import pickle
 import re
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from multiprocessing import get_context
 from typing import Callable
 
 import numpy as np
@@ -46,6 +56,9 @@ PAH = "5053.1"
 NBS_MARKERS = ("ala_L;arg_L;argsuc;asp_L;crn;c10crn;ttdcrn;pmtcrn;acrn;pcrn;c4crn;ivcrn;c51crn;c6crn;c8crn;"
                "citr_L;glu_L;c5dc;gly;hmcr;his_L;met_L;orn_D;phe_L;pro_L;thr_L;trp_L;tyr_L;val_L").split(";")
 NBS_MARKERS_30 = NBS_MARKERS[:15] + ["c81crn"] + NBS_MARKERS[15:]
+# Phe, Tyr and the phenylketone markers of PKU: phenylpyruvate, phenyllactate, 4-hydroxyphenyllactate, phenylacetate,
+# 2- and 4-hydroxyphenylacetate, phenylacetylglutamine (not in the paper's marker lists)
+PKU_MARKERS = ["phe_L", "tyr_L", "phpyr", "phlac", "34hpl", "pac", "2hyoxplac", "4hphac", "pheacgln"]
 TOL = 1e-6
 D_BOUND = 1e5
 DM_OPEN = 1e5
@@ -134,6 +147,10 @@ def build_iem_lp(model: CbModel, demand_mets: list[str], iem_rxns: list[int], co
     row = sp.csr_matrix((np.r_[np.ones(len(iem)), -1.0], (np.zeros(len(iem) + 1, int), np.r_[iem, dummy])),
                         shape=(1, lp.n_cols))
     lp.add_rows(row, 0.0, 0.0, ["__IEM_sum__"])
+    names = list(model.rxns) + [""] * (lp.n_cols - len(model.rxns))  # one name per LP column
+    first_dm = lp.n_cols - 1 - len(dm_names)
+    names[first_dm:first_dm + len(dm_names)] = dm_names
+    names[dummy] = "__IEM_dummy__"
     return IEMLP(lp=lp, names=names, whole=whole_body_index(model.rxns), dummy=dummy, iem=iem, added_mets=added)
 
 
@@ -195,7 +212,11 @@ def _zeroed(f: float) -> float:
 
 
 def check_iem_wbm(prob: IEMLP, biomarker_rxns: list[str], min_frac: float = 0.75, solver: str = "highs",
-                  warm: bool = True, log: Callable | None = print, **opts) -> IEMSolution:
+                  warm: bool = True, log: Callable | None = print, workers: int = 0, **opts) -> IEMSolution:
+    whole_opts, known, only = opts.pop("whole_opts", None), opts.pop("known", None), opts.pop("only", None)
+    if workers > 0:
+        return _check_iem_cold(prob, biomarker_rxns, min_frac, solver, workers, log, whole_opts, known, only,
+                               **opts)
     lp, D, W = prob.lp, prob.dummy, prob.whole
     res = IEMSolution(rows=[["IEM Rxns All obj - Healthy", "", ""]])
     wt = _Arm("healthy", lp.copy(), solver, warm, log, res.lps, **opts)
@@ -263,6 +284,159 @@ def check_iem_wbm(prob: IEMLP, biomarker_rxns: list[str], min_frac: float = 0.75
     return res
 
 
+# ---------------------------------------------------------------- the same, as independent cold LPs
+
+_WORKER: dict = {}
+
+
+def _worker_init(payload: bytes) -> None:
+    _WORKER["prob"] = pickle.loads(payload)
+
+
+def _edit(lp: LP, bounds: list) -> None:
+    for cols, lo, hi in bounds:
+        cols = np.atleast_1d(cols)
+        if lo is not None:
+            lp.col_lb[cols] = lo
+        if hi is not None:
+            lp.col_ub[cols] = hi
+
+
+def _cold(lp: LP, j: int, solver: str, opts: dict) -> Solution:
+    lp.obj[:] = 0.0
+    lp.obj[j] = 1.0
+    lp.maximize = True
+    return session(lp, solver, **opts).solve()
+
+
+def _solve_task(task: dict, prob: IEMLP | None = None) -> dict:
+    """One cold LP on a copy of the problem: bound edits, max column j, MATLAB's lb(D) rescues if infeasible."""
+    prob = prob or _WORKER["prob"]
+    lp = prob.lp.copy()
+    _edit(lp, task["bounds"])
+    sol = _cold(lp, task["j"], task["solver"], task["opts"])
+    seconds, rescued = sol.seconds, None
+    for rescue in task.get("rescue", ()):
+        if sol.status != "infeasible":
+            break
+        lp.col_lb[prob.dummy] = rescue
+        sol = _cold(lp, task["j"], task["solver"], task["opts"])
+        seconds += sol.seconds
+        rescued = rescue
+    return dict(key=task["key"], arm=task["arm"], label=task["label"], status=sol.status, raw_status=sol.raw_status,
+                objective=sol.objective, value=float(sol.x[task["j"]]) if sol.ok else None,
+                seconds=round(seconds, 2), method=sol.method, rescue=rescued, retries=sol.retries)
+
+
+def _reused(key, arm: str, label: str, value: float | None, status: str = "optimal") -> dict:
+    return dict(key=key, arm=arm, label=label, status=status, raw_status="reused", objective=value, value=value,
+                seconds=0.0, method="reused", rescue=None, retries=0)
+
+
+def _check_iem_cold(prob: IEMLP, biomarker_rxns: list[str], min_frac: float, solver: str, workers: int,
+                    log: Callable | None, whole_opts: dict | None = None, known: dict | None = None,
+                    only: list[str] | None = None, **opts) -> IEMSolution:
+    """`whole_opts`: solver options of the knockout max v_Whole LP (a growth LP; on the male model dual simplex
+    without the ±1e6 bounds does not finish it, interior point with every bound does). `known`: LP values of an
+    earlier, interrupted run of the same analysis ({"z": .., "whole": .., ("Healthy", rxn): .., ("Disease", rxn):
+    ..}; None as a value marks an LP that ran into its time limit); these LPs are not solved again. `only`: the
+    biomarker reactions to solve; the others stay in the LP (their demand reactions change the optima) and are
+    printed as ND unless `known` has them."""
+    D, W, names = prob.dummy, prob.whole, prob.names
+    known = known or {}
+    res = IEMSolution(rows=[["IEM Rxns All obj - Healthy", "", ""]])
+
+    def note(r: dict) -> None:
+        res.lps.append({k: r[k] for k in ("arm", "label", "status", "raw_status", "objective", "seconds", "method",
+                                          "retries")})
+        if log:
+            log(f"  {r['arm']:7s} {r['label']:28s} {r['status']:10s} {r['objective']!s:>22} {r['seconds']:7.1f}s "
+                f"{r['method']}" + (f" (lb(D)={r['rescue']:g})" if r["rescue"] else "") +
+                (f" ({r['retries']} re-solves with bounds restored)" if r["retries"] else ""))
+
+    base = dict(solver=solver, opts=opts)
+    if known.get("z") is not None:
+        r = _reused("z", "healthy", "max sum IEM", known["z"])
+    else:
+        r = _solve_task(dict(key="z", arm="healthy", label="max sum IEM", j=D, bounds=[([D], -np.inf, np.inf)],
+                             **base), prob)
+    note(r)
+    if r["status"] != "optimal":
+        return res
+    z = r["value"]
+    res.z = z
+    res.rows[0][1] = num2str(z)
+    if abs(z) <= TOL:
+        return res
+    lb_d = float(fix(min_frac * z * 1e6) / 1e6)
+    res.lb_dummy = lb_d
+
+    arms = {"Healthy": [([D], lb_d, np.inf)], "Disease": [(prob.iem, 0.0, 0.0), ([D], 0.0, np.inf)]}
+    tasks, out = [], {}
+    if "whole" in known:
+        v = known["whole"]
+        out["whole"] = _reused("whole", "disease", "max Whole", v, "optimal" if v is not None else "time_limit")
+    else:
+        tasks.append(dict(key="whole", arm="disease", label="max Whole", j=W, bounds=arms["Disease"], solver=solver,
+                          opts=whole_opts if whole_opts is not None else opts))
+    for rxn in biomarker_rxns:
+        if rxn not in names:
+            continue
+        j = names.index(rxn)                                                         # changeObjective: exact match
+        pre = np.array([i for i, n in enumerate(names) if n.startswith(rxn)], int)  # strmatch: prefix
+        for label, bounds in arms.items():
+            if (label, rxn) in known:
+                v = known[(label, rxn)]
+                out[(label, rxn)] = _reused((label, rxn), label.lower(), f"max {rxn}", v,
+                                            "optimal" if v is not None else "time_limit")
+            elif only is not None and rxn not in only:
+                out[(label, rxn)] = _reused((label, rxn), label.lower(), f"max {rxn}", None, "skipped")
+            else:
+                tasks.append(dict(key=(label, rxn), arm=label.lower(), label=f"max {rxn}", j=j,
+                                  bounds=bounds + [(pre, None, DM_OPEN)], rescue=(1000.0, 10.0), **base))
+    for r in out.values():
+        note(r)
+    if workers <= 1 or len(tasks) <= 1:  # also when every value is reused
+        for t in tasks:
+            out[t["key"]] = _solve_task(t, prob)
+            note(out[t["key"]])
+    else:
+        with ProcessPoolExecutor(max_workers=min(workers, len(tasks)), mp_context=get_context("spawn"),
+                                 initializer=_worker_init, initargs=(pickle.dumps(prob),)) as pool:
+            for fut in as_completed([pool.submit(_solve_task, t) for t in tasks]):
+                r = fut.result()
+                out[r["key"]] = r
+                note(r)
+
+    wb = out["whole"]
+    # The knockout model is feasible if its max v_Whole LP solved, or (when that LP only ran out of time) if any
+    # knockout biomarker LP did: an optimum is a feasible point.
+    feasible = wb["status"] == "optimal" or (wb["status"] != "infeasible" and any(
+        r["status"] == "optimal" for k, r in out.items() if k != "whole" and r["arm"] == "disease"))
+    # disease max D: every IEM reaction is closed, so D = 0 on the whole feasible set
+    res.rows.append(["IEM Rxns All obj - Disease", "0" if feasible else "NaN", ""])
+    res.rows.append(["WB obj - Healthy", "ND", ""])
+    if not feasible:
+        return res
+    res.whole_disease = wb["value"]
+    res.rows.append(["WB obj - Disease", num2str(_zeroed(wb["value"])) if wb["value"] is not None else "NaN", "1"])
+    for rxn in biomarker_rxns:
+        for label in ("Healthy", "Disease"):
+            if rxn not in names:
+                res.rows.append([f"{label}:{rxn}", "NA", f"{label} - Reported:non reported"])
+                continue
+            r = out[(label, rxn)]
+            if r["status"] == "optimal":
+                f = r["value"]
+                res.values[label.lower()][rxn] = f
+                text = num2str(_zeroed(f)) if label == "Healthy" else num2str(f)
+            else:
+                res.values[label.lower()][rxn] = float("nan")
+                text = "ND" if r["status"] == "skipped" else "NaN"
+            res.rows.append([f"{label}:{rxn}", text, "Disease - Reported:non reported"])
+    return res
+
+
 # ---------------------------------------------------------------- performIEMAnalysis
 
 @dataclass
@@ -277,7 +451,7 @@ class IEMResult:
 
 def perform_iem_analysis(model: CbModel, gene: str, markers: list[str], compartments=("[bc]",), urine: bool = False,
                          min_frac: float = 0.75, causal: int = 0, solver: str = "highs", warm: bool = True,
-                         log: Callable | None = print, **opts) -> IEMResult:
+                         log: Callable | None = print, workers: int = 0, **opts) -> IEMResult:
     """performIEMAnalysis for one row of geneMarkerList (gene, 'met1;met2;...')."""
     demand_mets, biomarkers, missing = [], [], []
     for m in markers:
@@ -298,7 +472,7 @@ def perform_iem_analysis(model: CbModel, gene: str, markers: list[str], compartm
     if log:
         log(f"{model.id}: gene {gene}: {len(iem)} IEM reactions, {len(biomarkers)} biomarkers, "
             f"missing {missing or 'none'}; LP {prob.lp.n_rows} x {prob.lp.n_cols}")
-    sol = check_iem_wbm(prob, biomarkers, min_frac, solver, warm, log, **opts)
+    sol = check_iem_wbm(prob, biomarkers, min_frac, solver, warm, log, workers, **opts)
     for miss in missing:
         for row in sol.rows:
             if miss in row[0]:
@@ -350,20 +524,20 @@ def _copy_model(model: CbModel) -> CbModel:
 
 
 def timepoint_setup(model: CbModel, sex: str, timepoint: int, solver: str = "highs", tyr_lb: float = -1.5,
-                    **opts) -> tuple[CbModel, float]:
+                    growth: str = "lp", **opts) -> tuple[CbModel, float | None]:
     """timepointIEMAnalysis, person 'infant': Diet_EX_phe_L[d] lb −10; on timepoint 1 Diet_EX_tyr_L[d] lb −1.5
     (`tyr_lb`, for the sweep); males Diet_EX_xyl_D[d] lb −1; f = max v_Whole; then v_Whole ∈ [1, f] (male) or
     [0.5, f] (female). The caller builds the model: the authors' driver builds infantWBM(sex, i) with the loop index
-    i, not the timepoint (discrepancy register B2)."""
+    i, not the timepoint (discrepancy register B2). `growth="skip"` leaves out the growth LP (see `_whole_bounds`)."""
     m = _copy_model(model)
     _set_lb(m, "Diet_EX_phe_L[d]", -10)
     if timepoint == 1:
         _set_lb(m, "Diet_EX_tyr_L[d]", tyr_lb)
-    return _whole_bounds(m, sex, solver, **opts)
+    return _whole_bounds(m, sex, solver, growth=growth, **opts)
 
 
 def diet_treatment_setup(model: CbModel, sex: str, target: str, percent: float, solver: str = "highs",
-                         tyr_lb: float = -1.5, **opts) -> tuple[CbModel, float]:
+                         tyr_lb: float = -1.5, growth: str = "lp", **opts) -> tuple[CbModel, float | None]:
     """IEMDietaryTreatment: Phe lb −10, Tyr lb −1.5, males xyl_D lb −1, lb(target) ·= (1 + percent); f = max v_Whole;
     then v_Whole ∈ [0.5, f] (female) or [1, f] (male)."""
     m = _copy_model(model)
@@ -374,19 +548,44 @@ def diet_treatment_setup(model: CbModel, sex: str, target: str, percent: float, 
     for i, r in enumerate(m.rxns):
         if r == target:
             m.lb[i] = m.lb[i] * (1 + percent)
-    return _whole_bounds(m, sex, solver, xyl=False, **opts)
+    return _whole_bounds(m, sex, solver, xyl=False, growth=growth, **opts)
 
 
-def _whole_bounds(m: CbModel, sex: str, solver: str, xyl: bool = True, **opts) -> tuple[CbModel, float]:
+def fixed_whole_setup(model: CbModel, whole: float = 1.0, width: float = 1e-6, tyr_lb: float = -1.5) -> CbModel:
+    """The PKU setup of Moghimi et al. 2026 (PKU_Biomarker_MicrobiomePipeline.mlx): v_Whole fixed at 1, Diet Phe lb
+    −10, Diet Tyr lb −1.5. v_Whole gets the interval [whole, whole + width] instead of a point, because HiGHS
+    presolve calls these LPs infeasible when v_Whole has no width at all (discrepancy register D6)."""
+    m = _copy_model(model)
+    _set_lb(m, "Diet_EX_phe_L[d]", -10)
+    _set_lb(m, "Diet_EX_tyr_L[d]", tyr_lb)
+    w = whole_body_index(m.rxns)
+    m.lb[w], m.ub[w] = whole, whole + width
+    m.c[:] = 0.0
+    m.c[w] = 1.0
+    return m
+
+
+def _whole_bounds(m: CbModel, sex: str, solver: str, xyl: bool = True, growth: str = "lp",
+                  **opts) -> tuple[CbModel, float | None]:
+    """f = max v_Whole, then v_Whole ∈ [1, f] (male) or [0.5, f] (female).
+
+    The upper bound f changes no later optimum: f is the largest v_Whole the model allows, so no feasible point lies
+    above it, and lowering the female lower bound to 0.5 only adds points with v_Whole < 1. `growth="skip"` therefore
+    leaves the growth LP out, keeps the model's own upper bound and returns f = None. That is for the days whose
+    growth LP HiGHS does not finish (discrepancy register D8)."""
+    if growth not in ("lp", "skip"):
+        raise ValueError(f"growth: {growth!r}")
     if sex == "male" and xyl:
         _set_lb(m, "Diet_EX_xyl_D[d]", -1)
-    sol = max_whole(m, solver, **opts)
-    if not sol.ok:
-        raise RuntimeError(f"max Whole: {sol.status}")
     w = whole_body_index(m.rxns)
-    f = float(sol.objective)
+    f = None
+    if growth == "lp":
+        sol = max_whole(m, solver, **opts)
+        if not sol.ok:
+            raise RuntimeError(f"max Whole: {sol.status}")
+        f = float(sol.objective)
+        m.ub[w] = f
     m.lb[w] = 1.0 if sex == "male" else 0.5
-    m.ub[w] = f
     m.c[:] = 0.0
     m.c[w] = 1.0
     return m, f
@@ -414,6 +613,7 @@ def timing(res: IEMSolution) -> str:
            f"{np.median(secs[1:]) if len(secs) > 1 else 0:.1f}s)"
 
 
-__all__ = ["PAH", "NBS_MARKERS", "NBS_MARKERS_30", "get_rxns_from_gene", "build_iem_lp", "check_iem_wbm",
-           "perform_iem_analysis", "iem_table", "timepoint_setup", "diet_treatment_setup", "max_whole",
+__all__ = ["PAH", "NBS_MARKERS", "NBS_MARKERS_30", "PKU_MARKERS", "get_rxns_from_gene", "build_iem_lp", "check_iem_wbm",
+           "perform_iem_analysis", "iem_table", "timepoint_setup", "diet_treatment_setup", "fixed_whole_setup",
+           "max_whole",
            "relative_change", "IEMResult", "IEMSolution"]

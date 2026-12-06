@@ -63,7 +63,7 @@ _HIGHS_STATUS = {
 
 
 class HighsSession:
-    """method: 'ipm' (IPX; crossover on by default), 'simplex', 'pdlp', 'choose'. QPs use HiGHS's active-set solver.
+    """method: 'ipm' (IPX; crossover on by default), 'simplex' (dual), 'primal' (primal simplex), 'pdlp', 'choose'. QPs use HiGHS's active-set solver.
 
     inf_bound: column bounds with |b| ≥ inf_bound (COBRA's ±1e6 "no bound") are passed to HiGHS as infinite. In an
     infant day model that removes ~100k boxed bounds, and dual simplex on the PKU knockout LP drops from > 35 min to
@@ -82,7 +82,9 @@ class HighsSession:
         self.method = method
         h = self.h = highspy.Highs()
         h.setOptionValue("output_flag", bool(log))
-        h.setOptionValue("solver", method)
+        h.setOptionValue("solver", "simplex" if method == "primal" else method)
+        if method == "primal":
+            h.setOptionValue("simplex_strategy", 4)  # primal simplex (the default "simplex" is dual)
         h.setOptionValue("primal_feasibility_tolerance", tol)
         h.setOptionValue("dual_feasibility_tolerance", tol)
         h.setOptionValue("ipm_optimality_tolerance", min(tol, 1e-8))
@@ -184,6 +186,11 @@ class HighsSession:
             ms = self.h.getModelStatus()
             if ms in (ms_.kUnbounded, ms_.kUnboundedOrInfeasible):  # the relaxation may be unbounded: restore all
                 hit = np.flatnonzero(self._drop_lb | self._drop_ub)
+            elif ms == ms_.kInfeasible:
+                # A relaxation cannot be infeasible unless the LP is, but without these bounds HiGHS has called a
+                # feasible LP infeasible (male day-1 growth LP, discrepancy register D6): restore all of them and
+                # solve again from scratch (with presolve), so "infeasible" is only reported for the LP as given.
+                hit = np.flatnonzero(self._drop_lb | self._drop_ub)
             elif ms == ms_.kOptimal:
                 x = np.asarray(self.h.getSolution().col_value)
                 lim = self.inf_bound * (1 - 1e-9)
@@ -192,9 +199,12 @@ class HighsSession:
                 break
             if not len(hit):
                 break
-            self._drop_lb[hit] = self._drop_ub[hit] = False  # give these columns their bounds back; re-solve warm
+            # give these columns their bounds back and solve again from scratch: on the day models a cold solve
+            # (with presolve) takes about a minute, a warm re-solve 5-40 min (discrepancy register D5)
+            self._drop_lb[hit] = self._drop_ub[hit] = False
             self.h.changeColsBounds(len(hit), hit.astype(np.int32), self.lp.col_lb[hit].astype(float),
                                     self.lp.col_ub[hit].astype(float))
+            self.h.clearSolver()
             retries += 1
         secs = time.time() - t
         raw = self.h.modelStatusToString(self.h.getModelStatus())
