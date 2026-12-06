@@ -214,15 +214,16 @@ def gpu_summary(run: Path) -> dict:
     import sqlite3
     recs = [json.loads(Path(p).read_text()) for p in glob.glob(str(run / "gpu" / "*" / "*" / "record.json"))]
     sec = sum(r.get("seconds", 0) for r in recs)
+    import datetime as dt
     trials = 0
-    for db in glob.glob(str(run / "gpu" / "d[12]" / "optuna.db")):
+    for db in glob.glob(str(run / "gpu" / "d*" / "optuna.db")):      # GPU time counts abandoned searches too
         con = sqlite3.connect(db)
         rows = con.execute("select datetime_start, datetime_complete from trials where datetime_complete is not null").fetchall()
-        trials += con.execute("select count(*) from trials").fetchone()[0]
-        import datetime as dt
+        if Path(db).parent.name in ("d1", "d2"):
+            trials += con.execute("select count(*) from trials").fetchone()[0]
         for a_, b_ in rows:
             sec += (dt.datetime.fromisoformat(b_) - dt.datetime.fromisoformat(a_)).total_seconds()
-    for stage in ("pretrain", "midtrain"):
+    for stage in ("pretrain", "midtrain*"):
         for h in glob.glob(str(run / "gpu" / stage / "*" / "history.json")) + glob.glob(str(run / "gpu" / stage / "history.json")):
             hist = json.loads(Path(h).read_text())
             last = hist[-1] if isinstance(hist, list) and hist else {}

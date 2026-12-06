@@ -55,7 +55,9 @@ def trials(run: Path) -> list[dict]:
         val = con.execute("select value from trial_values where trial_id=?", (tid,)).fetchone()
         hp = dict(con.execute("select param_name, param_value from trial_params where trial_id=?", (tid,)).fetchall())
         attrs = {k: json.loads(v) for k, v in con.execute("select key, value_json from trial_user_attributes where trial_id=?", (tid,)).fetchall()}
-        out.append({"family": studies[sid].replace("d1_", ""), "state": state, "value": val[0] if val else None,
+        v = val[0] if val else None
+        v = v if v is not None and np.isfinite(v) else None          # a trial with no evaluation in its budget
+        out.append({"family": studies[sid].replace("d1_", ""), "state": state, "value": v,
                     "hp": hp, "n_params": attrs.get("params"), "steps": attrs.get("steps")})
     return out
 
@@ -192,13 +194,27 @@ def fig3(run: Path, out: Path, res: dict | None) -> None:
 
 # ---------------------------------------------------------------- Figure 4: inductive bias, search, controls
 
+def _value_labels(ax, vals, fmt: str = "{:.3f}", suffix: list[str] | None = None) -> None:
+    """Value labels just past each bar end (offset in points, so the axis scale cannot throw them away), and x limits
+    padded to leave room for them."""
+    v = np.asarray(vals, float)
+    fin = v[np.isfinite(v)]
+    if not len(fin):
+        return
+    lo, hi = min(0.0, fin.min()), max(0.0, fin.max())
+    span = (hi - lo) or 1e-3
+    ax.set_xlim(lo - (0.3 * span if lo < 0 else 0.02 * span), hi + 0.3 * span)
+    for k, x in enumerate(v):
+        if np.isfinite(x):
+            ax.annotate(fmt.format(x) + (suffix[k] if suffix else ""), (x, k), xytext=(2 if x >= 0 else -2, 0),
+                        textcoords="offset points", va="center", ha="left" if x >= 0 else "right", fontsize=4.5)
+
+
 def _bar_metric(ax, res: dict, names: list[str], labels: list[str], colors: list[str], metric: str = "residual_skill",
                 set_name: str = "test_b") -> None:
     vals = [res["metrics"][n][set_name][metric] if n in res["metrics"] else np.nan for n in names]
     ax.barh(range(len(names)), vals, color=colors, height=0.6)
-    for k, v in enumerate(vals):
-        if np.isfinite(v):
-            ax.text(v + (0.005 if v >= 0 else -0.005), k, f"{v:.3f}", va="center", ha="left" if v >= 0 else "right", fontsize=4.5)
+    _value_labels(ax, vals)
     ax.set_yticks(range(len(names)))
     ax.set_yticklabels(labels)
     ax.axvline(0, color=ST.TEXT_SECONDARY, lw=0.4)
@@ -214,8 +230,7 @@ def panel_families(ax, run: Path, res: dict | None) -> None:
         best = [max(t["value"] for t in T if t["family"] == f) for f in fams]
         n = [sum(t["family"] == f for t in T) for f in fams]
         ax.barh(range(len(fams)), best, color=[FAM_COLOR[f] for f in fams], height=0.6)
-        for k, (v, m) in enumerate(zip(best, n)):
-            ax.text(v + 0.003, k, f"{v:.3f}  ({m} trials)", va="center", fontsize=4.5)
+        _value_labels(ax, best, suffix=[f"  ({m} trials)" for m in n])
         ax.set_yticks(range(len(fams))); ax.set_yticklabels([NAME[f] for f in fams])
         ax.axvline(0, color=ST.TEXT_SECONDARY, lw=0.4)
         ax.set_xlabel("validation residual skill, best 3-min search trial (compute-matched)")
@@ -346,7 +361,7 @@ def panel_exam(ax, run: Path, res: dict | None, which: str, title: str) -> None:
     ax.set_yticklabels([MET_NAME.get(m, m) for m in mets])
     ax.axvline(0, color=ST.TEXT_SECONDARY, lw=0.4)
     ax.set_xlabel("shift s = d − h for PAH")
-    ax.legend(fontsize=4.5, loc="lower right")
+    ax.legend(fontsize=4.5, loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=2)
     if res and which.startswith("regimes"):
         ex = res["H3"]["exams"].get(which.replace("regimes/", "regimes/"))
         if ex:
@@ -370,13 +385,16 @@ def panel_signature_map(ax, run: Path, res: dict | None, best: str | None) -> No
     ax.scatter(Z[:n, 0], Z[:n, 1], s=5, color=ST.NEUTRAL, lw=0, label="exact residual", zorder=2)
     ax.scatter(Z[n:, 0], Z[n:, 1], s=5, color=ST.SERIES[0], lw=0, label="predicted residual", zorder=2)
     sp = json.loads((run / "splits.json").read_text())["redhuman"]
+    ax.set_axis_off()
+    texts, anchors = [], []
     for name in ("PAH", "QDPR", "PCBD1", "GCH1"):
         i = int(sp["named"][name])
         if i in rows:
             k = rows.index(i)
-            ax.annotate(name, Z[k], xytext=(3, 3), textcoords="offset points", fontsize=5)
-            ax.annotate(name + "*", Z[n + k], xytext=(3, -6), textcoords="offset points", fontsize=5, color=ST.SERIES[0])
-    ax.set_axis_off()
+            texts.append(ax.text(*Z[k], name, fontsize=5, color=ST.TEXT)); anchors.append(Z[k])
+            texts.append(ax.text(*Z[n + k], name + "*", fontsize=5, color=ST.SERIES[0])); anchors.append(Z[n + k])
+    if texts:
+        ST.repel(ax, texts, anchors=anchors, leader_min_px=5)
     ax.legend(fontsize=4.5, loc="lower left")
     ax.set_title("held-out defects: exact vs predicted signatures (UMAP, cosine)", fontweight="normal")
 
@@ -414,7 +432,8 @@ def panel_uncertainty(ax, run: Path, res: dict | None) -> None:
     vals = [tri[k]["recall"] for k in names]
     ax.barh(range(len(names)), vals, color=[ST.SERIES[0]] + [ST.NEUTRAL] * (len(names) - 1), height=0.55)
     ax.axvline(tri["best"]["oracle"], color=ST.SERIES[1], lw=0.7, ls="--")
-    ax.text(tri["best"]["oracle"], len(names) - 0.4, " oracle ceiling", fontsize=4.5, color=ST.SERIES[1])
+    ax.annotate("oracle ceiling", (tri["best"]["oracle"], -0.45), xytext=(-2, 0), textcoords="offset points", ha="right",
+                va="center", fontsize=4.5, color=ST.TEXT_SECONDARY)
     ax.set_yticks(range(len(names)))
     ax.set_yticklabels(["graph network"] + [n.split("/")[1].replace("_", " ") for n in names[1:]])
     ax.set_xlabel("triage recall at a 50 % LP budget (defect arm)")
@@ -460,34 +479,64 @@ def fig5(run: Path, out: Path, res: dict | None) -> None:
 # ---------------------------------------------------------------- Figure 6: opening the model
 
 def panel_attribution_map(axes, run: Path) -> None:
+    """Exact LP closure effects vs the model's attribution on the reactions nearest the defect, drawn as the bipartite
+    reaction-metabolite graph (currency metabolites hidden), so shared metabolites appear as hubs instead of cliques."""
     import igraph as ig
-    import random
-    att = np.load(run / "gpu" / "interpret" / "attributions.npz") if (run / "gpu" / "interpret" / "attributions.npz").exists() else None
-    if att is None:
+    from pku_wbm.screen import perturb
+    from .fig2 import SYMBOL
+    f = run / "gpu" / "interpret" / "attributions.npz"
+    if not f.exists():
         for a in axes:
             _note(a, "interpretability not run")
         return
+    att = np.load(f)
     g = load_graph(str(run), "redhuman")
-    cands, truth, gx = att["0_cands"], att["0_truth"], att["0_gradxinput_s0"]
-    near = cands[:min(120, len(cands))]
+    at = load_atlas(run)
+    pairs = json.loads((run / "l4_pairs.json").read_text())["pairs"]
+    pah = int(json.loads((run / "splits.json").read_text())["redhuman"]["named"]["PAH"])
+
+    def responders(q: int) -> int:                 # exact responders (|Δs| >= 0.02) among the near candidates
+        if f"{q}_truth" not in att.files:
+            return -1
+        ok = (att[f"{q}_kinds"] == "near") & ~att[f"{q}_infeasible"].astype(bool)
+        return int((np.abs(att[f"{q}_truth"][ok]) >= 0.02).sum())
+
+    cand_pairs = [q for q, (i, _) in enumerate(pairs) if i == pah] or list(range(len(pairs)))
+    q = max(cand_pairs, key=responders)            # the PAH pair with the most exact responders
+    i_def, a_mk = pairs[q]
+    gene = next((SYMBOL[x] for x in at.defects[i_def]["genes"] if x in SYMBOL), f"defect {i_def}")
+    marker = MET_NAME.get(at.marker_mets[a_mk], at.marker_mets[a_mk])
+    cands, truth, gx = att[f"{q}_cands"], att[f"{q}_truth"], att[f"{q}_gradxinput_s0"]
+    kinds = att[f"{q}_kinds"] if f"{q}_kinds" in att.files else None
+    sel = np.flatnonzero(kinds == "near")[:120] if kinds is not None else np.arange(min(120, len(cands)))
+    rx = cands[sel]
     S = g.S.tocsc()
-    from pku_wbm.screen import perturb
-    adj = perturb.reaction_adjacency(g.S, perturb.currency_metabolites(g.S))
-    sub = adj[near][:, near].tocoo()
-    G = ig.Graph(n=len(near), edges=list(zip(sub.row.tolist(), sub.col.tolist())))
-    random.seed(1)
-    xy = np.asarray(G.layout_fruchterman_reingold(niter=500).coords)
-    vals = {"exact LP closure effect Δs": truth[:len(near)], "model attribution (gradient × input)": gx[:len(near)]}
+    cur = set(perturb.currency_metabolites(g.S).tolist())
+    mets = sorted({int(m) for r in rx for m in S.indices[S.indptr[r]:S.indptr[r + 1]] if int(m) not in cur})
+    mpos = {m: len(rx) + k for k, m in enumerate(mets)}
+    E = [(k, mpos[int(m)]) for k, r in enumerate(rx) for m in S.indices[S.indptr[r]:S.indptr[r + 1]] if int(m) in mpos]
+    G = ig.Graph(n=len(rx) + len(mets), edges=E)
+    xy = np.asarray(G.layout_kamada_kawai(maxiter=10000).coords)
+    vals = {f"exact LP: closure effect on the {gene} → {marker} shift": truth[sel],
+            "model: attribution (gradient × input), seed 0": gx[sel]}
     for a, (title, v) in zip(axes, vals.items()):
-        for i, j in zip(sub.row, sub.col):
-            if i < j:
-                a.plot(xy[[i, j], 0], xy[[i, j], 1], color="#dddddd", lw=0.3, zorder=1)
-        vmax = np.nanquantile(np.abs(v), 0.98) + 1e-9
-        a.scatter(xy[:, 0], xy[:, 1], c=v, cmap=ST.DIVERGING, vmin=-vmax, vmax=vmax, s=7, lw=0, zorder=2)
+        for u, w in E:
+            a.plot(xy[[u, w], 0], xy[[u, w], 1], color="#e0e0e0", lw=0.3, zorder=1)
+        a.scatter(xy[len(rx):, 0], xy[len(rx):, 1], s=2.5, color="#c4c4c4", lw=0, zorder=2)
+        vmax = np.nanquantile(np.abs(v), 0.98) + 1e-12
+        sc = a.scatter(xy[:len(rx), 0], xy[:len(rx), 1], c=v, cmap=ST.DIVERGING, vmin=-vmax, vmax=vmax, s=9, marker="s",
+                       lw=0.2, edgecolor="white", zorder=3)
         a.set_axis_off()
         a.set_title(title, fontweight="normal")
-    axes[0].text(0.0, -0.05, "120 reactions nearest PAH, pair PAH → Phe; red: closing the reaction raises the shift",
-                 transform=axes[0].transAxes, fontsize=4.5, color=ST.TEXT_SECONDARY)
+        cb = plt.colorbar(sc, ax=a, fraction=0.035, pad=0.01)
+        cb.set_ticks([-vmax, 0, vmax])
+        cb.set_ticklabels([f"{-vmax:.2g}", "0", f"{vmax:.2g}"])
+        cb.ax.tick_params(labelsize=4.2, width=0.3, length=1.5)
+        cb.set_label("effect of closing the reaction", fontsize=4.5)
+    n_pos = responders(q)
+    axes[0].text(0.0, -0.06, f"{len(rx)} reactions nearest the {gene} defect (squares), their metabolites (dots);\n"
+                 f"{n_pos} closures move the exact shift by ≥ 0.02 (currency metabolites hidden)",
+                 transform=axes[0].transAxes, fontsize=4.5, color=ST.TEXT_SECONDARY, va="top")
 
 
 def panel_explainers(ax, run: Path) -> None:
@@ -523,12 +572,13 @@ def panel_lens(ax, run: Path) -> None:
     L = rep["logit_lens"]
     x = np.arange(len(L["val_skill"]))
     ax.plot(x, L["val_skill"], "-o", ms=2.5, color=ST.SERIES[0], lw=0.9, label="validation residual skill")
-    ax2 = ax.inset_axes([0.55, 0.12, 0.42, 0.42])
+    ax2 = ax.inset_axes([0.62, 0.58, 0.35, 0.34])
     ax2.plot(x, L["pah_family_shift"], "-", color=ST.SERIES[1], lw=0.8)
     ax2.axhline(L["true_pah_family_shift"], color=ST.NEUTRAL, ls="--", lw=0.6)
     ax2.set_title("PAH Phe-family shift read out", fontsize=4.5, fontweight="normal")
     ax2.tick_params(labelsize=4)
     ax.set_xlabel("layer (0 = encoder)")
+    ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
     ax.set_ylabel("tuned-lens skill")
     ax.set_title("where in depth the answer forms (tuned logit lens)", fontweight="normal")
 
@@ -542,7 +592,10 @@ def panel_patching(ax, run: Path) -> None:
     im = ax.imshow(G, aspect="auto", cmap=ST.SEQUENTIAL, vmin=0, vmax=max(1e-6, np.nanmax(G)))
     ax.set_yticks(range(len(P["classes"])))
     ax.set_yticklabels(P["classes"])
-    ax.set_xlabel("layer")
+    step = max(1, G.shape[1] // 8)
+    ax.set_xticks(range(0, G.shape[1], step))
+    ax.set_xticklabels([str(k + 1) for k in range(0, G.shape[1], step)])
+    ax.set_xlabel("layer patched (healthy-arm activations into the PAH defect run)")
     cb = plt.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
     cb.set_label("share of the predicted PKU shift removed", fontsize=4.5)
     cb.ax.tick_params(labelsize=4.5)
@@ -557,10 +610,11 @@ def panel_probes(ax, run: Path) -> None:
     for name, col in (("best", ST.SERIES[0]), ("twin", ST.SERIES[1]), ("untrained", ST.NEUTRAL)):
         ax.plot(pr[name]["fva_range_r2"], "-", color=col, lw=0.9, label={"best": "trained (best regime)", "twin": "other regime", "untrained": "untrained"}[name] + ": flux range")
         ax.plot(pr[name]["ko_effect_r2"], ":", color=col, lw=0.9)
-    ax.set_xlabel("layer")
+    ax.set_xlabel("layer (0 = encoder)")
+    ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
     ax.set_ylabel("linear-probe R² (5-fold)")
-    ax.legend(fontsize=4.3, loc="upper left")
-    ax.set_title("does the network encode LP quantities? (solid: flux range; dotted: knockout growth)", fontweight="normal")
+    ax.legend(fontsize=4.3, loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=3)
+    ax.set_title("does it encode LP quantities?\nsolid: flux range; dotted: knockout growth effect", fontweight="normal")
 
 
 def panel_embedding(ax, run: Path) -> None:
@@ -578,7 +632,7 @@ def panel_embedding(ax, run: Path) -> None:
     ax.scatter(Z[hl, 0], Z[hl, 1], s=6, facecolor="none", edgecolor="#ec4647", lw=0.5, label="Phe/Tyr/BH4 module")
     ax.set_axis_off()
     ax.legend(fontsize=4.2, markerscale=4, loc="lower left", ncol=2)
-    ax.set_title(f"the network as the model sees it: {len(Z):,} learned node embeddings (UMAP)", fontweight="normal")
+    ax.set_title(f"the network as the model sees it:\n{len(Z):,} learned node embeddings (UMAP)", fontweight="normal")
 
 
 def panel_sae(ax, run: Path) -> None:
@@ -655,7 +709,7 @@ def ed_splits(run: Path, out: Path) -> None:
     a.barh(y - 0.18, eff, height=0.34, color=ST.SERIES[0], label="unique labels (scored)")
     a.set_yticks(y); a.set_yticklabels(["training", "validation", "Test B", "Test C", "strict exam"])
     a.legend(fontsize=4.5); a.set_xlabel("count")
-    a.set_title(f"splits (Test C subsystems: {', '.join(sp['test_c_subsystems'])})", fontweight="normal", fontsize=5)
+    a.set_title("splits; Test C = whole held-out subsystems:\n" + ", ".join(sp["test_c_subsystems"]), fontweight="normal", fontsize=5)
     nt = sp["nearest_train"]
     for k, (sname, col) in enumerate((("test_b", ST.SERIES[0]), ("test_c", ST.SERIES[1]), ("exam", ST.SERIES[3]))):
         v = [nt[str(i)] for i in sp["sets"][sname] if str(i) in nt and lead[i] == i]
@@ -738,7 +792,7 @@ def ed_humangem(run: Path, out: Path) -> None:
     at = load_atlas(run, "humangem")
     done = np.isfinite(at.h).all(1)
     s = at.s[done]
-    fig, (a, b) = plt.subplots(1, 2, figsize=(ST.mm(183), ST.mm(70)), gridspec_kw={"wspace": 0.4, "width_ratios": [1.3, 1]})
+    fig, (a, b) = plt.subplots(1, 2, figsize=(ST.mm(183), ST.mm(70)), gridspec_kw={"wspace": 0.95, "width_ratios": [1.3, 1]})
     r = leaves_list(linkage(np.nan_to_num(s), "average"))
     c = leaves_list(linkage(np.nan_to_num(s).T, "average"))
     im = a.imshow(s[r][:, c], aspect="auto", cmap=ST.DIVERGING, vmin=-1, vmax=1, rasterized=True)
@@ -758,6 +812,55 @@ def ed_humangem(run: Path, out: Path) -> None:
         b.set_xlabel("shift s for PAH (MAR08539)")
         b.set_title("the PKU signature in Human-GEM", fontweight="normal")
     ST.save(fig, out, "ED9_humangem_atlas", [run / "atlas_humangem.npz"])
+
+
+def ed_baselines(run: Path, out: Path, res: dict | None = None) -> None:
+    """ED6: the cheap predictors. Validation residual skill of the grid-selected trees refit on train + validation (as
+    used in H1; partly in-sample on validation) and fit on train only (as the networks are), and Test B once unlocked."""
+    ST.setup()
+    info = _json(run / "gpu" / "baselines" / "info.json")
+    tro = _json(run / "gpu" / "baselines_trainonly" / "info.json")
+    if not info:
+        return
+    at = load_atlas(run)
+    from ..train.common import val_metrics
+    va = at.sets["val"]
+    rows = []
+    for name in ("train_mean", "subsystem_mean", "ridge", "rf", "hgb", "lp_informed_tree"):
+        f = run / "gpu" / "baselines" / f"{name}.npz"
+        if f.exists():
+            p = np.load(f)
+            v = val_metrics(at.h[va], at.d[va], p["h"][va], p["d"][va], at.c)["residual_skill"]
+            t = res["metrics"].get(f"baselines/{name}", {}).get("test_b", {}).get("residual_skill") if res else None
+            rows.append((name, v, t, "refit on train + validation"))
+    for name in ("ridge", "rf", "hgb"):
+        if tro and name in tro:
+            t = res["metrics"].get(f"baselines_trainonly/{name}", {}).get("test_b", {}).get("residual_skill") if res else None
+            rows.append((name, tro[name]["val"]["residual_skill"], t, "train only"))
+    label = {"train_mean": "training mean", "subsystem_mean": "subsystem mean", "ridge": "ridge", "rf": "random forest",
+             "hgb": "gradient boosting", "lp_informed_tree": "LP-informed tree (wild-type flux; informative)"}
+    fig, (a, b) = plt.subplots(1, 2, figsize=(ST.mm(183), ST.mm(62)), gridspec_kw={"wspace": 0.9})
+    y = np.arange(len(rows))
+    cols = [ST.SERIES[0] if r[3] == "train only" else ST.NEUTRAL for r in rows]
+    a.barh(y, [r[1] for r in rows], color=cols, height=0.6)
+    a.set_yticks(y); a.set_yticklabels([f"{label[r[0]]} ({r[3]})" for r in rows], fontsize=4.6)
+    a.invert_yaxis()
+    _value_labels(a, [r[1] for r in rows])
+    a.axvline(0, color=ST.TEXT_SECONDARY, lw=0.4)
+    a.set_xlabel("validation residual skill")
+    a.set_title("cheap predictors on validation (grey: refit on train + val, in-sample)", fontweight="normal")
+    if res:
+        tv = [r[2] if r[2] is not None else np.nan for r in rows]
+        b.barh(y, tv, color=cols, height=0.6)
+        b.set_yticks(y); b.set_yticklabels([label[r[0]] for r in rows], fontsize=4.6)
+        b.invert_yaxis()
+        _value_labels(b, tv)
+        b.axvline(0, color=ST.TEXT_SECONDARY, lw=0.4)
+        b.set_xlabel("Test B residual skill")
+        b.set_title("the same predictors on Test B", fontweight="normal")
+    else:
+        _note(b, "awaiting the locked evaluation")
+    ST.save(fig, out, "ED6_baselines", [run / "gpu" / "baselines" / "info.json"])
 
 
 def ed_posttrain(run: Path, out: Path) -> None:
@@ -851,7 +954,8 @@ def make_all(run: Path, out: Path) -> None:
             fn(run, ed)
         except Exception as e:                      # one broken panel must not stop the others
             print(f"extended data {fn.__name__}: {type(e).__name__}: {e}")
-    try:
-        ed_markers(run, ed, res)
-    except Exception as e:
-        print(f"extended data ed_markers: {type(e).__name__}: {e}")
+    for fn in (ed_markers, ed_baselines):
+        try:
+            fn(run, ed, res)
+        except Exception as e:
+            print(f"extended data {fn.__name__}: {type(e).__name__}: {e}")

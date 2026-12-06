@@ -51,7 +51,12 @@ def perturbation_specs(p: Perturbations, idx, min_frac: float = 0.75) -> list[di
 
 
 def midtrain(model: nn.Module, graph: dict, pert: Perturbations, atlas: Atlas, minutes: float, device: str, seed: int,
-             out_dir: Path, lr: float = 1e-3, batch: int = 16, log=print, eval_every: int = 150) -> dict[str, Any]:
+             out_dir: Path, lr: float = 5e-4, batch: int = 16, log=print, eval_every: int = 150, warmup: int = 100,
+             floor: float = 0.1, collapse_factor: float = 2.0) -> dict[str, Any]:
+    """Time-budgeted mid-training. Learning rate: linear warm-up, then cosine decay over the time budget to floor·lr.
+    Keeps the checkpoint with the lowest perturbation validation MSE. Collapse guard: if the validation MSE exceeds
+    collapse_factor x the best so far, the best state is restored and training continues with half the learning
+    rate and fresh optimiser moments (a 1e-3 constant-rate run collapsed to constant outputs at ~12 min)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
@@ -68,7 +73,17 @@ def midtrain(model: nn.Module, graph: dict, pert: Perturbations, atlas: Atlas, m
     pos = {int(j): a for a, j in enumerate(pert.markers)}
     atlas_rows = np.array([pos[int(j)] for j in atlas.markers])
     t0, step, hist = time.time(), 0, []
+    best_v, best_state, best_step, scale, rollbacks = np.inf, None, 0, 1.0, 0
+
+    def set_lr() -> float:
+        frac = min(1.0, (time.time() - t0) / (minutes * 60))
+        f = min(1.0, (step + 1) / warmup) * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * frac)))
+        for gr in opt.param_groups:
+            gr["lr"] = lr * scale * f
+        return lr * scale * f
+
     while time.time() - t0 < minutes * 60:
+        cur_lr = set_lr()
         idx = rng.choice(train, size=batch, replace=False)
         cond = conditions(perturbation_specs(pert, idx), graph["n_rxn"], device)
         Y = torch.as_tensor(pert.y[idx].T, device=device, dtype=torch.float32)
@@ -96,11 +111,25 @@ def midtrain(model: nn.Module, graph: dict, pert: Perturbations, atlas: Atlas, m
                 hh, dd = predict_atlas(model, graph, atlas.defects, atlas.sets["val"], torch.as_tensor(atlas.markers, device=device), device)
             zs = val_metrics(atlas.h[atlas.sets["val"]], atlas.d[atlas.sets["val"]], hh, dd, atlas.c)
             model.train()
+            event = ""
+            if np.isfinite(vmse) and vmse < best_v:
+                best_v, best_step = vmse, step
+                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            elif best_state is not None and (not np.isfinite(vmse) or vmse > collapse_factor * best_v):
+                model.load_state_dict(best_state)                      # collapse guard: back to the best state
+                scale *= 0.5
+                rollbacks += 1
+                opt = torch.optim.AdamW(model.parameters(), lr=lr * scale, weight_decay=1e-4)
+                event = f" -> collapse guard: restored step {best_step}, lr scale {scale:g}"
             rec = {"step": step, "seconds": time.time() - t0, "loss": float(loss), "val_mse": vmse,
-                   "zero_shot_skill": zs["residual_skill"], "zero_shot_ap": zs["response_ap"]}
+                   "zero_shot_skill": zs["residual_skill"], "zero_shot_ap": zs["response_ap"], "lr": cur_lr,
+                   "best_step": best_step, "rollbacks": rollbacks}
             hist.append(rec)
-            log(f"midtrain step {step} ({rec['seconds']/60:.1f} min) loss {float(loss):.4f} val mse {vmse:.5f} "
-                f"zero-shot atlas skill {zs['residual_skill']:.4f} ap {zs['response_ap']:.4f}")
-    torch.save({"model": model.state_dict(), "outputs": pert.markers.tolist(), "step": step}, out_dir / "midtrained.pt")
+            log(f"midtrain step {step} ({rec['seconds']/60:.1f} min) lr {cur_lr:.2e} loss {float(loss):.4f} val mse {vmse:.5f} "
+                f"zero-shot atlas skill {zs['residual_skill']:.4f} ap {zs['response_ap']:.4f}{event}")
+    final = best_state if best_state is not None else {k: v.detach().cpu() for k, v in model.state_dict().items()}
+    torch.save({"model": final, "outputs": pert.markers.tolist(), "step": best_step, "steps_run": step,
+                "best_val_mse": best_v, "rollbacks": rollbacks}, out_dir / "midtrained.pt")
     (out_dir / "history.json").write_text(json.dumps(hist))
-    return {"steps": step, "seconds": time.time() - t0, "history": hist}
+    log(f"midtrain: kept step {best_step} (val mse {best_v:.5f}) of {step}; {rollbacks} rollback(s)")
+    return {"steps": step, "seconds": time.time() - t0, "history": hist, "best_step": best_step, "rollbacks": rollbacks}

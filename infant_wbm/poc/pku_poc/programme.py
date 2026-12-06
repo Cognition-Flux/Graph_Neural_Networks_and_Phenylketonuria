@@ -137,6 +137,7 @@ def finetune(ctx: Ctx, stage: str, name: str, family: str, hp_model: dict, hp_tr
     rec = {"name": name, "stage": stage, "family": family, "hp_model": hp_model, "hp_train": hp_train, "seed": seed,
            "init": str(init) if init else None, "best_val": res["best_val"], "steps": res["steps"],
            "seconds": time.time() - t0, "params": count_params(model), "inconclusive": inconclusive(res["history"]),
+           "rollbacks": res.get("rollbacks", 0), "best_step": res.get("best_step"),
            "history": res["history"], "pred": str(out / "pred.npz")}
     (out / "record.json").write_text(json.dumps(rec, default=float))
     ctx.log(f"{stage}/{name}: best val skill {res['best_val']:.4f} in {rec['seconds']/60:.1f} min ({res['steps']} steps)")
@@ -913,7 +914,8 @@ def run_evaluate(ctx: Ctx) -> None:
     E_true = at.E()
     files = frozen["predictions"]
     P = {k: np.load(v) for k, v in files.items()}
-    hd = {k: (v["h"], v["d"]) for k, v in P.items()}
+    # single-cell predictions only (Human-GEM runs have their own atlas and are scored in T1)
+    hd = {k: (v["h"], v["d"]) for k, v in P.items() if not k.startswith("humangem/") and v["h"].shape == at.h.shape}
     best = frozen["best_regime"]
     groups = {"scratch": [f"regimes/scratch_s{s}" for s in range(3)], "premid": [f"regimes/premid_s{s}" for s in range(3)]}
     Ep = {k: [at.E(d - h)] for k, (h, d) in hd.items()}

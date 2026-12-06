@@ -157,8 +157,12 @@ def fit(model: nn.Module, graph: dict, atlas, train_idx: Sequence[int], val_idx:
         init_bias: bool = True, params: Sequence[nn.Parameter] | None = None,
         extra_batches: Callable[[int], tuple[torch.Tensor, dict]] | None = None,
         penalty: Callable[[nn.Module, int], torch.Tensor] | None = None,
-        trial=None, report_every: int = 0, time_limit: float | None = None, min_frac: float = 0.75) -> dict[str, Any]:
-    """Fine-tuning loop on the atlas. Returns history, best (validation residual skill) state and timing."""
+        trial=None, report_every: int = 0, time_limit: float | None = None, min_frac: float = 0.75,
+        collapse_factor: float = 2.0) -> dict[str, Any]:
+    """Fine-tuning loop on the atlas. Returns history, best (validation residual skill) state and timing.
+    Collapse guard: if the validation MSE exceeds collapse_factor x its best so far (or is not finite), the best state is
+    restored, the learning rate halved and the optimiser moments reset (a constant 1e-3 run of this network once
+    collapsed to constant outputs)."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     model.to(device).train()
@@ -181,6 +185,7 @@ def fit(model: nn.Module, graph: dict, atlas, train_idx: Sequence[int], val_idx:
     train_idx = np.asarray(list(train_idx))
     every = hp.get("eval_every", 200)
     hist, best, best_state = [], -np.inf, None
+    best_mse, best_step, rollbacks = np.inf, 0, 0
     t0 = time.time()
     order = rng.permutation(train_idx)
     ptr = 0
@@ -212,9 +217,20 @@ def fit(model: nn.Module, graph: dict, atlas, train_idx: Sequence[int], val_idx:
             if log:
                 log(f"step {step}/{steps} loss {float(loss):.4f} val skill {vm['residual_skill']:.4f} "
                     f"ap {vm['response_ap']:.4f} mse {vm['mse']:.5f} ({vm['seconds']:.0f}s)")
-            if np.isfinite(vm["residual_skill"]) and vm["residual_skill"] > best:
-                best = vm["residual_skill"]
-                best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            if best_state is not None and np.isfinite(best_mse) and (not np.isfinite(vm["mse"]) or vm["mse"] > collapse_factor * best_mse):
+                model.load_state_dict(best_state)                       # collapse guard
+                opt.state.clear()
+                sched.base_lrs = [b_ * 0.5 for b_ in sched.base_lrs]
+                rollbacks += 1
+                vm["rollback"] = True
+                if log:
+                    log(f"collapse guard at step {step}: validation MSE {vm['mse']:.5f} > {collapse_factor:g} x best "
+                        f"{best_mse:.5f}; restored step {best_step}, learning rate halved")
+            else:
+                best_mse = min(best_mse, vm["mse"]) if np.isfinite(vm["mse"]) else best_mse
+                if np.isfinite(vm["residual_skill"]) and vm["residual_skill"] > best:
+                    best, best_step = vm["residual_skill"], step
+                    best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
             if trial is not None:
                 trial.report(vm["residual_skill"], step)
                 if trial.should_prune():
@@ -227,7 +243,7 @@ def fit(model: nn.Module, graph: dict, atlas, train_idx: Sequence[int], val_idx:
     if best_state is None:
         best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
     return {"history": hist, "best_val": best, "best_state": best_state, "steps": step,
-            "seconds": time.time() - t0, "opt_state": opt.state_dict()}
+            "seconds": time.time() - t0, "opt_state": opt.state_dict(), "rollbacks": rollbacks, "best_step": best_step}
 
 
 def inconclusive(hist: list[dict], drop: float = 0.05) -> bool:
