@@ -749,7 +749,12 @@ def distill(ctx: Ctx, best: str) -> dict:
     h = np.mean([p["h"] for p in preds], 0)
     d = np.mean([p["d"] for p in preds], 0)
     Eh = at.E(d - h)
-    X, names = pair_features(ctx.g(), at)
+    cache = ctx.run / "gpu" / "cache" / "pair_features.npz"            # same graph and atlas as the baselines stage
+    if cache.exists():
+        z = np.load(cache)
+        X, names = z["X"], [str(x) for x in z["names"]]
+    else:
+        X, names = pair_features(ctx.g(), at)
     tr, va = np.array(at.sets["train"]), np.array(at.sets["val"])
     F = X.shape[-1]
     mu, sd = X[tr].reshape(-1, F).mean(0), X[tr].reshape(-1, F).std(0) + 1e-9

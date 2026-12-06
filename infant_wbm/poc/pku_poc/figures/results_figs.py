@@ -76,12 +76,12 @@ def panel_architecture(ax, run: Path) -> None:
              ("head on marker\nexchanges\ny = 1 − softplus(u) ≤ 1", 0.72, "#fde3d3"),
              ("h, d per marker\n(healthy, PKU arm)", 0.91, "#eeeeee")]
     for text, x, col in boxes:
-        ax.add_patch(FancyBboxPatch((x - 0.085, 0.3), 0.17, 0.42, boxstyle="round,pad=0.01", color=col, transform=ax.transAxes))
-        ax.text(x, 0.51, text, ha="center", va="center", fontsize=4.6, transform=ax.transAxes)
+        ax.add_patch(FancyBboxPatch((x - 0.085, 0.22), 0.17, 0.74, boxstyle="round,pad=0.01", color=col, transform=ax.transAxes))
+        ax.text(x, 0.59, text, ha="center", va="center", fontsize=4.4, linespacing=1.25, transform=ax.transAxes)
     for (_, x0, _), (_, x1, _) in zip(boxes[:-1], boxes[1:]):
-        ax.add_patch(FancyArrowPatch((x0 + 0.087, 0.51), (x1 - 0.087, 0.51), arrowstyle="-|>", mutation_scale=5, lw=0.5,
+        ax.add_patch(FancyArrowPatch((x0 + 0.087, 0.59), (x1 - 0.087, 0.59), arrowstyle="-|>", mutation_scale=5, lw=0.5,
                                      color=ST.TEXT_SECONDARY, transform=ax.transAxes))
-    ax.text(0.5, 0.12, f"tensors (nodes × conditions × width) = ({g.n_mets + g.n_rxns:,} × 16 × 64) per layer · "
+    ax.text(0.5, 0.02, f"tensors (nodes × conditions × width) = ({g.n_mets + g.n_rxns:,} × 16 × 64) per layer · "
                        f"{params:,} parameters", ha="center", fontsize=4.8, color=ST.TEXT_SECONDARY, transform=ax.transAxes)
     ax.set_title("StoichNet: message passing on the signed stoichiometric graph, batched over perturbations", fontweight="normal")
 
@@ -111,7 +111,7 @@ def panel_curriculum(ax, run: Path) -> None:
     ax.set_xlabel("wall-clock minutes")
     ax.set_ylabel("held-out score")
     ax.set_ylim(min(-0.05, ax.get_ylim()[0]), 1.02)
-    ax.legend(fontsize=4.3, loc="lower right")
+    ax.legend(fontsize=4.3, loc="center right", bbox_to_anchor=(1.0, 0.55))
     ax.set_title("curriculum: pre-training → mid-training → fine-tuning", fontweight="normal")
 
 
@@ -126,7 +126,8 @@ def panel_pretrain_readouts(ax, run: Path) -> None:
         ax.scatter([last[kind][m] for m, _ in metrics], np.arange(len(metrics)) + (k - 1) * 0.18, s=10, color=ST.SERIES[k], label=lab, lw=0)
     ax.set_yticks(range(len(metrics)))
     ax.set_yticklabels([l for _, l in metrics])
-    ax.set_xlim(0.5, 1.0)
+    lo = min(last[k][m] for k in ("redhuman", "humangem", "wholebody") for m, _ in metrics)
+    ax.set_xlim(max(0.5, np.floor((lo - 0.01) * 50) / 50), 1.0)
     ax.set_xlabel("held-out (masked) score")
     ax.legend(fontsize=4.6, loc="lower left")
     ax.set_title("self-supervised pre-training on three networks", fontweight="normal")
@@ -156,6 +157,30 @@ def panel_regimes(ax, run: Path, res: dict | None) -> None:
     ax.set_title("what pre- and mid-training add", fontweight="normal")
 
 
+def panel_learning_curves(ax, run: Path) -> None:
+    """Validation residual skill against training samples for every regime run (the data-efficiency view)."""
+    rec = records(run, "regimes")
+    if not rec:
+        return _note(ax, "regimes not run")
+    col = {"scratch": ST.SERIES[0], "pre": ST.SERIES[1], "premid": ST.SERIES[2], "mid": ST.SERIES[4]}
+    seen = set()
+    for name, r in sorted(rec.items()):
+        g = name.rsplit("_s", 1)[0]
+        bd = r["hp_train"].get("batch_defects", 8)
+        h = [q for q in r["history"] if np.isfinite(q["residual_skill"])]
+        ax.plot([q["step"] * bd for q in h], [q["residual_skill"] for q in h], color=col.get(g, ST.NEUTRAL), lw=0.7,
+                alpha=0.9, label=NAME[g] if g not in seen else None)
+        seen.add(g)
+        for q in r["history"]:
+            if q.get("rollback"):
+                ax.plot(q["step"] * bd, q["residual_skill"], marker="x", ms=3, color=ST.TEXT, lw=0)
+    ax.axhline(0, color=ST.TEXT_SECONDARY, lw=0.4)
+    ax.set_xlabel("training samples seen (defect × arm pairs / 2)")
+    ax.set_ylabel("validation residual skill")
+    ax.legend(fontsize=4.5, loc="lower right")
+    ax.set_title("learning curves of every regime run (× : collapse-guard rollback)", fontweight="normal")
+
+
 def panel_strategies(ax, run: Path, res: dict | None) -> None:
     rec = records(run, "strategies")
     reg = records(run, "regimes")
@@ -174,21 +199,24 @@ def panel_strategies(ax, run: Path, res: dict | None) -> None:
 
 def fig3(run: Path, out: Path, res: dict | None) -> None:
     J = ST.setup()
-    fig = plt.figure(figsize=(ST.mm(J["double"]), ST.mm(150)))
-    gs = GridSpec(3, 2, figure=fig, height_ratios=[0.55, 1, 1], hspace=0.75, wspace=0.5)
+    fig = plt.figure(figsize=(ST.mm(J["double"]), ST.mm(140)))
+    gs = GridSpec(3, 2, figure=fig, height_ratios=[0.36, 1, 1], hspace=0.62, wspace=0.5)
     pairs = []
     a = fig.add_subplot(gs[0, :]); panel_architecture(a, run); pairs.append((a, "a"))
     a = fig.add_subplot(gs[1, 0]); panel_curriculum(a, run); pairs.append((a, "b"))
     a = fig.add_subplot(gs[1, 1]); panel_pretrain_readouts(a, run); pairs.append((a, "c"))
     a = fig.add_subplot(gs[2, 0]); panel_regimes(a, run, res); pairs.append((a, "d"))
-    a = fig.add_subplot(gs[2, 1]); panel_strategies(a, run, res); pairs.append((a, "e"))
+    use_curves = not records(run, "strategies")
+    a = fig.add_subplot(gs[2, 1])
+    (panel_learning_curves(a, run) if use_curves else panel_strategies(a, run, res)); pairs.append((a, "e"))
     ST.place_letters(fig, pairs)
     ST.save(fig, out, "Fig3", [], "training the graph network (assembled)", assembled=True)
     for name, fn, size in (("Fig3a_architecture", lambda a: panel_architecture(a, run), (183, 45)),
                            ("Fig3b_curriculum", lambda a: panel_curriculum(a, run), (89, 60)),
                            ("Fig3c_pretraining", lambda a: panel_pretrain_readouts(a, run), (89, 55)),
                            ("Fig3d_regimes", lambda a: panel_regimes(a, run, res), (89, 55)),
-                           ("Fig3e_strategies", lambda a: panel_strategies(a, run, res), (89, 55))):
+                           (("Fig3e_learning_curves", lambda a: panel_learning_curves(a, run), (89, 55)) if not records(run, "strategies")
+                            else ("Fig3e_strategies", lambda a: panel_strategies(a, run, res), (89, 55)))):
         f, a = plt.subplots(figsize=(ST.mm(size[0]), ST.mm(size[1]))); fn(a); ST.save(f, out / "panels", name)
 
 
