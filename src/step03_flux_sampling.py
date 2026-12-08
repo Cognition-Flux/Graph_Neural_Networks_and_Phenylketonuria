@@ -68,20 +68,26 @@ def main():
     regulatory_reactions = list(itertools.compress(regulatory_reactions, np.invert(abs(np.array([list(model.reactions.get_by_id(rr).bounds) for rr in regulatory_reactions])).sum(axis=1) == 0)))
     list(map(lambda rxn: set_rxn_bounds(model, rxn), regulatory_reactions))
 
-    # Set up the sampler
-    optgp = OptGPSampler(model, processes=os.cpu_count(), thinning=500)
+    # Number of samples per condition (override with N_FLUX_SAMPLES for a quick smoke test).
+    # Output filenames keep the "_20_000" suffix that step04 expects.
+    n_samples = int(os.environ.get("N_FLUX_SAMPLES", 20_000))
+    print(f"Sampling {n_samples} flux distributions per condition")
 
     # Generate samples for healthy condition
     model.reactions.get_by_id("r0399").bounds = (99, model.optimize().objective_value)
     model.reactions.get_by_id("PHETHPTOX2").bounds = (0, 0)
-    samples_healthy = optgp.sample(20_000)
-    save_to_parquet(samples_healthy, 'flux_samples_CONTROL_20_000b')
+    # The sampler snapshots the reaction bounds when it is built, so it must be
+    # created after each condition's bounds are set (as in the original script).
+    optgp = OptGPSampler(model, processes=os.cpu_count(), thinning=500)
+    samples_healthy = optgp.sample(n_samples)
+    save_to_parquet(samples_healthy, 'flux_samples_CONTROL_20_000')
 
     # Generate samples for PKU condition
     model.reactions.get_by_id("r0399").bounds = (0, 5)
     model.reactions.get_by_id("PHETHPTOX2").bounds = (0, 0)
-    samples_pku = optgp.sample(20_000)
-    save_to_parquet(samples_pku, 'flux_samples_PKU_20_000b')
+    optgp = OptGPSampler(model, processes=os.cpu_count(), thinning=500)
+    samples_pku = optgp.sample(n_samples)
+    save_to_parquet(samples_pku, 'flux_samples_PKU_20_000')
 
 # Call the main function
 if __name__ == "__main__":

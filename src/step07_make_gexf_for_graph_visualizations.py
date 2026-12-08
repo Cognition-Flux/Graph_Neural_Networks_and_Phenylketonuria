@@ -1,5 +1,8 @@
 # %%
-from acevedo_clss_and_fcns import * 
+from acevedo_clss_and_fcns import *
+# The dataloaders were pickled by step06 as __main__.BatchLoader; the class must be
+# importable from this script's namespace for torch.load to unpickle them.
+from step06_create_dataloaders import BatchLoader
 from    cobra.io.mat import *
 from networkx.algorithms import bipartite
 
