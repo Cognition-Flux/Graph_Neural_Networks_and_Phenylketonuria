@@ -5,9 +5,10 @@ the first task that is not done.
 
 ## Now
 
-Phase 6: phases 0 to 5 are done. An independent reviewer reads the report and the graph; the comparison of the graph network is being
-repeated with a fair control. Then the last corrections and the closing of the work spaces. Phase 0 was done by the executing session,
-from the records of the planning session, which ended before it wrote anything to the repository.
+Phase 6: the independent review found that shared windows differed between healthy and PKU (`lanes/review.md`). Instance `v2`
+corrects it; the campaign, the graph and the analyses are repeated on it. Next: when the 83 runs are done, the analyses
+(`analyse_human_gem_sampling.py`, `flux_completion_network.py`), the graph (`build_results_graph.py --part bundle --instance v2`),
+the figures, the report, and closing the `hg-*` work spaces.
 
 ## Tasks
 
@@ -34,8 +35,8 @@ from the records of the planning session, which ended before it wrote anything t
 | 5 | 5.1 graph with 58 runs | done: 23 GB, 18 of 18 checks pass, no part missing; 47 tests pass |
 | 5 | 5.2 classifier and network | classifier done with 20 people: without fluxes explained by the inputs, 59 % for unseen people. Network: the first comparison had one seed with shuffled edges and other hidden fluxes; repeated with three seeds and the same hidden fluxes |
 | 5 | 5.3 dictionary, licences, Croissant | done: opened with safetensors, mlcroissant (0 errors) and PyTorch Geometric, without our package |
-| 6 | 6.1 figures and report | done; `report_human_gem_sampling.py --check` compares it with the saved results |
-| 6 | 6.2 independent review | running |
+| 6 | 6.1 figures and report | text rewritten after the review; waits for the runs of `v2` |
+| 6 | 6.2 independent review | done: 15 objections, 3 of them serious; answers in `lanes/review.md`. Its most serious one repeats phases 4 and 5 on instance `v2` |
 | 6 | 6.3 README, roadmap, progress | done; to look at again after the review |
 | 6 | 6.4 close the work spaces | to do |
 
@@ -64,12 +65,15 @@ from the records of the planning session, which ended before it wrote anything t
 
 - 2026-12-25: the size of the small fluxes (80 % of the reactions, under 1e-4 mmol/gDW/h) follows the width of the windows: 4.7 times larger with ±0.5 instead of ±0.1 standard deviations. It is in the report and in the card of the graph.
 
+- 2026-12-25: instance `v2` (a deviation from section 9.2 of the plan): the nearest feasible values are searched for all conditions of a person at once. With `v1`, 110 reactions changed in the average person and 1,434 per virtual person; with `v2`, 40 and 359.
+- 2026-12-25: added the case `tyrpku_pku` (classic PKU with the healthy tyrosine uptake): 83 runs, 59 of them in the graph.
+
 ## Runs
 
 | Group | done | running | failed | stale | to do |
 |---|---|---|---|---|---|
 | average | 9 | 0 | 0 | 0 | 0 |
-| people | 33 | 4 | 0 | 0 | 3 |
-| hepg2 | 0 | 0 | 0 | 0 | 2 |
-| sensitivity | 0 | 0 | 0 | 0 | 9 |
+| people | 40 | 0 | 0 | 0 | 0 |
+| hepg2 | 2 | 0 | 0 | 0 | 0 |
+| sensitivity | 2 | 4 | 0 | 0 | 3 |
 | prediction | 0 | 0 | 0 | 0 | 23 |

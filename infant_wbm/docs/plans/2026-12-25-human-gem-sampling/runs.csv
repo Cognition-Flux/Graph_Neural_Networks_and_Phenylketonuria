@@ -41,21 +41,21 @@ p14_pku_s1,people,v2,p14_pku,1,10240,done,1,2722,8089.03315949062,1.002817761729
 p15_healthy_s1,people,v2,p15_healthy,1,10240,done,1,2722,8611.10853893892,1.003315739486885,2.9461943995556794e-10,,119.9,f06b4b4b36c2,932ff6ccddfa,474315034310565a115f42a090bbba5a03ff603ee62c1ef00a21d248bf7a8a71
 p15_pku_s1,people,v2,p15_pku,1,10240,done,1,2722,8497.427387349015,1.0035421167484102,3.108198143308982e-10,,120.1,f06b4b4b36c2,932ff6ccddfa,ebb4e06933644b026aaafe7caa28907d32ce403f007fb64eec6b05c089b15a90
 p16_healthy_s1,people,v2,p16_healthy,1,10240,done,1,2722,7950.928774358186,1.0039276357996394,2.7608848540694453e-10,,101.8,f06b4b4b36c2,932ff6ccddfa,b329bd56daae958d6bae474dfcc879e164c2855e8b61e3af7bf99583183e6ec6
-p16_pku_s1,people,v2,p16_pku,1,10240,running,1,,,,,,,,,
-p17_healthy_s1,people,v2,p17_healthy,1,10240,running,1,,,,,,,,,
-p17_pku_s1,people,v2,p17_pku,1,10240,running,1,,,,,,,,,
-p18_healthy_s1,people,v2,p18_healthy,1,10240,running,1,,,,,,,,,
-p18_pku_s1,people,v2,p18_pku,1,10240,to do,0,,,,,,,,,
-p19_healthy_s1,people,v2,p19_healthy,1,10240,to do,0,,,,,,,,,
-p19_pku_s1,people,v2,p19_pku,1,10240,to do,0,,,,,,,,,
-hepg2_healthy_s1,hepg2,v2,hepg2_healthy,1,10240,to do,0,,,,,,,,,
-hepg2_pku_s1,hepg2,v2,hepg2_pku,1,10240,to do,0,,,,,,,,,
-budget_healthy_s1,sensitivity,v2,budget_healthy,1,10240,to do,0,,,,,,,,,
-budget_pku_s1,sensitivity,v2,budget_pku,1,10240,to do,0,,,,,,,,,
-nogenes_healthy_s1,sensitivity,v2,nogenes_healthy,1,10240,to do,0,,,,,,,,,
-nogenes_pku_s1,sensitivity,v2,nogenes_pku,1,10240,to do,0,,,,,,,,,
-wide_healthy_s1,sensitivity,v2,wide_healthy,1,10240,to do,0,,,,,,,,,
-wide_pku_s1,sensitivity,v2,wide_pku,1,10240,to do,0,,,,,,,,,
+p16_pku_s1,people,v2,p16_pku,1,10240,done,1,2722,8627.700541533555,1.0047149995870108,2.8558133635669947e-10,,130.0,f06b4b4b36c2,cd65cb11f126,79e8771b83208fecd978e98261c4efe4ad1639798406d5a2a1f40ac8df4c2ffb
+p17_healthy_s1,people,v2,p17_healthy,1,10240,done,1,2722,7747.972683376273,1.0036067879154904,2.5488589017186314e-10,,116.5,f06b4b4b36c2,cd65cb11f126,90bfc5ee47a042487410bfce0c652c8ec129960d58778384c19afbeb363a86f4
+p17_pku_s1,people,v2,p17_pku,1,10240,done,1,2722,7943.061466519995,1.003192417792301,2.887929895223351e-10,,117.2,f06b4b4b36c2,cd65cb11f126,75135d484f9e5a6b55413a5371e0f266051f62927f8be46c04c2c2e1a8892498
+p18_healthy_s1,people,v2,p18_healthy,1,10240,done,1,2722,8202.19022742069,1.0034623449812636,3.000195647473447e-10,,125.9,f06b4b4b36c2,cd65cb11f126,87e9925b00325f033531b36cfec4a7cd4d88c091503bd987e2c5717018ccc142
+p18_pku_s1,people,v2,p18_pku,1,10240,done,1,2722,8641.562168150089,1.004020638236177,3.142304194625467e-10,,108.1,f06b4b4b36c2,cd65cb11f126,8e65226d5b433efe9df4f1d5baa89841a36ac2fdd97fb9cdbc7dd1f4bb461e02
+p19_healthy_s1,people,v2,p19_healthy,1,10240,done,1,2722,7971.027723589547,1.004736169274207,3.1673152989242226e-10,,119.5,f06b4b4b36c2,cd65cb11f126,ed0e5d925593f6c03447fd8e0f88cdd2532a9ba3f9909a228fa01f4c709bb5db
+p19_pku_s1,people,v2,p19_pku,1,10240,done,1,2722,8052.227632967486,1.0030061579311311,2.874003257602453e-10,,118.3,f06b4b4b36c2,cd65cb11f126,eaa6abfae7c00d689d458dae3c391557e44663bf398fd36c065c3c4c1775c8d2
+hepg2_healthy_s1,hepg2,v2,hepg2_healthy,1,10240,done,1,3798,8050.837369708015,1.0030857522723358,5.426218525612751e-10,,176.7,f06b4b4b36c2,cd65cb11f126,f57071cf4f30060f9f6cbb5729c0ad30f362239d04912f5c4e7cb4441b244dce
+hepg2_pku_s1,hepg2,v2,hepg2_pku,1,10240,done,1,3798,8441.731168774824,1.0035900839766596,6.688201034123729e-10,,180.2,f06b4b4b36c2,cd65cb11f126,ef2ca8a746f380f996089e64fa58c52f9cfcdb54df56fa8dc12b7e28b34f8446
+budget_healthy_s1,sensitivity,v2,budget_healthy,1,10240,done,1,2722,6951.313524265402,1.004110278258909,1.1021186133858274e-13,,131.1,f06b4b4b36c2,cd65cb11f126,fd9ada665da648e3352cade375889cef9463d0ddca16a8d5e4a8fc63ab3ba968
+budget_pku_s1,sensitivity,v2,budget_pku,1,10240,done,1,2722,6746.185087674972,1.0042749567720228,1.0304391286779706e-13,,139.4,f06b4b4b36c2,cd65cb11f126,4416a0fd5ac1b29406b27b59da1c681a0a29b48364dbdbadd0d32ad07c3d291c
+nogenes_healthy_s1,sensitivity,v2,nogenes_healthy,1,10240,running,1,,,,,,,,,
+nogenes_pku_s1,sensitivity,v2,nogenes_pku,1,10240,running,1,,,,,,,,,
+wide_healthy_s1,sensitivity,v2,wide_healthy,1,10240,running,1,,,,,,,,,
+wide_pku_s1,sensitivity,v2,wide_pku,1,10240,running,1,,,,,,,,,
 altpku_pku_s1,sensitivity,v2,altpku_pku,1,10240,to do,0,,,,,,,,,
 tyrpku_pku_s1,sensitivity,v2,tyrpku_pku,1,10240,to do,0,,,,,,,,,
 gem211_healthy_s1,sensitivity,v2,gem211_healthy,1,10240,to do,0,,,,,,,,,
