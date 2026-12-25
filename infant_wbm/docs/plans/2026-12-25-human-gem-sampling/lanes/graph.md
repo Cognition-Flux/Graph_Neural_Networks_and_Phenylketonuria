@@ -56,7 +56,7 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G6 `describe.py` (2026-12-25): **6,298 reactions without a text of their own; 4,485 if the summary of a catalysing gene counts.**
       Both published numbers were right and counted different things. ChEBI for 2,692 compounds, MetaNetX for 3,848, 2,903 links
       between genes and diseases, now with the articles behind those of Orphadata
-- [ ] G9 `tests/test_results_graph.py`: 40 tests pass. To close it: the whole file once more with every part built
+- [ ] G9 `tests/test_results_graph.py`: 41 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
 
 ## How to build it
 
@@ -96,7 +96,10 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
   `lb_run`, `ub_run` and `status_run`. With 58 runs the table would repeat the same 3,800 rows 50 times.
 - All the files of draws of a bundle have the same columns, `active_rows` (reactions that move in some draw of some run). The
   uniform draws keep the reactions of each run, `uniform_rows`.
-- HepG2 has the split `none`: it is not a person. Its four totals are the sums of its fluxes, in float64.
+- HepG2 has the split `none` and the person `hepg2`: it is a cell line, although its cases in `v1` carry the person `avg`. Its totals
+  are the sums of its fluxes, in float64.
+- Checked on the 52 cases of `v1` that enter the graph: the reactions closed by genes and those blocked by the balances are as many as
+  the instance declares, and every changed bound has a reason. `gem211_healthy` stays out of the graph (other metabolites).
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
 - Metadata of the safetensors files go in one key, as JSON: with several keys the library writes them in random order.
 

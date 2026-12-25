@@ -48,7 +48,8 @@ class Run:
 
     @property
     def person(self) -> str:
-        return str(self.case.info["person"])
+        """The simulated person. HepG2 is a cell line, even if its case borrows the measurements of the average person."""
+        return "hepg2" if self.variant == "hepg2" else str(self.case.info["person"])
 
     @property
     def condition(self) -> str:
@@ -179,7 +180,8 @@ def build_layer(core: Core, version: str, only: Iterable[str] | None = None, ski
     columns = np.array([node[r] for r in primary.reactions["id"]])
     T = primary.S.tocsr()[totals].tocoo()
     total_entries = sp.csr_matrix((T.data, (T.row, columns[T.col])), (len(totals), len(ids)))
-    own = [int(next(c for c in total_entries[k].indices if c >= len(release))) for k in range(len(totals))]
+    own = [node.get(name) or int(next(c for c in total_entries[k].indices if c >= len(release)))      # a row is named after its total,
+           for k, name in enumerate(primary.rows["id"].iloc[totals])]                                  # except in the instance proto
     met_row = {m: i for i, m in enumerate(core.nodes["metabolite"]["id"])}
     I, J, V, table = [], [], [], []
     for net, row in added:

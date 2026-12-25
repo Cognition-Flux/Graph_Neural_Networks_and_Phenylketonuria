@@ -185,6 +185,29 @@ def test_every_check_passes(graph):
     assert (np.bincount(graph.num["node/reaction/status_run"][:, 0]) == [8914, 8, 76, 1569, 421, 1695]).all()
 
 
+@pytest.mark.data
+@needs_release
+def test_every_case_of_the_final_instance(core, monkeypatch):
+    """One pretended run per case of v1: the state of the bounds agrees with what the instance declares, and no change lacks a reason."""
+    from pku_wbm import campaign_io as io
+    from pku_wbm.graph import runs as R
+    if not (io.instance_dir("v1") / "INSTANCE.json").exists():
+        pytest.skip("the instance v1 is not on this machine")
+    pretended = [(f"{c}_s1", io.run_dir("v1", c), dict(params=dict(case=c, seed=1))) for c in io.load_cases("v1")["case"]]
+    monkeypatch.setattr(R, "finished", lambda version, only=None: pretended)
+    layer = R.build_layer(core, "v1")
+    status, changes = R.explain_bounds(core, layer, R.tissue_expression()["liver"])
+    assert not any(r.case.name.startswith("loo_") for r in layer.runs) and not changes["reason"].isna().any()
+    for k, run in enumerate(layer.runs):
+        count = np.bincount(status[:, k], minlength=6)
+        assert (count[4], count[5]) == (run.case.info["closed_by_genes"], run.case.info["blocked"]), run.run_id
+    side = {r.case.name: r.split for r in layer.runs}
+    assert [side[c] for c in ("avg_pku", "p00_pku", "p14_pku", "p19_healthy", "hepg2_pku")] == ["train", "train", "val", "test", "none"]
+    assert "gem211_healthy_s1" in layer.excluded["run_id"].tolist()      # its metabolites are those of another version of Human-GEM
+    rows = layer.primary.rows
+    assert [layer.reaction_ids[i] for i in layer.total["reaction"]] == rows.loc[rows["kind"] == "total", "id"].tolist()
+
+
 RUNS, RULES, EDGES = "S v = 0, bounds, summaries and order of the runs", "gene rules = enzyme and gene edges", "edges in range, none repeated"
 MASKS, FORMULAS = "an unknown number is NaN and has a mask", "atoms, mass and carbons follow the formula"
 PAH, RELEASE = "PAH: gene, protein, liver and reaction agree", "Human-GEM is rebuilt without differences"
