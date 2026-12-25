@@ -60,7 +60,7 @@ repository.
 | Group | done | running | failed | stale | to do |
 |---|---|---|---|---|---|
 | average | 9 | 0 | 0 | 0 | 0 |
-| people | 34 | 4 | 0 | 2 | 0 |
-| hepg2 | 0 | 0 | 0 | 2 | 0 |
-| sensitivity | 0 | 0 | 0 | 8 | 0 |
+| people | 40 | 0 | 0 | 0 | 0 |
+| hepg2 | 2 | 0 | 0 | 0 | 0 |
+| sensitivity | 2 | 4 | 0 | 2 | 0 |
 | prediction | 0 | 0 | 0 | 21 | 2 |
