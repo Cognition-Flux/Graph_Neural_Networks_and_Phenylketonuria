@@ -56,7 +56,7 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G6 `describe.py` (2026-12-25): **6,298 reactions without a text of their own; 4,485 if the summary of a catalysing gene counts.**
       Both published numbers were right and counted different things. ChEBI for 2,692 compounds, MetaNetX for 3,848, 2,903 links
       between genes and diseases, now with the articles behind those of Orphadata
-- [ ] G9 `tests/test_results_graph.py`: 41 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
+- [ ] G9 `tests/test_results_graph.py`: 43 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
 
 ## How to build it
 
@@ -98,6 +98,13 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
   uniform draws keep the reactions of each run, `uniform_rows`.
 - HepG2 has the split `none` and the person `hepg2`: it is a cell line, although its cases in `v1` carry the person `avg`. Its totals
   are the sums of its fluxes, in float64.
+- S v = 0 has a second limit (asked by the supervisor, 2026-12-25). A run passes if no |S v| is above 1e-6, or if every one above it is
+  at most 1e-7 of the turnover of its metabolite. Rounding the fluxes to single precision can move a balance by 2^-24 = 6e-8 of the
+  turnover, so the limit lets nothing else through: one flux wrong by 0.01 % is still found. The note names the runs that needed it
+  and gives both numbers. Measured on `budget_pku` drawn again with the cap of 250: 2.0e-6, 2.4e-8 of the turnover.
+- The mean of the draws is compared with `flux_mean` in single precision: with fluxes above 32 the rounding alone reaches 1.9e-6.
+- The runs under a cap keep their loops and have no uniform draws. The table `run` gives `total_flux_cap` (empty for the others), the
+  README says it, and the check of the uniform draws demands that they be missing in these runs and only in these.
 - Checked on the 52 cases of `v1` that enter the graph: the reactions closed by genes and those blocked by the balances are as many as
   the instance declares, and every changed bound has a reason. `gem211_healthy` stays out of the graph (other metabolites).
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
@@ -114,5 +121,6 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
 
 ## Open problems
 
+- The first build with the 41 blocks of `compounds`: 9 of 3,353 structures do not give back their molecule. Being looked into.
 - AlphaFold DB limits the rate. If 25 models per minute is too slow, its official bulk file of the human proteome (4.8 GB) holds the
   same models; the plan chose single files.

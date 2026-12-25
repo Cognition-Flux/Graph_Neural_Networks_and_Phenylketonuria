@@ -331,6 +331,7 @@ def _add_runs(b: Builder, core: C.Core, layer: R.Layer, liver: pd.Series | None)
         rows.append(dict(run_id=run.run_id, case=run.case.name, person=run.person, condition=run.condition, seed=run.seed,
                          variant=run.variant, split=run.split, network=run.case.network.name, dimension=int(info["dimension"]),
                          draws=len(v), file=f"fluxes/run_{run.run_id}.safetensors", options=str(info["options"]),
+                         total_flux_cap=run.done["params"].get("total_flux_cap"),
                          checks=json.dumps(checks, sort_keys=True), source_sha256=run.done["sha256"]["fluxes.safetensors"]))
     for name, values in out.items():
         b.put(f"node/reaction/{name}", values)
@@ -347,7 +348,7 @@ def _add_runs(b: Builder, core: C.Core, layer: R.Layer, liver: pd.Series | None)
     b.put("node/reaction/status_run", status)
     b.vocab.update(runs=[r.run_id for r in layer.runs], flux_quantiles=[str(q) for q in QUANTILES], status_run=list(R.STATUS))
     cases = {r.case.name for r in layer.runs}
-    b.tab["run"] = pd.DataFrame(rows)
+    b.tab["run"] = pd.DataFrame(rows).astype({"total_flux_cap": float})
     b.tab["excluded_run"] = layer.excluded.reset_index(drop=True)
     b.tab["bound_change"] = changes
     b.tab["measured_flux"] = inputs[inputs["case"].isin(cases)].reset_index(drop=True)
@@ -606,7 +607,7 @@ def _bounds(g):
 @_check("S v = 0, bounds, summaries and order of the runs")
 def _runs(g):
     value = lambda name, j: g.num[f"node/reaction/{name}"][:, j]
-    worst = collections.Counter()
+    worst, rounded = collections.Counter(), []
     ok, active = [g.labels("runs") == g.runs["run_id"].tolist()], np.zeros(len(g.ids("reaction")), bool)
     for j, run_id in enumerate(g.runs["run_id"]):
         run = g.run(run_id)
@@ -614,38 +615,62 @@ def _runs(g):
         lb, ub = value("lb_run", j)[rows].copy(), value("ub_run", j)[rows].copy()
         lb[np.isnan(lb)], ub[np.isnan(ub)] = -np.inf, np.inf
         low, high = flux.min(0), flux.max(0)
-        worst["|S v|"] = max(worst["|S v|"], _largest_balance(g, rows, flux))
+        largest, share = _largest_balance(g, rows, flux)
+        worst["|S v|"] = max(worst["|S v|"], largest)
+        if largest > BALANCE:
+            rounded.append(f"{run_id} ({largest:.2g}, {share:.2g} of the turnover)")
+            ok.append(share <= ROUNDING)
         worst["beyond a bound"] = max(worst["beyond a bound"], float(np.max(np.r_[lb - low, high - ub, 0])))
         rest = np.setdiff1d(np.arange(run.size), rows)
         shut = (value("lb_run", j)[rest] > 0) | (value("ub_run", j)[rest] < 0)
-        worst["mean"] = max(worst["mean"], float(abs(flux.mean(0, dtype=np.float64) - value("flux_mean", j)[rows]).max()))
+        worst["mean"] = max(worst["mean"], float(abs(flux.mean(0, dtype=np.float64).astype(np.float32) - value("flux_mean", j)[rows]).max()))
         worst["share"] = max(worst["share"], float(abs((flux > ACTIVE).mean(0) - value("p_forward", j)[rows]).max()))
         active[rows[(flux != 0).any(0)]] = True
         ok += [run.meta["run_id"] == run_id, len(run) == g.runs["draws"].iloc[j], run.size == len(g.ids("reaction")), np.isfinite(flux).all(), not shut.any(),
                not value("flux_mean", j)[rest].any(), run.meta["condition"] == g.runs["condition"].iloc[j],
                run.meta["person"] == g.runs["person"].iloc[j]]
-    ok += [worst["|S v|"] <= 1e-6, worst["beyond a bound"] <= 1e-6, worst["mean"] <= 1e-6, worst["share"] <= 1e-6]
+    ok += [np.isfinite(worst["|S v|"]), worst["beyond a bound"] <= 1e-6, worst["mean"] <= 1e-6, worst["share"] <= 1e-6]
     ok.append((active == g.num["node/reaction/is_active"]).all())
-    return all(map(bool, ok)), f"{len(g.runs)} runs, largest " + ", ".join(f"{k} {v:.2g}" for k, v in worst.items())
+    note = f"{len(g.runs)} runs, largest " + ", ".join(f"{k} {v:.2g}" for k, v in worst.items())
+    if rounded:
+        note += f"; |S v| above {BALANCE:g}, judged against {ROUNDING:g} of the turnover of the metabolite: " + ", ".join(rounded)
+    return all(map(bool, ok)), note
 
 
-def _largest_balance(g: ResultsGraph, rows: np.ndarray, flux: np.ndarray, step: int = 2048) -> float:
-    return max(float(abs(balance(g.num, rows, flux[i:i + step].T)[0]).max()) for i in range(0, len(flux), step))
+BALANCE = 1e-6       # mmol per gram of dry liver and hour
+ROUNDING = 1e-7      # of the turnover. Rounding every flux to single precision moves a balance by at most 2^-24 = 6e-8 of it
+
+
+def _largest_balance(g: ResultsGraph, rows: np.ndarray, flux: np.ndarray, step: int = 2048) -> tuple[float, float]:
+    """The largest |S v| of a run and, among all the balances above BALANCE, the largest share of the turnover."""
+    largest, share = 0.0, 0.0
+    for i in range(0, len(flux), step):
+        net, gross = balance(g.num, rows, flux[i:i + step].T)
+        net = abs(net)
+        largest, above = max(largest, float(net.max())), net > BALANCE
+        if above.any():
+            share = max(share, float((net[above] / gross[above]).max()))
+    return largest, share
 
 
 @_check("the uniform draws also balance")
 def _uniform(g):
     """Removing loops changes only the reactions that can loop, so putting back their uniform draws must keep S v = 0. Those reach
-    10 mmol/g/h in float32: the residual is measured against the turnover of each metabolite."""
-    worst, m = 0.0, _kinds(g)["metabolite"]
-    for run_id in g.runs["run_id"]:
+    10 mmol/g/h in float32: the residual is measured against the turnover of each metabolite. The runs under a cap on the total flux
+    keep their loops, so they have no second set of draws."""
+    worst, m, ok = 0.0, _kinds(g)["metabolite"], True
+    capped = g.runs["total_flux_cap"].notna().to_numpy()
+    for run_id, cap in zip(g.runs["run_id"], capped):
         run = g.run(run_id)
+        ok &= (len(run.uniform_rows) == 0) == cap
+        if cap:
+            continue
         v = np.zeros((run.size, min(512, len(run))))
         v[np.asarray(run.rows)] = np.asarray(run.flux[:512]).T
         v[np.asarray(run.uniform_rows)] = np.asarray(run.uniform[:512]).T
         net, gross = balance(g.num, np.arange(run.size), v)
         worst = max(worst, float((abs(net) / (1e-3 + gross))[:m].max()))
-    return worst < 1e-5, f"largest |S v| over the turnover {worst:.2g}"
+    return bool(ok) and worst < 1e-5, f"largest |S v| over the turnover {worst:.2g}; runs under a cap, without them: {capped.sum()}"
 
 
 @_check("gene rules = enzyme and gene edges")

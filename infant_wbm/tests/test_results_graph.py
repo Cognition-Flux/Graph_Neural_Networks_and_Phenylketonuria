@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from pku_wbm.graph import core as C
@@ -318,6 +319,52 @@ def test_planted_errors_are_found(graph, error):
     assert verdict(graph, name) is True
     spoil(graph)
     assert verdict(graph, name) is False
+
+
+@pytest.mark.data
+@needs_release
+def test_large_fluxes_are_judged_by_their_turnover(graph):
+    """Rounding to single precision passes at any size of the fluxes; one flux wrong by 0.01 % does not."""
+    from pku_wbm.graph import bundle as B
+    run = graph.run(graph.runs["run_id"][0])
+    rows, flux = np.asarray(run.rows), np.asarray(run.flux)
+    assert B._largest_balance(graph, rows, flux)[1] == 0
+    large = flux * np.float32(32)                                         # a power of two adds no rounding of its own
+    largest, share = B._largest_balance(graph, rows, large)
+    assert largest > B.BALANCE and 0 < share <= 2.0 ** -24 * 1.01 < B.ROUNDING
+    large[:, np.argmax(abs(large).max(0))] *= np.float32(1.0001)
+    assert B._largest_balance(graph, rows, large)[1] > B.ROUNDING
+
+
+@pytest.mark.data
+@needs_release
+def test_a_run_under_a_cap(core, tmp_path, monkeypatch):
+    """Such a run keeps its loops and has no uniform draws beside them; the notes of the checks name it when it needs the second limit."""
+    if not _example_runs():
+        pytest.skip("the instance proto is not on this machine")
+    from pku_wbm import campaign_io as io
+    from pku_wbm.graph import bundle as B, runs as R
+    name, source, done = R.finished("proto")[0]
+    raw = io.read_run(source)
+    draws, none = 256, np.zeros(0, raw["rxn_uniform"].dtype)
+    (tmp_path / "run").mkdir()
+    io.write_run(tmp_path / "run", raw["v"][:draws], raw["rxn"], np.zeros((draws, 0), np.float32), none,
+                 pd.read_parquet(source / "summary.parquet"), {})
+    capped = dict(done, params=dict(done["params"], total_flux_cap=250.0))
+    monkeypatch.setattr(R, "finished", lambda version, only=None: [(name, source, done), ("budget_s1", tmp_path / "run", capped)])
+    layer = R.build_layer(core, "proto", limit=draws)
+    built = B.assemble(core, layer, {}, R.tissue_expression(), {})
+    graph = B.ResultsGraph(B.write(built, layer, tmp_path / "graph", source=False))
+    assert graph.run("budget_s1").uniform.shape == (draws, 0) and graph.runs["total_flux_cap"].isna().tolist() == [True, False]
+    assert "keeps its loops" in (tmp_path / "graph" / "README.md").read_text(encoding="utf-8")
+    uniform = "the uniform draws also balance"
+    report = B.check(graph, [RUNS, uniform, SCHEMA])
+    assert all(ok is True for ok, _ in report.values()) and "budget_s1" not in report[RUNS][1], report
+    monkeypatch.setattr(B, "BALANCE", 1e-8)
+    ok, note = B.check(graph, [RUNS])[RUNS]
+    assert ok is True and "budget_s1 (" in note and "of the turnover" in note
+    graph.runs["total_flux_cap"] = np.nan                                 # a run that lost its uniform draws is not a run under a cap
+    assert verdict(graph, uniform) is False
 
 
 @pytest.mark.data

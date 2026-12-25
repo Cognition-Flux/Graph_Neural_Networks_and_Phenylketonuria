@@ -28,6 +28,11 @@ def readme(b: Any, name: str, attributes: list[dict[str, Any]]) -> str:
     groups = runs.groupby(["variant", "condition"], sort=False).agg(runs=("run_id", "size"), people=("person", "nunique"),
                                                                      draws=("draws", "sum")).reset_index()
     notes = [f"- **Not in this build:** {', '.join(absent)}. Their attributes are missing, not zero."] if absent else []
+    capped = runs.loc[runs["total_flux_cap"].notna()]
+    if len(capped):
+        limits = ", ".join(f"{x:g}" for x in sorted(capped["total_flux_cap"].unique()))
+        notes.append(f"- **The variant {', '.join(f'`{v}`' for v in capped['variant'].unique())} keeps its loops.** Its draws are uniform under a cap on the total "
+                     f"flux ({limits} mmol/gDW/h, exchanges not counted), and `flux_uniform` is empty.")
     dictionary = [[a["name"], a["role"], a["dtype"], " x ".join(map(str, a["shape"])), a["unit"], a["meaning"], f"{100 * a['known']:.4g} %"]
                   for a in attributes if not a["name"].startswith("tables/")]
     return f"""# {name}

@@ -97,7 +97,8 @@ class ResultsGraph:
 
 
 class FluxRun:
-    """The draws of a run, read from disk as they are asked for. mmol per gram of dry liver and hour, loops removed.
+    """The draws of a run, read from disk as they are asked for. mmol per gram of dry liver and hour, loops removed (a run with a
+    `total_flux_cap` keeps them, and its `uniform` is empty).
 
     DataLoader(run, batch_size=32, shuffle=True, collate_fn=run.collate) gives draws x reactions. Reactions outside `rows` are
     exactly 0. Draw i belongs to chain i % 64 and is its step i // 64. `uniform` are the uniform draws of the reactions

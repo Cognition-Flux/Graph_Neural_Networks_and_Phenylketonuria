@@ -76,7 +76,7 @@ RULES: list[tuple[str, str, str, str, str]] = [
     (r"node/reaction/(lb|ub)_run", "target", "mmol/gDW/h", "study", "bounds given to the sampler in each run; unknown where the network of the run lacks the reaction"),
     (r"node/reaction/status_run", "target", "code", "study", "why the reaction can or cannot carry flux in each run (labels in vocab)"),
     (r"node/reaction/(is_active)", "target", "", "study", "carries flux in some draw of some run"),
-    (r"node/reaction/(in_loop)", "target", "", "study", "can run in a loop in some run: its flux was set to the smallest equivalent one"),
+    (r"node/reaction/(in_loop)", "target", "", "study", "can run in a loop in some run: its flux was set to the smallest equivalent one, except in the runs with a total_flux_cap"),
     (r"node/reaction/(is_input|is_input_run)", "target", "", "study", "its flux was fixed beforehand from measurements: a difference between healthy and PKU is not a prediction"),
     (r"node/reaction/(lb|ub)_refined", "input", "mmol/gDW/h", "study", "bounds after the corrections, before the liver setting"),
     (r"node/reaction/is_added", "input", "", "study", "added by this study: not in Human-GEM"),
@@ -178,8 +178,8 @@ RULES: list[tuple[str, str, str, str, str]] = [
     (r"tables/(run|excluded_run)\.parquet:.*", "info", "", "study", "the runs: case, person, condition, seed, variant, split and checks; and the runs left out"),
     (r"tables/(vocab|part|source)\.parquet:.*", "info", "", "study", "labels of codes and columns; parts of the graph; sources and licences"),
     # flux files
-    (r"fluxes/.*:flux", "target", "mmol/gDW/h", "study", "draws x active_rows, loops removed; every other reaction is exactly 0"),
-    (r"fluxes/.*:flux_uniform", "target", "mmol/gDW/h", "study", "uniform draws of uniform_rows, before loops were removed"),
+    (r"fluxes/.*:flux", "target", "mmol/gDW/h", "study", "draws x active_rows, loops removed (kept in the runs with a total_flux_cap); every other reaction is exactly 0"),
+    (r"fluxes/.*:flux_uniform", "target", "mmol/gDW/h", "study", "uniform draws of uniform_rows, before loops were removed; empty in the runs with a total_flux_cap"),
     (r"fluxes/.*", "info", "", "study", "rows of the reaction nodes; number of reactions"),
 ]
 _COMPILED = [(re.compile(pattern), *rest) for pattern, *rest in RULES]
