@@ -37,7 +37,7 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 - [x] S2 `_sweeps.cpp`, `kernel.py` (compiles it, Numba fallback), `sparse_chr.py`. Healthy liver, 3 threads: 26 s, effective
       draws of the slowest flux 6,663, largest R-hat 1.0045, same SHA-256 with 1 and with 3 threads. Box, simplex and two slabs
       (400 to 1,000 dimensions, disguised) give standardised errors inside 0.9 to 1.1; healthy and PKU are independent
-- [ ] S3 `loops.py`
+- [x] S3 `loops.py`: 1,851 loop reactions, dimension 1,259; same bytes with 1 and with 3 threads; about 10 s for 10,240 draws
 - [ ] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **Phase 3 waits for S1 to S4: do them first and fast**
 - [ ] S5 `billiard.py`
 - [ ] S7 `budget.py`: uniform draws with a cap on the total flux (`sampleb` and `Budget` of `lab.py`). `run_unit` uses it when the
@@ -46,7 +46,7 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Next step
 
-S3: `loops.py`.
+S4: `diagnostics.summary` and `run.run_unit`.
 
 ## Decisions
 
@@ -56,6 +56,9 @@ S3: `loops.py`.
 - `kernel.py` is a file of its own (not in section 9.3). It compiles with `-ffp-contract=off` and the Numba version uses a true
   fused multiply-add, so both kernels give the same bits. `PKU_WBM_KERNEL=numba` forces the fallback.
 - Half of the chains (32) start next to vertices, each at its own one, as in the prototype.
+- `remove_loops` takes what the loop reactions must balance from the loop-free fluxes, solves in umol (tolerance 1e-12 mmol) and
+  respects lower bounds above zero. The prototype used the loop fluxes (up to 1,000, whose rounding makes the programs infeasible at
+  that tolerance) and ignored such lower bounds. It returns the remade rows and which draws were solved.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems

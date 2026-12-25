@@ -325,3 +325,51 @@ def test_liver_healthy_and_pku_are_independent():
     a, b = ((v[ok] - v[ok].mean(1, keepdims=True)) / v[ok].std(1, keepdims=True) for v in draws)
     c = (a * b).mean(1)
     assert np.sqrt(np.mean(c**2)) < 0.015 and np.abs(c).max() < 0.06
+
+
+# ---------------------------------------------------------------- S3: loops
+
+TRIANGLE = rows_to_matrix([{0: 1, 1: -1, 3: 1}, {1: 1, 2: -1}, {2: 1, 3: -1, 4: -1}], 5)
+# v0 brings A in; A -> B -> C (v1, v2); C -> A (v3) closes the circle; v4 takes C out
+
+
+def test_loops_of_a_triangle():
+    from pku_wbm.sampling import loops
+
+    lb, ub = np.zeros(5), np.array([1.0, 1000, 1000, 1000, 10])
+    J, d = loops.loop_space(TRIANGLE, lb, ub, [0, 4])
+    assert J.tolist() == [1, 2, 3] and d == 1
+    v = np.array([[0.4, 7.4, 7.4, 7.0, 0.4], [0.0, 5.0, 5.0, 5.0, 0.0]]).T
+    w, solved = loops.remove_loops(TRIANGLE, lb, ub, v, J)
+    assert solved.all()
+    np.testing.assert_allclose(w, np.array([[0.4, 0.4, 0.0], [0.0, 0.0, 0.0]]).T, atol=1e-12)
+    ub[3] = 0                               # the way back is closed: no circle left
+    assert loops.loop_space(TRIANGLE, lb, ub, [0, 4]) [1] == 0 and len(loops.loop_reactions(TRIANGLE, lb, ub, [0, 4])) == 0
+
+
+def test_loop_removal_respects_forced_fluxes():
+    from pku_wbm.sampling import loops
+
+    lb, ub = np.array([0, 2.0, 0, 0, 0]), np.array([1.0, 1000, 1000, 1000, 10])   # v1 is measured: at least 2
+    v = np.array([[0.4, 7.4, 7.4, 7.0, 0.4]]).T
+    w, _ = loops.remove_loops(TRIANGLE, lb, ub, v, [1, 2, 3])
+    np.testing.assert_allclose(w[:, 0], [2, 2, 1.6], atol=1e-12)
+
+
+@pytest.mark.data
+def test_loops_of_the_liver():
+    from pku_wbm.sampling import loops, sparse_chr as sc
+
+    k = liver_case("avg_pku")
+    J, d = loops.loop_space(k.S, k.lb, k.ub, k.network.reactions["exchange"].to_numpy())
+    assert (len(J), d) == (1851, 1259)
+    v = sc.sample(pt.prepare(k.S, k.lb, k.ub, k.ids, proof=False), draws=1024, burn=200, thin=2, bases=4, threads=THREADS, longer=0).v
+    a, solved = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=1)
+    b, _ = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=3)
+    assert solved.all() and a.tobytes() == b.tobytes()
+    assert np.abs(v[J]).max() > 100 and np.abs(a).max() < 1.5
+    assert not ((np.abs(a) < 1e-9) & (a != 0)).any()
+    whole = v.copy()
+    whole[J] = a
+    assert np.abs(k.S @ whole).max() < 1e-9
+    assert (whole >= k.lb[:, None]).all() and (whole <= k.ub[:, None]).all()
