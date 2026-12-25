@@ -31,7 +31,7 @@ Three words are used throughout. A **flux** is the rate of one reaction, in mmol
 The result is a directed graph with several types of nodes and edges, together with the simulated states of the network:
 
 ```math
-\mathcal{G} = \bigl(\mathcal{V},\ \mathcal{E},\ X,\ M,\ \mathcal{R},\ \{(l^{r},u^{r},F^{r})\}_{r\in\mathcal{R}},\ \mathcal{T}\bigr)
+{𝒢} = \bigl({𝒱},\ {ℰ},\ X,\ M,\ {ℛ},\ \{(l^{r},u^{r},F^{r})\}_{r\in{ℛ}},\ {𝒯}\bigr)
 \qquad\text{(E1)}
 ```
 
@@ -49,14 +49,14 @@ The result is a directed graph with several types of nodes and edges, together w
 **The central statement.** For run r let S be the stoichiometric matrix. The feasible fluxes form a bounded convex set, a polytope:
 
 ```math
-\mathcal{P}_r=\{\,v\in\mathbb{R}^{n}\ :\ S\,v=0,\quad l^{r}\le v\le u^{r}\,\},\qquad n=12{,}685
+{𝒫}_r=\{\,v\in{ℝ}^{n}\ :\ S\,v=0,\quad l^{r}\le v\le u^{r}\,\},\qquad n=12{,}685
 \qquad\text{(E2)}
 ```
 
 Row q of the uniform sample V^r is a draw from the uniform law on it, which gives equal volumes equal probability:
 
 ```math
-v^{(q)}\sim\mathrm{Uniform}(\mathcal{P}_r),\qquad q=0,\dots,10{,}239,\qquad \dim\mathcal{P}_r=2{,}722\ \text{ for the liver}
+v^{(q)}\sim\mathrm{Uniform}({𝒫}_r),\qquad q=0,\dots,10{,}239,\qquad \dim{𝒫}_r=2{,}722\ \text{ for the liver}
 \qquad\text{(E3)}
 ```
 
@@ -672,7 +672,7 @@ Negative values are uptakes. The published values are of the whole liver or body
 Person k = 0 … 19 has one score for each flux with a mean, the same in health and in PKU, so that both livers belong to the same person:
 
 ```math
-\mu_{kj}=\mu_j+\sigma_j\,s_{kj},\qquad s_{kj}=\min\bigl(2,\max(-2,\xi_{kj})\bigr),\qquad \xi_{kj}\sim\mathcal{N}(0,1)
+\mu_{kj}=\mu_j+\sigma_j\,s_{kj},\qquad s_{kj}=\min\bigl(2,\max(-2,\xi_{kj})\bigr),\qquad \xi_{kj}\sim{𝒩}(0,1)
 \qquad\text{(E14)}
 ```
 
@@ -848,7 +848,7 @@ Each program is solved with HiGHS on one thread: the simplex method with toleran
 Gauss–Jordan elimination on the columns K splits them into dependent fluxes, one per independent balance, and free ones:
 
 ```math
-v_K=t_0+N\,z,\qquad N\in\mathbb{R}^{|K|\times d},\qquad d=|K|-\mathrm{rank}(S_K)
+v_K=t_0+N\,z,\qquad N\in{ℝ}^{|K|\times d},\qquad d=|K|-\mathrm{rank}(S_K)
 \qquad\text{(E22)}
 ```
 
@@ -1142,8 +1142,8 @@ z=\Phi^{-1}\Bigl(\frac{r-3/8}{M+1/4}\Bigr)
 Each chain is cut in two, which gives 128 half chains of h = 80 draws. Let κ number them, 1 … 𝒦, with means z̄_κ and total mean z̄:
 
 ```math
-W=\frac{1}{\mathcal{K}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
-B=\frac{h}{\mathcal{K}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2,\quad
+W=\frac{1}{{𝒦}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
+B=\frac{h}{{𝒦}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2,\quad
 \widehat{\mathrm{var}}=\frac{h-1}{h}W+\frac{B}{h},\quad
 \hat R=\sqrt{\widehat{\mathrm{var}}/W}
 \qquad\text{(E36)}
@@ -1152,13 +1152,13 @@ B=\frac{h}{\mathcal{K}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2,\quad
 R̂ is 1 when all half chains agree. The larger of two values counts: that of y, and that of |y − median(y)|, which sees chains that differ in spread. The **effective sample size** says how many independent draws the 10,240 are worth. With the autocovariance γ_t at a distance of t draws,
 
 ```math
-\gamma_t=\frac{1}{\mathcal{K}(h-1)}\sum_{\kappa}\sum_{s=0}^{h-t-1}\tilde z_{\kappa s}\,\tilde z_{\kappa,s+t},\qquad
+\gamma_t=\frac{1}{{𝒦}(h-1)}\sum_{\kappa}\sum_{s=0}^{h-t-1}\tilde z_{\kappa s}\,\tilde z_{\kappa,s+t},\qquad
 \varrho_0=1,\quad \varrho_t=1-\frac{W-\gamma_t}{\widehat{\mathrm{var}}}
 ```
 
 ```math
 \tau=-1+2\sum_{i=0}^{i^*}P_i,\quad P_i=\min_{i'\le i}\bigl(\varrho_{2i'}+\varrho_{2i'+1}\bigr),\qquad
-\mathrm{ESS}=\frac{\mathcal{K}h}{\max\bigl(\tau,\ 1/\log_{10}(\mathcal{K}h)\bigr)}
+\mathrm{ESS}=\frac{{𝒦}h}{\max\bigl(\tau,\ 1/\log_{10}({𝒦}h)\bigr)}
 \qquad\text{(E37)}
 ```
 
@@ -1183,7 +1183,7 @@ Along any direction, a uniform draw sits at a uniform place of its chord. For a 
 
 ```math
 p=\frac{-t_{\mathrm{lo}}}{t_{\mathrm{hi}}-t_{\mathrm{lo}}}\in(0,1),\qquad
-\mathbb{E}[p]=\tfrac12,\qquad 12\,\mathbb{E}\bigl[(p-\tfrac12)^2\bigr]=1
+{𝔼}[p]=\tfrac12,\qquad 12\,{𝔼}\bigl[(p-\tfrac12)^2\bigr]=1
 \qquad\text{(E39)}
 ```
 
@@ -1437,7 +1437,7 @@ For the two HepG2 runs, whose network lacks the 8 added reactions, the totals ar
 The header holds the run, person, condition, seed, variant, split, number of chains, unit and the SHA-256 of the run. Row 64 s + c is draw s of chain c. The full vector of draw q is zero except in `active_rows`:
 
 ```math
-v^{(q)}\in\mathbb{R}^{12685},\qquad v^{(q)}_{\mathrm{active\_rows}[k]}=\texttt{flux}[q,k]
+v^{(q)}\in{ℝ}^{12685},\qquad v^{(q)}_{\mathrm{active\_rows}[k]}=\texttt{flux}[q,k]
 \qquad\text{(E45)}
 ```
 
@@ -1613,7 +1613,7 @@ Errors of different compounds are related, because they share measurements and g
 
 ```math
 C=\mathrm{MSE}_{rc}\,R_r^{\top}R_r+\mathrm{MSE}_{gc}\,R_g^{\top}R_g=L^{\top}L,\qquad
-U_c=x_c\,L^{\top}\in\mathbb{R}^{590},\qquad
+U_c=x_c\,L^{\top}\in{ℝ}^{590},\qquad
 \mathrm{sd}(\Delta_fG^{\circ}_c)=\lVert U_c\rVert
 \qquad\text{(E48)}
 ```
@@ -1661,11 +1661,11 @@ Let ν_i = S_ij be the coefficients of the metabolites and ν_c their sums per c
 
 ```math
 \Delta_rG'^{\circ}=\sum_{c\neq H^+}\nu_c\,\Delta_fG^{\circ}_c+\sum_{i\neq H^+}\nu_i\,\mathrm{shift}_i
-\;-\;RT\ln(10)\sum_i\nu_i\,\mathrm{pH}_i\,n^H_i\;+\;\mathcal{F}\sum_i\nu_i\,\varphi_i\,q_i
+\;-\;RT\ln(10)\sum_i\nu_i\,\mathrm{pH}_i\,n^H_i\;+\;{ℱ}\sum_i\nu_i\,\varphi_i\,q_i
 \qquad\text{(E51)}
 ```
 
-The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving charge q through the potential φ, with 𝓕 = 96.485·10⁻³ kJ/mol/mV. From it follow
+The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving charge q through the potential φ, with ℱ = 96.485·10⁻³ kJ/mol/mV. From it follow
 
 ```math
 \Delta_rG'^{m}=\Delta_rG'^{\circ}+RT\ln(10^{-3})\sum_i{}^{*}\nu_i,\qquad
@@ -1833,7 +1833,7 @@ The equation of PAH is RHEA:20273 in Rhea, R07211 in KEGG and MNXR190072 in Meta
 `pyg/hetero.pt` holds a `HeteroData` that `torch.load(..., weights_only=True)` opens without any code of this project. It has every tensor of `graph.safetensors`, with these changes: unknown values become 0 beside their mask, float64 and float16 become float32, and the packed fingerprint becomes 2,048 columns of 0 and 1. For metabolite m, reaction r and relation e,
 
 ```math
-\texttt{data[m].x}\in\mathbb{R}^{|V_m|\times f_m},\qquad
+\texttt{data[m].x}\in{ℝ}^{|V_m|\times f_m},\qquad
 \texttt{data[a, e, b].edge\_index}\in\{0,1,\dots\}^{2\times|E_e|}
 \qquad\text{(E54)}
 ```
@@ -2015,8 +2015,8 @@ z=\frac{\mathrm{median}-m}{s},\qquad
 
 ```math
 z_j=\frac{\mu_{a}-\mu_{b}}{\sqrt{\sigma_a^2/n_a+\sigma_b^2/n_b}},\qquad
-\mathrm{RMS}=\Bigl(\frac1{|\mathcal J|}\sum_{j\in\mathcal J}z_j^2\Bigr)^{1/2},\qquad
-\text{share}=\frac{\bigl|\{j:|\mu_a-\mu_b|>0.1\max(|\mu_a|,|\mu_b|)\}\bigr|}{|\mathcal J|}
+\mathrm{RMS}=\Bigl(\frac1{|{𝒥}|}\sum_{j\in{𝒥}}z_j^2\Bigr)^{1/2},\qquad
+\text{share}=\frac{\bigl|\{j:|\mu_a-\mu_b|>0.1\max(|\mu_a|,|\mu_b|)\}\bigr|}{|{𝒥}|}
 \qquad\text{(E63)}
 ```
 
@@ -2120,7 +2120,7 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 
 ### 20.4 Predicting a measured flux
 
-<bound method Numbers.left_out_close of <__main__.Specification object at 0x7707fb2b1700>> fluxes are close by (E62). The three phenylalanine fluxes among them are tied by one balance: leaving one out, the other two fix it, so they are not independent evidence.
+<bound method Numbers.left_out_close of <__main__.Specification object at 0x708e499d9130>> fluxes are close by (E62). The three phenylalanine fluxes among them are tied by one balance: leaving one out, the other two fix it, so they are not independent evidence.
 
 | Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD |
 | --- | --- | --- | --- |
@@ -2283,7 +2283,7 @@ Where a run could test a judgement, one did: the windows (`wide`), the way of tr
 
 What this object cannot do, in order of importance:
 
-1. **It does not predict a flux that nobody measured.** With a measurement left out, only <bound method Numbers.left_out_close of <__main__.Specification object at 0x7707fb2b1700>> came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
+1. **It does not predict a flux that nobody measured.** With a measurement left out, only <bound method Numbers.left_out_close of <__main__.Specification object at 0x708e499d9130>> came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
 2. **The range of a draw is not an error bar.** In thousands of dimensions the uniform law concentrates. A narrow 5–95 % range says that the states with other values are few, not that the flux is known.
 3. **What PKU does here follows from what we put in.** Four of the six limits that differ are fluxes of phenylalanine and tyrosine. The balances force the rest of those routes. The object cannot discover an effect of PKU on another pathway, because nothing in the limits tells it to.
 4. **Small fluxes have no firm size.** Under 10⁻⁴ mmol/gDW/h, windows five times wider make them about four times larger. Compare them inside one run, or between runs with the same windows.

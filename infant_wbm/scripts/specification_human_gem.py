@@ -412,6 +412,13 @@ def numbered(text: str, strict: bool) -> str:
     return re.sub(r"\(([EAH]):([\w-]+)\)", lambda m: f"({m[1]}{number.get((m[1], m[2]), '?' + m[2])})", text)
 
 
+def letters(text: str) -> str:
+    """Script and blackboard letters of the equations as characters: GitHub writes MathML, and browsers ignore its styles of letters."""
+    script = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"))
+    double = dict(R="ℝ", E="𝔼", Z="ℤ", N="ℕ")
+    return re.sub(r"\\math(cal|bb)\s*(?:\{([A-Z])\}|([A-Z]))", lambda m: "{" + (script if m[1] == "cal" else double)[m[2] or m[3]] + "}", text)
+
+
 def anchors(text: str) -> set[str]:
     """The addresses that GitHub gives to the headings."""
     heads = re.findall(r"^#+ (.+)$", re.sub(r"^```.*?^```", "", text, flags=re.M | re.S), re.M)
@@ -424,7 +431,7 @@ def render(version: str, only: str | None = None) -> str:
     files = sorted(p for p in PARTS.glob("*.md") if only is None or p.name.startswith(only))
     text = "\n\n".join(p.read_text().strip() for p in files) + "\n"
     text = re.sub(r"\{\{ (.+?) \}\}", lambda m: str(eval(m[1], dict(names))), text)
-    text = numbered(re.sub(r"\n{3,}", "\n\n", text), strict=only is None)
+    text = letters(numbered(re.sub(r"\n{3,}", "\n\n", text), strict=only is None))
     if only is None and (lost := sorted(set(re.findall(r"\]\(#([^)]+)\)", text)) - anchors(text))):
         raise SystemExit(f"links without heading: {lost}")
     return text

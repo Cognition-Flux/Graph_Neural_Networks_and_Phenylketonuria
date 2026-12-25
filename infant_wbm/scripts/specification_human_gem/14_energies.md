@@ -89,7 +89,7 @@ Let ν_i = S_ij be the coefficients of the metabolites and ν_c their sums per c
 \qquad\text{(E:reaction)}
 ```
 
-The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving charge q through the potential φ, with 𝓕 = 96.485·10⁻³ kJ/mol/mV. From it follow
+The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving charge q through the potential φ, with ℱ = 96.485·10⁻³ kJ/mol/mV. From it follow
 
 ```math
 \Delta_rG'^{m}=\Delta_rG'^{\circ}+RT\ln(10^{-3})\sum_i{}^{*}\nu_i,\qquad
