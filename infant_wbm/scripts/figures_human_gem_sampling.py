@@ -29,9 +29,10 @@ BLUE, ORANGE = "#257de0", "#f47230"  # healthy, PKU
 INK, INK2, GRID, REST, SURFACE = "#191919", "#666666", "#e4e4e4", "#b8b8b8", "#ffffff"
 NAMES = dict(average="Average person", people="Virtual people", hepg2="HepG2 cell", sensitivity="Sensitivity", prediction="One flux left out")
 FIGURES = PROJECT_ROOT / "docs" / "figures"
-PANELS = [("MAR08539", "Phe hydroxylation (PAH)"), ("MAR06725", "Phe transamination"), ("MAR09043", "Phe uptake"), ("MAR09064", "Tyr uptake"),
-          ("MAR06772", "Tyr breakdown (HPD)"), ("MAR03925", "BH4 recycling (QDPR, NADH)"), ("MAR11438", "Phenylpyruvate output"),
-          ("MAR10440", "Phenyllactate output")]
+PANELS = [  # reactions whose absolute fluxes are added, title, where the difference comes from
+    (("MAR08539",), "Phe → Tyr (PAH)", "input"), (("MAR06725",), "Phe transamination", "input"), (("MAR09064",), "Tyr uptake", "input"), (("MAR09043",), "Phe uptake", "input when healthy"),
+    (("MAR03925", "MAR04523"), "BH4 recycling", "equals PAH"), (("MAR06772",), "Tyr breakdown", "from Tyr uptake and PAH"), (("MAR11438", "MAR10440"), "Both Phe acids, output", "from transamination"),
+    (("MAR06916",), "ATP synthase", "result")]
 
 
 PLAIN = {"MAR09960": "Phenyllactate leaves the cell", "MAR10440": "Phenyllactate leaves the cell", "MAR11442": "Phenylpyruvate leaves the cell", "MAR05074": "Tyrosine enters the cell",
@@ -58,17 +59,15 @@ def keep(fig: plt.Figure, name: str) -> Path:
 
 def phe_block(version: str) -> Path:
     """Mean flux of every virtual person, healthy and with PKU, joined by a line."""
-    who, inputs = people(version), io.load_inputs(version)
-    ids = [r for r, _ in PANELS]
-    value = {c: np.stack([summary(version, f"{p}_{c}_s1")["mean"].reindex(ids).abs().to_numpy() for p in who]) * 1000 for c in ("healthy", "pku")}
+    who = people(version)
+    add = lambda run, reactions: 1000 * summary(version, run)["mean"].reindex(list(reactions)).abs().sum()
+    value = {c: np.array([[add(f"{p}_{c}_s1", r) for r, *_ in PANELS] for p in who]) for c in ("healthy", "pku")}
     fig, axes = plt.subplots(2, 4, figsize=(7.2, 4.4), layout="constrained")
-    for k, ((rid, title), ax) in enumerate(zip(PANELS, axes.flat)):
+    for k, ((_, title, note), ax) in enumerate(zip(PANELS, axes.flat)):
         h, p = value["healthy"][:, k], value["pku"][:, k]
         ax.plot([0, 1], [h, p], color=REST, lw=.9, zorder=1)
         for x, y, colour in ((0, h, BLUE), (1, p, ORANGE)):
             ax.scatter(np.full(len(y), x), y, s=34, color=colour, edgecolor=SURFACE, linewidth=1, zorder=2, clip_on=False)
-        kinds = [c for c in ("healthy", "pku") if ((inputs["reaction"] == rid) & (inputs["case"].str.endswith(c)) & (inputs["case"].str.match(r"p\d"))).any()]
-        note = {0: "result", 2: "input"}.get(len(kinds), f"input in {'healthy' if kinds == ['healthy'] else 'PKU'} only")
         ax.set_title(f"{title}\n", loc="left", pad=2)
         ax.text(0, 1.02, note, transform=ax.transAxes, color=INK2, fontsize=7.5, va="bottom")
         ax.set(xlim=(-.35, 1.35), xticks=[0, 1], xticklabels=["Healthy", "PKU"], ylim=(0, max(h.max(), p.max()) * 1.08))
@@ -78,10 +77,10 @@ def phe_block(version: str) -> Path:
     return keep(fig, "phe_block")
 
 
-def effects(version: str, table: pd.DataFrame, top: int = 24, least: float = 1.1) -> Path:
-    """Reactions, other than inputs, whose flux changes by 10 % or more and in the same direction in everybody: ratio per person."""
+def effects(version: str, table: pd.DataFrame, bounds_differ: set[str], top: int = 24, least: float = 1.1) -> Path:
+    """Reactions with the same bounds in both conditions whose flux changes by 10 % or more and in the same direction in everybody: ratio per person."""
     who = people(version)
-    t = table[~table["is_input"] & (table[["people_up", "people_down"]].max(axis=1) == len(who)) & table["ratio"].gt(0) & (table["healthy"].abs() > 1e-5)]
+    t = table[~table["id"].isin(bounds_differ) & (table[["people_up", "people_down"]].max(axis=1) == len(who)) & table["ratio"].gt(0) & (table["healthy"].abs() > 1e-5)]
     h, p = (np.stack([summary(version, f"{q}_{c}_s1")["mean"].reindex(t["id"]).to_numpy() for q in who]) for c in ("healthy", "pku"))
     ratio = np.divide(p, h, out=np.full(p.shape, np.nan), where=np.abs(h) > 1e-9)
     middle = np.median(ratio, 0)
@@ -160,8 +159,9 @@ def main() -> int:
     a = ap.parse_args()
     style()
     folder = io.base_dir() / a.version / "analysis"
+    reach = pd.read_csv(folder / "reach.csv")
     print(phe_block(a.version))
-    print(effects(a.version, pd.read_csv(folder / "contrast_pku_healthy.csv")))
+    print(effects(a.version, pd.read_csv(folder / "contrast_pku_healthy.csv"), set(reach.loc[reach["bounds_differ"], "id"])))
     print(left_out(pd.read_csv(folder / "prediction_left_out.csv")))
     print(convergence(pd.read_csv(PLAN / "runs.csv")))
     return 0

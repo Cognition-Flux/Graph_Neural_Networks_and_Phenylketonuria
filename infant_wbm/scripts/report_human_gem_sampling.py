@@ -28,10 +28,11 @@ TEXT = Path(__file__).with_suffix(".md")
 REPORT = PROJECT_ROOT / "reports" / "Sampling Human-GEM - healthy and PKU liver.md"
 DICTIONARY = REPORT.with_name("Sampling Human-GEM - data dictionary of the graph.md")
 PENDING = "*Not run yet.*"
-FLUXES = [("MAR08539", "Phe → Tyr (PAH)"), ("MAR06725", "Phe → phenylpyruvate (transamination)"), ("MAR09043", "Phe uptake"), ("MAR09064", "Tyr uptake"),
-          ("MAR06772", "Tyr breakdown (HPD)"), ("MAR03925", "BH4 recycling, NADH (QDPR)"), ("MAR04523", "BH4 recycling, NADPH (QDPR)"),
-          ("MAR11438", "Phenylpyruvate output"), ("MAR10440", "Phenyllactate output"), ("MAR09048", "O₂ uptake"), ("MAR09034", "Glucose output"),
-          ("MAR06916", "ATP synthase")]
+ROWS = [  # label, reactions whose absolute fluxes are added, where the difference between healthy and PKU comes from
+    ("Phe → Tyr (PAH)", ("MAR08539",), "input"), ("Phe → phenylpyruvate (transamination)", ("MAR06725",), "input"), ("Tyr uptake", ("MAR09064",), "input"),
+    ("Phe uptake", ("MAR09043",), "input when healthy; in PKU, follows from PAH and the transamination"), ("BH4 recycling (QDPR, with NADH and with NADPH)", ("MAR03925", "MAR04523"), "equals PAH"),
+    ("Tyr breakdown (HPD)", ("MAR06772",), "follows from Tyr uptake and PAH"), ("Phenylpyruvate + phenyllactate output", ("MAR11438", "MAR10440"), "follows from the transamination"),
+    ("O₂ uptake", ("MAR09048",), "input, the same in both"), ("Glucose output", ("MAR09034",), "input, the same in both"), ("ATP synthase", ("MAR06916",), "result")]
 
 
 def table(head: list[str], rows: list[list[Any]]) -> str:
@@ -66,13 +67,9 @@ class Numbers:
         path = io.base_dir() / self.V / "analysis" / f"{name}.csv"
         return pd.read_csv(path) if path.exists() else None
 
-    def kind(self, reaction: str, cases: tuple[str, str] = ("avg_healthy", "avg_pku")) -> str:
-        has = [not self.inputs[(self.inputs["reaction"] == reaction) & (self.inputs["case"] == c)].empty for c in cases]
-        return "input" if all(has) else "input when healthy, result in PKU" if has[0] else "input in PKU" if has[1] else "**result**"
-
     # ---- text
     def status(self) -> str:
-        want = 59 + 23
+        want = len(self.cases) + 6  # three seeds of the three average cases, one of every other
         return f"{len(self.done)} finished runs." if len(self.done) >= want else f"Draft with {len(self.done)} finished runs; the full campaign has {want}."
 
     def draws(self) -> str:
@@ -85,35 +82,78 @@ class Numbers:
         t = [d["seconds"] for d in self.done.values()]
         return f"about {np.median(t):.0f} s"
 
-    def percent(self, r: str) -> str:
-        return f"{100 * self.median(r, 'avg_pku_s1') / self.median(r, 'avg_healthy_s1'):.0f} %"
+    def percent(self, label: str) -> str:
+        return f"{self.share(label):.0f} %"
 
-    def times(self, r: str) -> str:
-        return f"{self.median(r, 'avg_pku_s1') / self.median(r, 'avg_healthy_s1'):.0f}"
+    def times(self, label: str) -> str:
+        return f"{self.share(label) / 100:.0f}"
 
-    def ketoacids(self, run: str) -> np.ndarray:
-        """Phenylpyruvate plus phenyllactate given off, per draw, umol/gDW/h."""
-        got = io.read_run(io.run_dir(self.V, run))
-        ids = summary(self.V, run).index
-        return 1000 * sum(np.abs(got["v"][:, np.flatnonzero(got["rxn"] == ids.get_loc(r))[0]]) for r in ("MAR11438", "MAR10440"))
+    def graph_runs(self) -> int:
+        return len([r for r in self.done if not r.startswith(("loo_", "gem211"))])
 
-    def altpku_ratios(self) -> dict[str, float] | None:
-        """PKU / healthy with the PAH flux of the other article, and with ours."""
-        if not {"avg_healthy_s1", "avg_pku_s1", "altpku_pku_s1"} <= set(self.done):
-            return None
-        h, p, a = (summary(self.V, r)["mean"] for r in ("avg_healthy_s1", "avg_pku_s1", "altpku_pku_s1"))
-        return {f"{r}_{k}": 100 * float(x[r] / h[r]) for r in ("MAR08539", "MAR03925", "MAR06772") for k, x in (("ours", p), ("other", a))}
+    def differences_text(self) -> str:
+        """What the frozen bounds of healthy and PKU do not share, in the average and in every virtual person."""
+        names = {"MAR08539": "the flux of PAH", "MAR06725": "the transamination of phenylalanine", "MAR09064": "tyrosine uptake", "MAR09043": "phenylalanine uptake, held near its measured mean only in the healthy liver, with a wide range in PKU",
+                 "MAR10439": "the ceiling of phenylacetate uptake", "MAR09391": "the ceiling of phenylacetylglutamine output"}
+        found: dict[str, int] = {}
+        who = ["avg", *sorted(self.cases.loc[self.cases["person"].str.fullmatch(r"p\d+"), "person"].unique())]
+        for p in who:
+            x, y = (io.load_case(self.V, f"{p}_{c}") for c in ("healthy", "pku"))
+            for i in np.flatnonzero((np.abs(x.lb - y.lb) > 1e-12) | (np.abs(x.ub - y.ub) > 1e-12)):
+                found[x.ids[i]] = found.get(x.ids[i], 0) + 1
+        other = sorted(set(found) - set(names))
+        text = f"**PKU.** The bounds of healthy and classic PKU differ in {len(found)} reactions, in the average person and in the {len(who) - 1} virtual ones: " + "; ".join(n for r, n in names.items() if r in found) + ". "
+        return text + (f"They also differ in {', '.join(other)}." if other else "The two ceilings follow the concentration of phenylacetate in plasma. Every other bound is the same number in both conditions, so any other difference between them comes from these.")
 
-    def altpku_short(self) -> str:
-        x = self.altpku_ratios()
-        return "" if x is None else (f"The size of both falls depends on the PAH flux that one takes: with the higher value of another article, BH4 recycling falls to {x['MAR03925_other']:.0f} % "
-                                     f"and tyrosine breakdown to {x['MAR06772_other']:.0f} %.")
+    def added(self, run: str, reactions: tuple[str, ...]) -> np.ndarray:
+        """Sum of the absolute fluxes of some reactions, per draw, umol/gDW/h."""
+        got, ids = io.read_run(io.run_dir(self.V, run)), summary(self.V, run).index
+        return 1000 * sum(np.abs(got["v"][:, np.flatnonzero(got["rxn"] == ids.get_loc(r))[0]]) for r in reactions)
+
+    def middle(self, run: str, label: str) -> float:
+        return float(np.median(self.added(run, next(r for n, r, _ in ROWS if n.startswith(label)))))
+
+    def share(self, label: str, run: str = "avg_pku_s1") -> float:
+        return 100 * self.middle(run, label) / self.middle("avg_healthy_s1", label)
+
+    def causes_text(self) -> str:
+        """Why the fluxes of the Phe and Tyr routes change, with the balances behind it."""
+        names = ("Phe → Tyr", "Phe → phenylpyruvate", "Phe uptake", "Tyr uptake", "Tyr breakdown", "BH4", "Phenylpyruvate +")
+        h, p = ({n: self.middle(f"avg_{c}_s1", n) for n in names} for c in ("healthy", "pku"))
+        fall, uptake, pah = (h[n] - p[n] for n in ("Tyr breakdown", "Tyr uptake", "Phe → Tyr"))
+        rest = h["Phe uptake"] - h["Phe → Tyr"] - h["Phe → phenylpyruvate"]
+        apart = max(float(np.abs(self.added(f"avg_{c}_s1", ("MAR03925", "MAR04523")) - self.added(f"avg_{c}_s1", ("MAR08539",))).max()) for c in ("healthy", "pku"))
+        text = (f"**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference {apart:.0e}). "
+                f"Phenylalanine uptake is PAH plus the transamination plus {num(rest)} for protein. The two acids carry away what the transamination makes. Tyrosine breakdown falls by {num(fall)}: "
+                f"{num(uptake)} ({100 * uptake / fall:.0f} %) because less tyrosine enters, and {num(pah)} ({100 * pah / fall:.0f} %) because PAH makes less.")
+        if "tyrpku_pku_s1" in self.done:
+            text += (f" The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at "
+                     f"{self.share('Tyr breakdown', 'tyrpku_pku_s1'):.0f} % of the healthy flux instead of {self.share('Tyr breakdown'):.0f} %.")
+        return text
+
+    def reach_text(self) -> str:
+        t, noise = self.saved("reach"), self.saved("reach_noise")
+        if t is None:
+            return PENDING
+        n, q = int(t["people"].iloc[0]), t[~t["bounds_differ"]]
+        a, most = q[q["average"] != 0], q[["people_grow", "people_shrink"]].max(axis=1)
+        routes = {"MAR05074", "MAR05099", "MAR02299", "MAR06768", "MAR06772", "MAR06774", "MAR06776", "MAR06778", "MAR06780", "MAR06781", "MAR08538", "MAR03925", "MAR04523", "MAR09936", "MAR09960"}
+        out = a[~a["id"].isin(routes | {"MAR11438", "MAR10440", "MAR11442"})]
+        steady = out[out[["people_grow", "people_shrink"]].max(axis=1) >= .75 * n]
+        top = out["subsystem"].value_counts()
+        return (f"**Does the change reach further?** We count a flux as changed when its mean differs by 10 % or more and by more than five standard errors. In the average person, {len(a)} reactions whose bounds are the same in "
+                f"both conditions change so with each of the three seeds; between two seeds of one condition, {noise['reactions'].min()} to {noise['reactions'].max()} do. {len(a) - len(out)} of them belong to the routes above. "
+                f"The other {len(out)} are mostly in: {', '.join(f'{k.lower()} ({v})' for k, v in top.head(5).items())}. "
+                f"Between people they do not repeat: {len(steady) if len(steady) else 'none'} of the {len(out)} change{'s' if len(steady) == 1 else ''} in the same direction in at least {int(np.ceil(.75 * n))} of the {n}. "
+                f"In all {n}, only {int((most == n).sum())} reactions do, all on the routes above. "
+                "So beyond phenylalanine, tyrosine and BH4 this model gives no change that holds for every person, and we do not read the others as effects of PKU.")
 
     def altpku_text(self) -> str:
-        x = self.altpku_ratios()
-        return "" if x is None else (f"**The fall of BH4 recycling is as sure as the PAH flux.** Two articles measured PAH in classic PKU and disagree. With the one we use, PAH keeps {x['MAR08539_ours']:.0f} % of its healthy "
-                                     f"flux and BH4 recycling {x['MAR03925_ours']:.0f} %; with the other, {x['MAR08539_other']:.0f} % and {x['MAR03925_other']:.0f} %. Tyrosine breakdown depends less on it, "
-                                     f"{x['MAR06772_ours']:.0f} % against {x['MAR06772_other']:.0f} %, because most of the tyrosine comes from blood.")
+        if "altpku_pku_s1" not in self.done:
+            return ""
+        x = {(n, r): self.share(n, r) for n in ("Phe → Tyr", "BH4", "Tyr breakdown") for r in ("avg_pku_s1", "altpku_pku_s1")}
+        return (f"**The PAH flux in PKU is uncertain.** Two articles disagree about what is left of PAH in classic PKU. With the one we use, PAH and BH4 recycling keep {x['Phe → Tyr', 'avg_pku_s1']:.0f} % of the healthy flux and tyrosine "
+                f"breakdown {x['Tyr breakdown', 'avg_pku_s1']:.0f} %; with the other, {x['Phe → Tyr', 'altpku_pku_s1']:.0f} % and {x['Tyr breakdown', 'altpku_pku_s1']:.0f} %.")
 
     def capped_balance(self) -> str:
         worst = [self.check(r)["stored_balance"] for r in ("budget_healthy_s1", "budget_pku_s1") if r in self.done]
@@ -123,16 +163,18 @@ class Numbers:
         t = self.saved("prediction_left_out")
         return "–" if t is None or "z" not in t else f"{(t['z'].abs() <= 2).sum()} of {len(t)}"
 
-    def times_ketoacids(self) -> str:
-        return f"{np.median(self.ketoacids('avg_pku_s1')) / np.median(self.ketoacids('avg_healthy_s1')):.0f}"
+    def acids_wide(self) -> str:
+        w, b = (np.mean(self.added(f"{c}_pku_s1", ("MAR11438", "MAR10440"))) for c in ("wide", "avg"))
+        return f"{100 * (w / b - 1):+.0f} %".replace("-", "−")
 
     def network_table(self) -> str:
-        c = self.cases.loc["avg_healthy"]
-        n = io.load_network(self.V, c["network"])
-        k = self.check("avg_healthy_s1")
+        c, k, body = self.cases.loc["avg_healthy"], self.check("avg_healthy_s1"), io.load_case(self.V, "avg_healthy")
+        n, shut = body.network, int(((body.lb == 0) & (body.ub == 0)).sum())
+        zero, total = c["blocked"] + k["always_zero"], n.S.shape[1]
         return table(["", "Healthy average liver"], [
-            ["Metabolites and totals × reactions", f"{n.S.shape[0]:,} × {n.S.shape[1]:,}"], ["Corrected bounds", len(n.corrections)],
-            ["Reactions closed by genes", f"{c['closed_by_genes']:,}"], ["Reactions that cannot carry flux", f"{c['blocked']:,}"],
+            ["Metabolites and totals × reactions", f"{n.S.shape[0]:,} × {total:,}"], ["Reactions with corrected bounds", len(n.corrections)],
+            ["Closed by a bound: exchanges, corrections, and " + f"{c['closed_by_genes']:,} by genes", f"{shut - c['blocked']:,}"], ["Held at zero by the balances", f"{zero:,}"],
+            ["Can only turn in loops, zero after their removal", f"{total - shut - k['always_zero'] - k['reactions']:,}"],
             ["Reactions that move", f"{k['reactions']:,}"], ["Dimension of the space of states", f"{k['dimension']:,}"]])
 
     def corrections(self) -> pd.DataFrame:
@@ -229,37 +271,45 @@ class Numbers:
                                      f"RMS of the standardised differences between {t['z_rms'].min():.2f} and {t['z_rms'].max():.2f} (1 is expected).")
 
     def phe_table(self) -> str:
-        s = {c: summary(self.V, f"avg_{c}_s1") for c in ("healthy", "pku")}
+        cases = ("healthy", "mild", "pku")
 
-        def cell(x: pd.Series) -> str:
-            lo, mid, hi = sorted(1000 * abs(x[q]) for q in ("q05", "q50", "q95"))
+        def cell(x: np.ndarray) -> str:
+            mid, lo, hi = np.quantile(x, [.5, .05, .95])
             return f"{num(mid)} ({num(lo)}–{num(hi)})"
-        rows = [[f"{n} ({r})", cell(s["healthy"].loc[r]), cell(s["pku"].loc[r]), num(abs(s["pku"].loc[r, "q50"] / s["healthy"].loc[r, "q50"]), 2), self.kind(r)] for r, n in FLUXES]
-        q = [np.quantile(self.ketoacids(f"avg_{c}_s1"), [.5, .05, .95]) for c in s]
-        rows.insert([r for r, _ in FLUXES].index("MAR10440") + 1, ["Phenylpyruvate + phenyllactate output", *(f"{num(m)} ({num(lo)}–{num(hi)})" for m, lo, hi in q), num(q[1][0] / q[0][0], 2), "**result**"])
-        return table(["Flux", "Healthy", "Classic PKU", "PKU / healthy", "Kind"], rows)
+        rows = []
+        for name, reactions, origin in ROWS:
+            x = {c: self.added(f"avg_{c}_s1", reactions) for c in cases}
+            rows.append([f"{name} ({' + '.join(reactions)})", *(cell(x[c]) for c in cases), num(np.median(x["pku"]) / np.median(x["healthy"]), 2), origin])
+        return table(["Flux", "Healthy", "Mild PKU", "Classic PKU", "Classic / healthy", "Where the difference comes from"], rows)
+
+    def splits_text(self) -> str:
+        """The two pairs of routes whose shares the bounds leave open."""
+        q = lambda r: " to ".join(num(x) for x in np.quantile(self.added("avg_pku_s1", (r,)), [.05, .95]))
+        return (f"In classic PKU the output of phenylpyruvate alone goes from {q('MAR11438')} (5th to 95th percentile), that of phenyllactate from {q('MAR10440')}, and BH4 recycling with NADH alone from {q('MAR03925')}. "
+                "The bounds fix the sums and leave the shares open, so the tables give sums.")
+
+    def people_pairs(self, reactions: tuple[str, ...]) -> np.ndarray:
+        """Mean flux per person: people x (healthy, PKU), umol/gDW/h."""
+        return np.array([[1000 * sum(abs(summary(self.V, f"{p}_{c}_s1").loc[r, "mean"]) for r in reactions) for c in ("healthy", "pku")] for p in people(self.V)])
 
     def people_text(self) -> str:
-        t = self.saved("contrast_pku_healthy")
-        if t is None:
+        who = people(self.V)
+        if len(who) < 3:
             return PENDING
-        n = len(people(self.V))
-        same = t[(t[["people_up", "people_down"]].max(axis=1) == n) & ~t["is_input"]]
-        big = self.saved("consistent_changes")
-        local = "" if big is None else (f"Only {len(big)} of them, in {big['group'].nunique()} groups of coupled reactions, change by 10 % or more, and all belong to the routes of phenylalanine, "
-                                        "tyrosine and BH4: in this model PKU stays local. ")
-        return (f"Each of the {n} virtual people was sampled healthy and with classic PKU. {len(same):,} reactions that are not inputs change in the same direction in everybody. {local}"
-                "The effect is the mean difference between PKU and healthy divided by its spread between people.")
+        x = self.people_pairs(("MAR09064",))
+        paired, apart = (x[:, 1] - x[:, 0]).mean() / (x[:, 1] - x[:, 0]).std(ddof=1), (x[:, 1] - x[:, 0]).mean() / np.sqrt(x.var(0, ddof=1).sum())
+        return (f"Each of the {len(who)} virtual people was sampled healthy and with classic PKU. The effect is the mean difference between PKU and healthy divided by its spread between people. It is large because we gave both conditions of a "
+                f"person the same place in the published spread; for tyrosine uptake it is {paired:.1f}, and it would be about {apart:.1f} if the two were independent.".replace("-", "−"))
 
     def people_table(self) -> str:
-        t = self.saved("contrast_pku_healthy")
-        if t is None:
+        if len(people(self.V)) < 3:
             return ""
-        t = t.set_index("id")
-        return table(["Flux", "Healthy, µmol/gDW/h", "PKU", "PKU / healthy", "Effect, SD", "People up / down", "Kind"], [
-            [f"{n} ({r})", num(1000 * abs(x["healthy"])), num(1000 * abs(x["pku"])), num(x["ratio"], 2), f"{x['effect'] * np.sign(x['healthy']):+.1f}",
-             f"{x['people_up']} / {x['people_down']}" if x["healthy"] > 0 else f"{x['people_down']} / {x['people_up']}", self.kind(r, ("p00_healthy", "p00_pku"))]
-            for r, n in FLUXES for x in [t.loc[r]]])
+        rows = []
+        for name, reactions, origin in ROWS:
+            x = self.people_pairs(reactions)
+            d = x[:, 1] - x[:, 0]
+            rows.append([f"{name}", num(x[:, 0].mean()), num(x[:, 1].mean()), num(x[:, 1].mean() / x[:, 0].mean(), 2), f"{d.mean() / d.std(ddof=1):+.1f}", f"{(d > 0).sum()} / {(d < 0).sum()}", origin])
+        return table(["Flux", "Healthy, µmol/gDW/h", "Classic PKU", "PKU / healthy", "Effect, SD", "People up / down", "Where the difference comes from"], rows)
 
     def prediction_text(self) -> str:
         t = self.saved("prediction_left_out")
@@ -267,9 +317,10 @@ class Numbers:
             return PENDING
         near, m = (t["z"].abs() <= 2).sum(), t.set_index("reaction")
         ratio = lambda r: m.loc[r, "median"] / m.loc[r, "measured"]
-        return (f"For each of {len(t)} measured fluxes we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard "
+        return (f"For each of the {len(t)} fluxes that we hold near a published value we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard "
                 f"deviations of the measured mean in {near} of {len(t)}, and the measured mean lies between the 5th and the 95th percentile in {t['covers'].sum()}. PAH is among the close ones: {num(1000 * m.loc['MAR08539', 'median'])} "
-                f"against a measured {num(1000 * m.loc['MAR08539', 'measured'])} ± {num(1000 * m.loc['MAR08539', 'measured_sd'], 2)} µmol/gDW/h. Others are far off: urea falls to {100 * ratio('MAR09438'):.0f} % of its measured flux, and glycerol "
+                f"against a measured {num(1000 * m.loc['MAR08539', 'measured'])} ± {num(1000 * m.loc['MAR08539', 'measured_sd'], 2)} µmol/gDW/h. But that is not independent evidence: phenylalanine uptake equals PAH plus the transamination plus protein synthesis, so "
+                "the other two stay fixed and give back the third; all three are among the close ones, and the transamination is our judgement and not a measurement. Others are far off: urea falls to {100 * ratio('MAR09438'):.0f} % of its measured flux, and glycerol "
                 f"uptake rises to {ratio('MAR09085'):.0f} times.\n\n"
                 "**So the sampler does not predict what nobody measured.** The measured values are possible in the model, because the main runs hold them. But the uniform law puts a flux where the body of states has most room, "
                 "not where a liver keeps it. The narrow ranges show how the draws concentrate in thousands of dimensions; they are neither the range of what is possible nor an error bar. A flux is as good as the measurements "
@@ -298,7 +349,7 @@ class Numbers:
                                                                   f"{100 * self.saved('replicates')['changed_by_a_tenth'].mean():.0f} % of the reactions, all of them noise.")
 
     VARIANTS = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
-                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
+                altpku="The other published PAH flux in PKU", tyrpku="Tyrosine uptake in PKU as in the healthy liver", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
 
     def size_table(self) -> str:
         t = self.saved("sensitivity_by_size")
@@ -329,10 +380,13 @@ class Numbers:
         t = self.saved("sensitivity")
         if t is None:
             return ""
-        shown = ["HPD", "QDPR (NADH)", "phenylpyruvate export", "phenyllactate export"]
-        rows = [[f"Base, {c}", "", *(num(1000 * abs(summary(self.V, f"avg_{c}_s1").loc[r, 'mean'])) for r in ("MAR06772", "MAR03925", "MAR11438", "MAR10440"))] for c in ("healthy", "pku")]
-        rows += [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['changed_by_a_tenth']:.0f} %", *(num(1000 * abs(x[k])) for k in shown)] for _, x in t.iterrows()]
-        return table(["Variant", "Reactions that differ", "Tyr breakdown", "BH4 recycling, NADH", "Phenylpyruvate output", "Phenyllactate output"], [[str(c).replace("pku", "PKU") for c in r] for r in rows])
+        columns = {"Tyr breakdown": ["HPD"], "BH4 recycling": ["QDPR (NADH)", "QDPR (NADPH)"], "Phenylpyruvate output": ["phenylpyruvate export"], "Phenyllactate output": ["phenyllactate export"],
+                   "Both acids": ["phenylpyruvate export", "phenyllactate export"]}
+        ids = {"HPD": "MAR06772", "QDPR (NADH)": "MAR03925", "QDPR (NADPH)": "MAR04523", "phenylpyruvate export": "MAR11438", "phenyllactate export": "MAR10440"}
+        base = {c: summary(self.V, f"avg_{c}_s1")["mean"] for c in ("healthy", "pku")}
+        rows = [[f"Base, {c}", "", *(num(1000 * sum(abs(base[c][ids[k]]) for k in ks)) for ks in columns.values())] for c in base]
+        rows += [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['changed_by_a_tenth']:.0f} %", *(num(1000 * sum(abs(x[k]) for k in ks)) for ks in columns.values())] for _, x in t.iterrows()]
+        return table(["Variant", "Reactions that differ", *columns], [[re.sub(r"\bpku\b", "PKU", str(c)) for c in r] for r in rows])
 
     def graph_text(self) -> str:
         path = io.base_dir() / self.V / "graph" / "check.json"
@@ -341,7 +395,7 @@ class Numbers:
         c = json.loads(path.read_text())
         ok, absent = sum(x["ok"] is True for x in c.values()), [k for k, x in c.items() if x["ok"] is None]
         wrong = [k for k, x in c.items() if x["ok"] is False]
-        text = (f"The folder `humangem-liver-pku-graph-{self.V}` holds the whole release, the instance and all draws as plain safetensors and Parquet files, plus a view for PyTorch Geometric. "
+        text = (f"The folder `humangem-liver-pku-graph-{self.V}` holds the whole release, the instance and the draws of the runs of sections 5, 6 and 8 as plain safetensors and Parquet files, plus a view for PyTorch Geometric. "
                 f"{ok} of its {len(c)} checks pass")
         return text + (f", {len(absent)} wait for parts that are not built yet" if absent else "") + (f", and {len(wrong)} fail: {'; '.join(wrong)}" if wrong else "") + ". Everything is joined by identifier, never by position."
 

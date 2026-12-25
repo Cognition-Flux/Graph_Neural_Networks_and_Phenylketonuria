@@ -4,12 +4,13 @@
 
 ## In short
 
-- **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy, with mild PKU and with classic PKU.
+- **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy and with classic PKU, in an average person and in 20 virtual people. Mild PKU was sampled too, but nobody has measured its bounds.
 - **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
-- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to {{ percent('MAR06772') }} of the healthy flux and BH4 recycling with NADH to {{ percent('MAR03925') }}. Phenylpyruvate and phenyllactate output together are {{ times_ketoacids() }} times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set {{ times('MAR06725') }} times higher. How the two acids share that flux is not a finding (section 8). {{ altpku_short() }}
-- **What we put in.** The fluxes of PAH, of phenylalanine transamination and of tyrosine uptake are inputs in both conditions, and partly a judgement in PKU. Their difference between healthy and PKU is not a finding.
-- **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the measured value in {{ left_out_close() }} cases. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, {{ small_share() }} of all, depends on the width of the windows that we chose (section 8).
-- **What is delivered.** All draws, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
+- **What we put in for PKU.** Less PAH ({{ percent('Phe → Tyr') }} of the healthy flux), more transamination of phenylalanine ({{ times('Phe → phenylpyruvate') }} times), less tyrosine uptake ({{ percent('Tyr uptake') }}), and higher ceilings for phenylacetate. Everything else is the same in both. PAH comes from a published range, the other two are our judgement.
+- **What follows from it.** BH4 recycling falls as much as PAH. Tyrosine breakdown falls to {{ percent('Tyr breakdown') }}, more because of the tyrosine uptake than because of PAH. Phenylpyruvate and phenyllactate together rise {{ times('Phenylpyruvate +') }} times, as the transamination does. The balances force all three, so they are consequences of the inputs and not discoveries.
+- **What does not follow.** Beyond those routes we found no change that holds for every person (section 6).
+- **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the published value in {{ left_out_close() }} cases, three of them tied to each other by one balance. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, {{ small_share() }} of all, depends on the width of the windows that we chose (section 8).
+- **What is delivered.** The draws of the {{ graph_runs() }} main runs, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
 
 ## 1. The question
 
@@ -23,21 +24,21 @@ A steady state of a metabolic network is a set of fluxes that leaves no metaboli
 
 {{ corrections_table() }}
 
-**Added.** Three reactions that the release lacks (glycogen phosphorylase, VLDL triglyceride made from fatty acids and glycerol 3-phosphate, and VLDL triglyceride from the fat stored in the liver) and four totals that measurements report as one number: amino-acid uptake, ketone output, gluconeogenesis, and the ATP spent above 45 % of ATP synthase.
+**Added.** Three reactions that the release lacks (glycogen phosphorylase, VLDL triglyceride made from fatty acids and glycerol 3-phosphate, and VLDL triglyceride from the fat stored in the liver) and five totals that measurements report as one number or that tie fluxes together: amino-acid uptake, ketone output, gluconeogenesis, the triglyceride of VLDL that does not come from the store, and the ATP spent above 45 % of ATP synthase.
 
 **Genes.** A reaction is closed when its gene rule is false without the genes that liver expresses below 1 nTPM (Human Protein Atlas). ATP synthase and cytochrome oxidase stay open, because their rules ask for isoforms of other tissues.
 
 ## 3. The bounds of the fasting liver
 
-The liver weighs 1,500 g, 27 % of it dry, in a person of 70 kg. Fluxes are per gram of dry liver and hour (gDW/h). The table lists the fluxes that are held near a published value. We find the feasible state nearest to all the published means at once, then let each flux move within ±0.1 of its published standard deviation around it. "Moved" says how far, in standard deviations, the nearest feasible value lies from the published mean.
+The liver weighs 1,500 g, 27 % of it dry, in a person of 70 kg. Fluxes are per gram of dry liver and hour (gDW/h). The table lists the fluxes that are held near a published value. We find the feasible state nearest to all the published means at once, for all the conditions of a person together, so that a flux that healthy and PKU share gets one value. Then we let each flux move within ±0.1 of its published standard deviation around it. "Moved" says how far, in standard deviations, the nearest feasible value lies from the published mean.
 
 {{ inputs_table() }}
 
 Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of the hepatic blood flow times the plasma concentration. Exchanges without a ceiling of their own are closed, and so is growth. The sources of all {{ bounds_rows() }} rows are in `config/liver_fasting_bounds.csv`; for most articles we read only the abstract.
 
-**PKU.** Classic PKU differs from healthy in four places: the flux of PAH, the transamination of phenylalanine, the uptake of tyrosine, and the uptake of phenylalanine, which is held near its measured mean only in the healthy liver and has a wide range in PKU.
+{{ differences_text() }}
 
-**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2), with the same draw for both conditions. They are draws from published spreads, not patients. {{ moved_people_text() }}
+**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2 and at the range of the table), with the same draw for both conditions. They are draws from published spreads, not patients. {{ moved_people_text() }}
 
 ## 4. The sampler
 
@@ -68,7 +69,13 @@ Medians, with the range from the 5th to the 95th percentile, in µmol per gram o
 
 {{ phe_table() }}
 
-Read the last column first. An input shows what we assumed. A result follows from the inputs, the network and the other bounds.
+Read the last column first. Mild PKU has wide ranges instead of measured means, and uniform draws gather at one end of them, so its column shows what those ranges give and not a prediction for a patient.
+
+{{ causes_text() }}
+
+{{ splits_text() }}
+
+{{ reach_text() }}
 
 ### Between people
 
@@ -76,9 +83,9 @@ Read the last column first. An input shows what we assumed. A result follows fro
 
 {{ people_table() }}
 
-{{ figure('phe_block', 'Phenylalanine and tyrosine fluxes of 20 virtual people', 'Mean flux of each virtual person, healthy and with classic PKU, joined by a line. Above each panel, whether the flux is an input or a result.') }}
+{{ figure('phe_block', 'Phenylalanine and tyrosine fluxes of 20 virtual people', 'Mean flux of each virtual person, healthy and with classic PKU, joined by a line. Above each panel, where the difference comes from.') }}
 
-{{ figure('effects', 'Reactions that change most between healthy and PKU', 'The largest changes that are not inputs and have the same direction in everybody. One reaction stands for each group of coupled reactions.') }}
+{{ figure('effects', 'Reactions that change most between healthy and PKU', 'The changes of 10 % or more that have the same direction in everybody, apart from the fluxes whose bounds differ. One reaction stands for each group of coupled reactions. They all follow from the inputs.') }}
 
 ## 7. Tests against measurements
 
@@ -100,15 +107,15 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ sensitivity_table() }}
 
-**The size of the small fluxes is our choice.** Each cell of the next table gives the median ratio to the base run and, in brackets, the share of reactions that differ by more than 10 %. Fluxes are grouped by their mean in the base run.
+**The size of the small fluxes is our choice.** Each cell of the next table gives the median ratio to the base run and, in brackets, the share of reactions that differ by more than 10 %. Fluxes are grouped by their mean in the base run; the groups leave out means under 0.001 µmol/gDW/h and fluxes that turn round.
 
 {{ size_table() }}
 
-When the windows around the measurements are five times wider, the small fluxes all grow by about the same factor, {{ wide_factor() }}. They are {{ small_share() }} of the reactions, and they share what the measurements leave free, so the width of the window sets how much there is to share. Compare small fluxes with each other, or between conditions with the same window, and do not read their absolute size. The large fluxes keep theirs better: their median barely moves, although many of them differ by more than 10 %. The fluxes of phenylalanine, tyrosine and BH4 stay, as the table before shows, apart from the split that follows.
+When the windows around the measurements are five times wider, the small fluxes all grow by about the same factor, {{ wide_factor() }}. They are {{ small_share() }} of the reactions, and they share what the measurements leave free, so the width of the window sets how much there is to share. Compare small fluxes with each other, or between conditions with the same window, and do not read their absolute size. The large fluxes keep theirs better: their median barely moves, although many of them differ by more than 10 %. Tyrosine breakdown and BH4 recycling stay within a few per cent, as the table before shows. The two acids do not: with the wide window even their sum in PKU changes by {{ acids_wide() }}, because the draws may then use less transamination.
 
 {{ altpku_text() }}
 
-**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the first table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
 
 {{ split_table() }}
 
@@ -143,7 +150,7 @@ one = run_view(data, run, draws=range(32))
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.
 - **The virtual people are not patients.** Differences between them come from published standard deviations. We give the size and the direction of the effects and no p-values, because with simulated draws any difference becomes significant.
-- **Phenylalanine in PKU.** The transamination and its spread in PKU are half of a published figure, by judgement. The sum of phenylpyruvate and phenyllactate scales with it.
+- **Phenylalanine in PKU.** The transamination and its spread are half of a published capacity, by judgement. The sum of phenylpyruvate and phenyllactate is that number again.
 
 ## 11. Repeat it
 

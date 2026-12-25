@@ -23,7 +23,7 @@ kinds:
 
 # Sampling. A run is a case of the instance (liver/build.py makes one case per name) with a seed.
 sampling:
-  instance: v1
+  instance: v2
   draws: 10240
   groups:
     average:           # 9 runs
@@ -35,8 +35,8 @@ sampling:
     hepg2:             # 2 runs
       cases: [hepg2_healthy, hepg2_pku]
       seeds: [1]
-    sensitivity:       # 8 runs
-      cases: [budget_healthy, budget_pku, nogenes_healthy, nogenes_pku, wide_healthy, wide_pku, altpku_pku, gem211_healthy]
+    sensitivity:       # 9 runs
+      cases: [budget_healthy, budget_pku, nogenes_healthy, nogenes_pku, wide_healthy, wide_pku, altpku_pku, tyrpku_pku, gem211_healthy]
       seeds: [1]
       options:
         budget_healthy: {total_flux_cap: 250.0}

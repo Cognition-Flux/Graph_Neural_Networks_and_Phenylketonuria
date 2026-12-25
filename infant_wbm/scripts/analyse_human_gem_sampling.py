@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from pku_wbm import campaign_io as io  # noqa: E402
 from pku_wbm.campaign import PLAN, read_json  # noqa: E402
+from pku_wbm.paths import raw_dir  # noqa: E402
 
 TINY = 1e-6  # mmol/gDW/h: smaller mean fluxes are not compared
 WATCH = {"MAR08539": "PAH", "MAR06725": "Phe transamination", "MAR09043": "Phe exchange", "MAR09064": "Tyr exchange",
@@ -92,6 +94,47 @@ def contrast(version: str) -> pd.DataFrame:
     return save(version, "contrast_pku_healthy", table, short)
 
 
+# ---------------------------------------------------------------- how far does the change reach?
+
+def changed(version: str, a: str, b: str, least: float = .1, noise: float = 5.0) -> pd.Series:
+    """+1 or -1 for each reaction whose mean flux grows or shrinks from run a to run b by at least `least` of the larger one and by more
+    than `noise` standard errors; 0 for the rest. The size counts, not the sign of the flux; a turn of direction counts as growth."""
+    x, y = summary(version, a), summary(version, b)
+    d, larger = y["mean"] - x["mean"], np.maximum(x["mean"].abs(), y["mean"].abs())
+    error = np.sqrt(x["sd"].fillna(0) ** 2 / x["ess"].fillna(np.inf) + y["sd"].fillna(0) ** 2 / y["ess"].fillna(np.inf))
+    ok = (d.abs() >= least * larger) & (d.abs() > noise * error) & (larger > TINY)
+    grows = (y["mean"].abs() > x["mean"].abs()) | (np.sign(x["mean"]) * np.sign(y["mean"]) < 0)
+    return pd.Series(np.where(ok, np.where(grows, 1, -1), 0), index=x.index)
+
+
+def subsystems() -> dict[str, str]:
+    """Reaction -> pathway, as Human-GEM 2.2.0 gives it."""
+    text = (raw_dir() / "Human-GEM-2.2.0" / "model" / "Human-GEM.yml").read_text()
+    return dict(re.findall(r"- id: (MAR\d+)\b.*?- subsystem:\s*\n\s*- (.+?)\n", text, flags=re.S))
+
+
+def reach(version: str) -> pd.DataFrame:
+    """Which fluxes PKU changes by 10 % or more: in the average person with three seeds, and in how many virtual people."""
+    who = people(version)
+    network = io.load_network(version, "liver22")
+    cases = [(f"avg_healthy", "avg_pku"), *((f"{p}_healthy", f"{p}_pku") for p in who)]
+    differ = np.zeros(len(network.reactions), bool)  # bounds that are not the same in both conditions of a person
+    for h, k in cases:
+        x, y = io.load_case(version, h), io.load_case(version, k)
+        differ |= (np.abs(x.lb - y.lb) > 1e-12) | (np.abs(x.ub - y.ub) > 1e-12)
+    average = np.stack([changed(version, f"avg_healthy_s{k}", f"avg_pku_s{k}") for k in (1, 2, 3)])
+    noise = {f"{c}_{a}{b}": int(changed(version, f"avg_{c}_s{a}", f"avg_{c}_s{b}").ne(0).sum()) for c in ("healthy", "pku") for a, b in ((1, 2), (1, 3), (2, 3))}
+    each = np.stack([changed(version, f"{p}_healthy_s1", f"{p}_pku_s1") for p in who])
+    h, k = (summary(version, f"avg_{c}_s1")["mean"].to_numpy() for c in ("healthy", "pku"))
+    table = pd.DataFrame(dict(id=network.reactions["id"].to_numpy(), name=network.reactions["name"].to_numpy(), subsystem=network.reactions["id"].map(subsystems()).fillna("added here").to_numpy(),
+                              bounds_differ=differ, healthy=h, pku=k, average=np.where((average == average[0]).all(0), average[0], 0),
+                              people_grow=(each > 0).sum(0), people_shrink=(each < 0).sum(0), people=len(who)))
+    table = table[(table["average"] != 0) | (table[["people_grow", "people_shrink"]].max(axis=1) > 0)]
+    save(version, "reach_noise", pd.DataFrame([dict(pair=a, reactions=b) for a, b in noise.items()]))
+    table = table.sort_values(["average", "people_grow", "people_shrink"], key=np.abs, ascending=False)
+    return save(version, "reach", table, table[table["average"] != 0])
+
+
 # ---------------------------------------------------------------- a measured flux against its own prediction
 
 def prediction(version: str) -> pd.DataFrame:
@@ -152,7 +195,7 @@ def by_size(x: pd.Series, y: pd.Series) -> dict[str, float]:
 
 def sensitivity(version: str) -> pd.DataFrame:
     rows, sizes = [], []
-    for case in ("budget_healthy", "budget_pku", "nogenes_healthy", "nogenes_pku", "wide_healthy", "wide_pku", "altpku_pku", "gem211_healthy"):
+    for case in ("budget_healthy", "budget_pku", "nogenes_healthy", "nogenes_pku", "wide_healthy", "wide_pku", "altpku_pku", "tyrpku_pku", "gem211_healthy"):
         base = f"avg_{case.rsplit('_', 1)[1]}_s1"
         if finished(version, f"{case}_s1") and finished(version, base):
             rows.append(compare(version, base, f"{case}_s1"))
@@ -272,7 +315,7 @@ def acceptance(version: str, processes: int = 3) -> pd.DataFrame:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = dict(contrast=contrast, prediction=prediction, replicates=replicates, sensitivity=sensitivity, acceptance=acceptance, split=split, classifier=classifier)
+    parts = dict(contrast=contrast, reach=reach, prediction=prediction, replicates=replicates, sensitivity=sensitivity, acceptance=acceptance, split=split, classifier=classifier)
     ap.add_argument("part", choices=[*parts, "all"])
     ap.add_argument("--version", default="v1")
     a = ap.parse_args()
