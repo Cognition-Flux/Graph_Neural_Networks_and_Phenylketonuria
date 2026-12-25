@@ -34,12 +34,11 @@ Every attribute has a role in `schema.json`, because a column computed from the 
 For a column x with known values K,
 
 ```math
-\tilde x_i=\begin{cases}\mathrm{clip}\Bigl(\dfrac{g(x_i)-\mathrm{mean}_K\,g(x)}{\max(\mathrm{sd}_K\,g(x),\,10^{-6})},\,-10,\,10\Bigr)&i\in K\\ 0&i\notin K\end{cases}\qquad
-g(x)=\mathrm{sign}(x)\ln(1+|x|)\ \text{for counts and masses, else}\ g(x)=x
+\tilde x_i=\begin{cases}\mathrm{clip}\Bigl(\dfrac{g(x_i)-\mathrm{mean}_K\,g(x)}{\max(\mathrm{sd}_K\,g(x),\,10^{-6})},\,-10,\,10\Bigr)&i\in K\\ 0&i\notin K\end{cases}
 \qquad\text{(E:zscore)}
 ```
 
-and the mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
+with g(x) = sign(x)·ln(1 + |x|) for counts and masses, which span many powers of ten, and g(x) = x for the others. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
 
 ```math
 b(x)=\tfrac14\,\mathrm{sign}(x)\,\ln\bigl(1+|x|/10^{-6}\bigr)
@@ -79,13 +78,12 @@ A position has no meaning by itself, only distances and angles do. A network tha
 **Network.** With r and m the vectors of reactions and metabolites, 32 numbers each, and e_j a vector of 16 numbers learned for reaction j,
 
 ```math
-r_j^{(0)}=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr),\qquad
-m^{(\ell+1)}=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr),\quad
-r^{(\ell+1)}=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)
-```
-
-```math
-\hat z_j=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
+\begin{aligned}
+r_j^{(0)}&=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr)\\
+m^{(\ell+1)}&=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr)\\
+r^{(\ell+1)}&=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)\\
+\hat z_j&=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
+\end{aligned}
 \qquad\text{(E:network)}
 ```
 

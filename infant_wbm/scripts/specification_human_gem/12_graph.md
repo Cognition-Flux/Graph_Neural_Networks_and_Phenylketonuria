@@ -73,10 +73,12 @@ Values below 10⁻⁶ are set to 0. Formulas are known for all metabolites of 12
 F^r is the matrix of draws without loops (section 9). Column r of these attributes is run r, in the order of the table `run`:
 
 ```math
-\mu_{jr}=\frac1Q\sum_qF^r_{qj},\quad
-\sigma_{jr}=\Bigl(\frac1Q\sum_q(F^r_{qj}-\mu_{jr})^2\Bigr)^{1/2},\quad
-p^{+}_{jr}=\frac1Q\,\bigl|\{q:F^r_{qj}>10^{-9}\}\bigr|,\quad
-p^{-}_{jr}=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
+\begin{aligned}
+\mu_{jr}&=\frac1Q\sum_qF^r_{qj},&
+\sigma_{jr}&=\Bigl(\frac1Q\sum_q(F^r_{qj}-\mu_{jr})^2\Bigr)^{1/2},\\
+p^{+}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}>10^{-9}\}\bigr|,&
+p^{-}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
+\end{aligned}
 \qquad\text{(E:summary)}
 ```
 

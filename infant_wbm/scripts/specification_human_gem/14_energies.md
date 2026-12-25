@@ -56,10 +56,10 @@ R_r = [S⁺P_r, 0] and R_g = [(GS)⁺Gᵀ P_n, (GS)⁺] are matrices of the fit,
 
 ### 14.4 The conditions of a compartment
 
-In a cell a compound is a mix of forms with more or fewer protons and magnesium ions. Form s has charge z_s, h_s protons, g_s magnesium ions and an energy δ_s relative to the reference form. At a given pH and ionic strength I,
+In a cell a compound is a mix of forms with more or fewer protons and magnesium ions. Form s has charge z_s, h_s protons, g_s magnesium ions and an energy δ_s, relative to the reference form and divided by RT. At a given pH and ionic strength I,
 
 ```math
-a_s=-\frac{1}{RT}\Bigl[\delta_s RT+h_s\,RT\ln(10)\,\mathrm{pH}+g_s\,\bigl(RT\ln(10)\,\mathrm{pMg}+455.3\bigr)-D(I)\,(z_s^2-h_s-4g_s)\Bigr]
+a_s=-\delta_s-h_s\ln(10)\,\mathrm{pH}-g_s\Bigl(\ln(10)\,\mathrm{pMg}+\frac{455.3}{RT}\Bigr)+\frac{D(I)}{RT}\,(z_s^2-h_s-4g_s)
 ```
 
 ```math
@@ -75,7 +75,7 @@ D(I)=\frac{\alpha}{I^{-1/2}+1.6},\qquad
 \qquad\text{(E:debye)}
 ```
 
-T = 298.15 K, RT = 8.31·10⁻³ · T = 2.478 kJ/mol, pMg = 3, and 455.3 kJ/mol is the energy of the magnesium ion with its sign changed. In the database δ_s is given divided by RT. π_s are the shares of the forms. The means Σ π_s h_s, Σ π_s g_s and Σ π_s z_s are `mean_bound_H`, `mean_bound_Mg` and `mean_charge`.
+T = 298.15 K, RT = 8.31·10⁻³ · T = 2.478 kJ/mol, pMg = 3, and 455.3 kJ/mol is the energy of the magnesium ion with its sign changed. π_s are the shares of the forms. The means Σ π_s h_s, Σ π_s g_s and Σ π_s z_s are `mean_bound_H`, `mean_bound_Mg` and `mean_charge`.
 
 {{ compartments() }}
 
@@ -99,7 +99,11 @@ The last two sums apply only when the reaction touches several compartments. The
 ```
 
 ```math
-\Delta G_{\min/\max}=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\min_{c_i}/\max_{c_i}\bigl(\nu_i\ln c_i\bigr)\mp1.96\,\mathrm{sd},\quad c_i\in[10^{-6},10^{-2}]\,\mathrm{M},\qquad
+\begin{aligned}
+\Delta G_{\min}&=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\min_{c}\,(\nu_i\ln c)-1.96\,\mathrm{sd},\\
+\Delta G_{\max}&=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\max_{c}\,(\nu_i\ln c)+1.96\,\mathrm{sd},
+\end{aligned}
+\qquad c\in[10^{-6},10^{-2}]\ \mathrm{M},\qquad
 \ln\gamma=\frac{2}{\sum_i^{*}|\nu_i|}\,\frac{\Delta_rG'^{m}}{RT}
 \qquad\text{(E:range)}
 ```

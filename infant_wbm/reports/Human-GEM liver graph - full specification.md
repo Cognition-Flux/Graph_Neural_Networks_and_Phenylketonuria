@@ -1388,10 +1388,12 @@ Values below 10⁻⁶ are set to 0. Formulas are known for all metabolites of 12
 F^r is the matrix of draws without loops (section 9). Column r of these attributes is run r, in the order of the table `run`:
 
 ```math
-\mu_{jr}=\frac1Q\sum_qF^r_{qj},\quad
-\sigma_{jr}=\Bigl(\frac1Q\sum_q(F^r_{qj}-\mu_{jr})^2\Bigr)^{1/2},\quad
-p^{+}_{jr}=\frac1Q\,\bigl|\{q:F^r_{qj}>10^{-9}\}\bigr|,\quad
-p^{-}_{jr}=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
+\begin{aligned}
+\mu_{jr}&=\frac1Q\sum_qF^r_{qj},&
+\sigma_{jr}&=\Bigl(\frac1Q\sum_q(F^r_{qj}-\mu_{jr})^2\Bigr)^{1/2},\\
+p^{+}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}>10^{-9}\}\bigr|,&
+p^{-}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
+\end{aligned}
 \qquad\text{(E44)}
 ```
 
@@ -1620,10 +1622,10 @@ R_r = [S⁺P_r, 0] and R_g = [(GS)⁺Gᵀ P_n, (GS)⁺] are matrices of the fit,
 
 ### 14.4 The conditions of a compartment
 
-In a cell a compound is a mix of forms with more or fewer protons and magnesium ions. Form s has charge z_s, h_s protons, g_s magnesium ions and an energy δ_s relative to the reference form. At a given pH and ionic strength I,
+In a cell a compound is a mix of forms with more or fewer protons and magnesium ions. Form s has charge z_s, h_s protons, g_s magnesium ions and an energy δ_s, relative to the reference form and divided by RT. At a given pH and ionic strength I,
 
 ```math
-a_s=-\frac{1}{RT}\Bigl[\delta_s RT+h_s\,RT\ln(10)\,\mathrm{pH}+g_s\,\bigl(RT\ln(10)\,\mathrm{pMg}+455.3\bigr)-D(I)\,(z_s^2-h_s-4g_s)\Bigr]
+a_s=-\delta_s-h_s\ln(10)\,\mathrm{pH}-g_s\Bigl(\ln(10)\,\mathrm{pMg}+\frac{455.3}{RT}\Bigr)+\frac{D(I)}{RT}\,(z_s^2-h_s-4g_s)
 ```
 
 ```math
@@ -1639,7 +1641,7 @@ D(I)=\frac{\alpha}{I^{-1/2}+1.6},\qquad
 \qquad\text{(E50)}
 ```
 
-T = 298.15 K, RT = 8.31·10⁻³ · T = 2.478 kJ/mol, pMg = 3, and 455.3 kJ/mol is the energy of the magnesium ion with its sign changed. In the database δ_s is given divided by RT. π_s are the shares of the forms. The means Σ π_s h_s, Σ π_s g_s and Σ π_s z_s are `mean_bound_H`, `mean_bound_Mg` and `mean_charge`.
+T = 298.15 K, RT = 8.31·10⁻³ · T = 2.478 kJ/mol, pMg = 3, and 455.3 kJ/mol is the energy of the magnesium ion with its sign changed. π_s are the shares of the forms. The means Σ π_s h_s, Σ π_s g_s and Σ π_s z_s are `mean_bound_H`, `mean_bound_Mg` and `mean_charge`.
 
 | Code | Compartment | Metabolites | pH | Ionic strength, M | Electric potential, mV |
 | --- | --- | --- | --- | --- | --- |
@@ -1673,7 +1675,11 @@ The last two sums apply only when the reaction touches several compartments. The
 ```
 
 ```math
-\Delta G_{\min/\max}=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\min_{c_i}/\max_{c_i}\bigl(\nu_i\ln c_i\bigr)\mp1.96\,\mathrm{sd},\quad c_i\in[10^{-6},10^{-2}]\,\mathrm{M},\qquad
+\begin{aligned}
+\Delta G_{\min}&=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\min_{c}\,(\nu_i\ln c)-1.96\,\mathrm{sd},\\
+\Delta G_{\max}&=\Delta_rG'^{\circ}+RT\sum_i{}^{*}\max_{c}\,(\nu_i\ln c)+1.96\,\mathrm{sd},
+\end{aligned}
+\qquad c\in[10^{-6},10^{-2}]\ \mathrm{M},\qquad
 \ln\gamma=\frac{2}{\sum_i^{*}|\nu_i|}\,\frac{\Delta_rG'^{m}}{RT}
 \qquad\text{(E53)}
 ```
@@ -1861,12 +1867,11 @@ Every attribute has a role in `schema.json`, because a column computed from the 
 For a column x with known values K,
 
 ```math
-\tilde x_i=\begin{cases}\mathrm{clip}\Bigl(\dfrac{g(x_i)-\mathrm{mean}_K\,g(x)}{\max(\mathrm{sd}_K\,g(x),\,10^{-6})},\,-10,\,10\Bigr)&i\in K\\ 0&i\notin K\end{cases}\qquad
-g(x)=\mathrm{sign}(x)\ln(1+|x|)\ \text{for counts and masses, else}\ g(x)=x
+\tilde x_i=\begin{cases}\mathrm{clip}\Bigl(\dfrac{g(x_i)-\mathrm{mean}_K\,g(x)}{\max(\mathrm{sd}_K\,g(x),\,10^{-6})},\,-10,\,10\Bigr)&i\in K\\ 0&i\notin K\end{cases}
 \qquad\text{(E55)}
 ```
 
-and the mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
+with g(x) = sign(x)·ln(1 + |x|) for counts and masses, which span many powers of ten, and g(x) = x for the others. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
 
 ```math
 b(x)=\tfrac14\,\mathrm{sign}(x)\,\ln\bigl(1+|x|/10^{-6}\bigr)
@@ -1906,13 +1911,12 @@ A position has no meaning by itself, only distances and angles do. A network tha
 **Network.** With r and m the vectors of reactions and metabolites, 32 numbers each, and e_j a vector of 16 numbers learned for reaction j,
 
 ```math
-r_j^{(0)}=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr),\qquad
-m^{(\ell+1)}=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr),\quad
-r^{(\ell+1)}=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)
-```
-
-```math
-\hat z_j=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
+\begin{aligned}
+r_j^{(0)}&=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr)\\
+m^{(\ell+1)}&=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr)\\
+r^{(\ell+1)}&=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)\\
+\hat z_j&=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
+\end{aligned}
 \qquad\text{(E58)}
 ```
 
@@ -2116,7 +2120,7 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 
 ### 20.4 Predicting a measured flux
 
-<bound method Numbers.left_out_close of <__main__.Specification object at 0x774c11ff3fb0>> fluxes are close by (E62). The three phenylalanine fluxes among them are tied by one balance: leaving one out, the other two fix it, so they are not independent evidence.
+<bound method Numbers.left_out_close of <__main__.Specification object at 0x7707fb2b1700>> fluxes are close by (E62). The three phenylalanine fluxes among them are tied by one balance: leaving one out, the other two fix it, so they are not independent evidence.
 
 | Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD |
 | --- | --- | --- | --- |
@@ -2279,7 +2283,7 @@ Where a run could test a judgement, one did: the windows (`wide`), the way of tr
 
 What this object cannot do, in order of importance:
 
-1. **It does not predict a flux that nobody measured.** With a measurement left out, only <bound method Numbers.left_out_close of <__main__.Specification object at 0x774c11ff3fb0>> came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
+1. **It does not predict a flux that nobody measured.** With a measurement left out, only <bound method Numbers.left_out_close of <__main__.Specification object at 0x7707fb2b1700>> came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
 2. **The range of a draw is not an error bar.** In thousands of dimensions the uniform law concentrates. A narrow 5–95 % range says that the states with other values are few, not that the flux is known.
 3. **What PKU does here follows from what we put in.** Four of the six limits that differ are fluxes of phenylalanine and tyrosine. The balances force the rest of those routes. The object cannot discover an effect of PKU on another pathway, because nothing in the limits tells it to.
 4. **Small fluxes have no firm size.** Under 10⁻⁴ mmol/gDW/h, windows five times wider make them about four times larger. Compare them inside one run, or between runs with the same windows.
