@@ -103,8 +103,9 @@ def experiment(S, train, test, hidden=.5, seconds=60.0, batch=16, masks=2, seed=
     net.eval()
     dense, score = torch.as_tensor(Z.toarray(), device=device, dtype=torch.float64), {}
     # S v = 0 holds for v, so for the standardised x it reads  Z x = -(scaled S mean), the same right-hand side for every draw
+    hide = torch.Generator(device).manual_seed(1000 + seed)  # the same fluxes are hidden with true and with shuffled edges
     for _ in range(masks):
-        seen = torch.rand(len(used), device=device) > hidden
+        seen = torch.rand(len(used), device=device, generator=hide) > hidden
         A, rhs = dense[:, ~seen], T @ dense.T - T[:, seen] @ dense[:, seen].T
         e, U = torch.linalg.eigh(A @ A.T)
         k = e > 1e-10 * e[-1]
@@ -145,7 +146,7 @@ def main() -> int:
     rows = []
     for hidden in a.hidden:
         for seed in a.seeds:
-            for shuffle in ((False, True) if seed == a.seeds[0] else (False,)):
+            for shuffle in (False, True):
                 rows.append(dict(hidden=hidden, seed=seed, shuffled_edges=shuffle, train_runs=len(train), test_runs=len(test),
                                  **experiment(network.S, X, Y, hidden, a.seconds, seed=seed, shuffle=shuffle)))
                 print(rows[-1], flush=True)

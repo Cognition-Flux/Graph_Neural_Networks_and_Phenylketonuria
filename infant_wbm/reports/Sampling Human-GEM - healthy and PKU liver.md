@@ -318,14 +318,14 @@ one = run_view(data, run, draws=range(32))
 
 PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 129 fluxes are left and 59 % of the answers are right for unseen people (50 % is chance), against 68 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
 
-**A small graph network adds nothing to the algebra here.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
+**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
 
 | Hidden | Least change that restores the balance | Network | Network, then balance | Network, edges shuffled | Edges shuffled, then balance |
 | --- | --- | --- | --- | --- | --- |
 | 50 % | 0.094 | 0.169 | 0.095 | 0.531 | 0.110 |
 | 90 % | 0.437 | 0.461 | 0.393 | 0.528 | 0.346 |
 
-The values are means of 3 seeds, and of 1 with shuffled edges, after a minute of training each. Alone, the network does worse than one step of linear algebra, although it does use the map: with shuffled edges its error grows. Followed by the balance step it only equals the balance step, and so does the network with shuffled edges. A model that learns from this graph should be compared with that step, not with the mean.
+The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 1.00 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). With shuffled edges the last figure is 0.82. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
 
 ## 10. Limits
 

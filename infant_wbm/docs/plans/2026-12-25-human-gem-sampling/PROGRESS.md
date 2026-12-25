@@ -5,8 +5,9 @@ the first task that is not done.
 
 ## Now
 
-Phase 2: the three lanes are at work; the supervisor prepares the analyses. Phase 0 was done by the executing session: the planning session ended before it wrote anything to the
-repository.
+Phase 6: phases 0 to 5 are done. An independent reviewer reads the report and the graph; the comparison of the graph network is being
+repeated with a fair control. Then the last corrections and the closing of the work spaces. Phase 0 was done by the executing session,
+from the records of the planning session, which ended before it wrote anything to the repository.
 
 ## Tasks
 
@@ -22,7 +23,7 @@ repository.
 | 1 | 1.3 sources | done: `human_gem_2_2_0`, `hepg2_exchange`; the 15 annotation files are on disk |
 | 1 | 1.5 contract, stubs, campaign file, example runs | done: `src/pku_wbm/campaign_io.py`, instance `proto` |
 | 1 | 1.1 worker, 1.4 campaign | done: 9 tests; a worker killed with `kill -9` repeats only its unit, with the same SHA-256 |
-| 1 | 1.6 lanes | launched |
+| 1 | 1.6 lanes | done: the three lanes have finished |
 | 2 | S1 to S8, L1 to L9, G1 to G9 | done: 62 sampler tests, 40 liver tests, 47 graph tests |
 | 3 | 3.1 two runs on `v0` | done, and repeated with the corrected sampler: the twelve medians of section 14 within 3.5 %; every check passes |
 | 3 | 3.2 graph with the two runs | done: 14 checks pass, 0 fail, 4 wait for compounds, proteins and energies; largest S v 4.2e-7 |
@@ -31,9 +32,12 @@ repository.
 | 4 | 4.2 prediction, one flux left out | done: 8 of 23 within two standard deviations, 2 of 23 inside the 5 to 95 % range. The sampler does not predict fluxes that nobody measured |
 | 4 | 4.3 contrast between people | done: 18 reactions in 11 groups change by 10 % or more in the same direction in all 20, all on the routes of Phe, Tyr and BH4 |
 | 5 | 5.1 graph with 58 runs | done: 23 GB, 18 of 18 checks pass, no part missing; 47 tests pass |
-| 5 | 5.2 classifier and network | done: 20 people; without fluxes explained by the inputs, 59 % for unseen people. The network alone is worse than least squares, and with the balance step equal |
+| 5 | 5.2 classifier and network | classifier done with 20 people: without fluxes explained by the inputs, 59 % for unseen people. Network: the first comparison had one seed with shuffled edges and other hidden fluxes; repeated with three seeds and the same hidden fluxes |
 | 5 | 5.3 dictionary, licences, Croissant | done: opened with safetensors, mlcroissant (0 errors) and PyTorch Geometric, without our package |
-| 6 | 6.1 to 6.4 | to do |
+| 6 | 6.1 figures and report | done; `report_human_gem_sampling.py --check` compares it with the saved results |
+| 6 | 6.2 independent review | running |
+| 6 | 6.3 README, roadmap, progress | done; to look at again after the review |
+| 6 | 6.4 close the work spaces | to do |
 
 ## Records outside git
 

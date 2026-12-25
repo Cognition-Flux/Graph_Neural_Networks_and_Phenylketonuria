@@ -383,13 +383,15 @@ class Numbers:
                 "person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.")
         if f is not None:
             g = f.groupby(["hidden", "shuffled_edges"])[["least squares", "network", "network + balance"]].mean()
-            row = lambda h: [f"{100 * h:.0f} %", *(f"{v:.3f}" for v in g.loc[(h, False)]), *((f"{v:.3f}" for v in g.loc[(h, True)].iloc[1:]) if (h, True) in g.index else ("–", "–"))]
-            n = f.groupby(["hidden", "shuffled_edges"]).size()
-            out.append("**A small graph network adds nothing to the algebra here.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:\n\n" + table(
+            row = lambda h: [f"{100 * h:.0f} %", *(f"{v:.3f}" for v in g.loc[(h, False)]), *(f"{v:.3f}" for v in g.loc[(h, True)].iloc[1:])]
+            t = f[~f["shuffled_edges"]].assign(ratio=lambda x: x["network + balance"] / x["least squares"], better=lambda x: x["network + balance"] < x["least squares"])
+            few, many = (t[t["hidden"] == h] for h in (t["hidden"].min(), t["hidden"].max()))
+            out.append("**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:\n\n" + table(
                 ["Hidden", "Least change that restores the balance", "Network", "Network, then balance", "Network, edges shuffled", "Edges shuffled, then balance"], [row(h) for h in sorted(f["hidden"].unique())])
-                + f"\n\nThe values are means of {n[n.index.get_level_values(1) == False].min()} seeds, and of {n[n.index.get_level_values(1) == True].min()} with shuffled edges, after a minute of training each. Alone, the network does "
-                "worse than one step of linear algebra, although it does use the map: with shuffled edges its error grows. Followed by the balance step it only equals the balance step, and so does the network with shuffled edges. "
-                "A model that learns from this graph should be compared with that step, not with the mean.")
+                + f"\n\nThe values are means of {f['seed'].nunique()} seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is "
+                f"{few['ratio'].mean():.2f} times that of the step alone with {100 * few['hidden'].iloc[0]:.0f} % hidden, and {many['ratio'].mean():.2f} times with {100 * many['hidden'].iloc[0]:.0f} % hidden (lower in {many['better'].sum()} of {len(many)} seeds). "
+                f"With shuffled edges the last figure is {(g.loc[(many['hidden'].iloc[0], True), 'network + balance'] / g.loc[(many['hidden'].iloc[0], True), 'least squares']):.2f}. "
+                "A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.")
         return "\n\n".join(out)
 
 
