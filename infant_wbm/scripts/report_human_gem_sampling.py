@@ -90,6 +90,15 @@ class Numbers:
     def times(self, r: str) -> str:
         return f"{self.median(r, 'avg_pku_s1') / self.median(r, 'avg_healthy_s1'):.0f}"
 
+    def ketoacids(self, run: str) -> np.ndarray:
+        """Phenylpyruvate plus phenyllactate given off, per draw, umol/gDW/h."""
+        got = io.read_run(io.run_dir(self.V, run))
+        ids = summary(self.V, run).index
+        return 1000 * sum(np.abs(got["v"][:, np.flatnonzero(got["rxn"] == ids.get_loc(r))[0]]) for r in ("MAR11438", "MAR10440"))
+
+    def times_ketoacids(self) -> str:
+        return f"{np.median(self.ketoacids('avg_pku_s1')) / np.median(self.ketoacids('avg_healthy_s1')):.0f}"
+
     def network_table(self) -> str:
         c = self.cases.loc["avg_healthy"]
         n = io.load_network(self.V, c["network"])
@@ -194,8 +203,10 @@ class Numbers:
         def cell(x: pd.Series) -> str:
             lo, mid, hi = sorted(1000 * abs(x[q]) for q in ("q05", "q50", "q95"))
             return f"{num(mid)} ({num(lo)}–{num(hi)})"
-        return table(["Flux", "Healthy", "Classic PKU", "PKU / healthy", "Kind"], [
-            [f"{n} ({r})", cell(s["healthy"].loc[r]), cell(s["pku"].loc[r]), num(abs(s["pku"].loc[r, "q50"] / s["healthy"].loc[r, "q50"]), 2), self.kind(r)] for r, n in FLUXES])
+        rows = [[f"{n} ({r})", cell(s["healthy"].loc[r]), cell(s["pku"].loc[r]), num(abs(s["pku"].loc[r, "q50"] / s["healthy"].loc[r, "q50"]), 2), self.kind(r)] for r, n in FLUXES]
+        q = [np.quantile(self.ketoacids(f"avg_{c}_s1"), [.5, .05, .95]) for c in s]
+        rows.insert([r for r, _ in FLUXES].index("MAR10440") + 1, ["Phenylpyruvate + phenyllactate output", *(f"{num(m)} ({num(lo)}–{num(hi)})" for m, lo, hi in q), num(q[1][0] / q[0][0], 2), "**result**"])
+        return table(["Flux", "Healthy", "Classic PKU", "PKU / healthy", "Kind"], rows)
 
     def people_text(self) -> str:
         t = self.saved("contrast_pku_healthy")
@@ -251,7 +262,7 @@ class Numbers:
         if t is None:
             return ""
         what = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
-                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1")
+                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
         shown = ["HPD", "QDPR (NADH)", "phenylpyruvate export", "phenyllactate export"]
         rows = [[f"Base, {c}", "", *(num(1000 * abs(summary(self.V, f"avg_{c}_s1").loc[r, 'mean'])) for r in ("MAR06772", "MAR03925", "MAR11438", "MAR10440"))] for c in ("healthy", "pku")]
         rows += [[f"{what[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['shift_over_half_sd'] / x['reactions']:.0f} %", *(num(1000 * abs(x[k])) for k in shown)] for _, x in t.iterrows()]

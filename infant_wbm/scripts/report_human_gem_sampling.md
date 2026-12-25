@@ -6,7 +6,7 @@
 
 - **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy, with mild PKU and with classic PKU.
 - **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
-- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to {{ percent('MAR06772') }} of the healthy flux and BH4 recycling with NADH to {{ percent('MAR03925') }}. Phenylpyruvate output is {{ times('MAR11438') }} times the healthy flux and phenyllactate output {{ times('MAR10440') }} times. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set {{ times('MAR06725') }} times higher.
+- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to {{ percent('MAR06772') }} of the healthy flux and BH4 recycling with NADH to {{ percent('MAR03925') }}. Phenylpyruvate and phenyllactate output together are {{ times_ketoacids() }} times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set {{ times('MAR06725') }} times higher. How the two acids share that flux is not a finding (section 8).
 - **What we put in.** The fluxes of PAH, of phenylalanine transamination and of tyrosine uptake are inputs in both conditions, and partly a judgement in PKU. Their difference between healthy and PKU is not a finding.
 - **What is delivered.** All draws, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
 
@@ -91,6 +91,8 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ sensitivity_table() }}
 
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. The second pass of curation was enough to turn it round (last rows of the table). Use the sum.
+
 ## 9. The graph
 
 {{ graph_text() }}
@@ -108,7 +110,7 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.
 - **The virtual people are not patients.** Differences between them come from published standard deviations. We give the size and the direction of the effects and no p-values, because with simulated draws any difference becomes significant.
-- **Phenylalanine in PKU.** The transamination and its spread in PKU are half of a published figure, by judgement. Phenylpyruvate and phenyllactate scale with it.
+- **Phenylalanine in PKU.** The transamination and its spread in PKU are half of a published figure, by judgement. The sum of phenylpyruvate and phenyllactate scales with it.
 
 ## 11. Repeat it
 

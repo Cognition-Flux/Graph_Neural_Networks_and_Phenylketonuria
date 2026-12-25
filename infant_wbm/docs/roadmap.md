@@ -52,7 +52,8 @@ Upgrades:
   (wash-out is 3–4 times too fast); the genotype route near the classic end; BH4 response and formula feeding;
 - PAH capacity from kcat × protein abundance, as a check on the fitted value;
 - two-way coupling of the time model with the whole-body models, with surrogates;
-- FVA, flux sampling, thermodynamic FBA, enzyme-constrained organ models;
+- FVA, thermodynamic FBA, enzyme-constrained organ models. Flux sampling is done for the adult liver on Human-GEM 2.2.0
+  (`reports/Sampling Human-GEM - healthy and PKU liver.md`); the whole-body models and the infant liver are not sampled;
 - virtual newborn-screening cohort;
 - full microbiome layer (90 samples, age-matched communities, probiotics, feeding regime).
 

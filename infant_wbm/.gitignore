@@ -16,3 +16,6 @@ gurobi.log
 
 # one summary row per sampling run
 !docs/plans/**/*.csv
+
+# figures of the sampling report: our own results, small
+!docs/figures/human_gem_sampling_*.png

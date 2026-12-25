@@ -114,9 +114,9 @@ def prediction(version: str) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- seeds and variants
 
-def compare(version: str, a: str, b: str) -> dict[str, float]:
-    """Standardised differences of the means of two runs, over reactions that both sample."""
-    x, y = summary(version, a), summary(version, b)
+def compare(version: str, a: str, b: str, other: str | None = None) -> dict[str, float]:
+    """Standardised differences of the means of run a and run b (of instance `other`), over reactions that both sample."""
+    x, y = summary(version, a), summary(other or version, b)
     k = x.index.intersection(y.index)
     x, y = x.loc[k], y.loc[k]
     ok = x["ess"].notna() & y["ess"].notna() & ((x["mean"].abs() > TINY) | (y["mean"].abs() > TINY))
@@ -140,6 +140,9 @@ def sensitivity(version: str) -> pd.DataFrame:
         base = f"avg_{case.rsplit('_', 1)[1]}_s1"
         if finished(version, f"{case}_s1") and finished(version, base):
             rows.append(compare(version, base, f"{case}_s1"))
+    for run in ("avg_healthy_s1", "avg_pku_s1"):  # the instance before the second pass of curation
+        if version != "v0" and finished(version, run) and finished("v0", run):
+            rows.append(compare(version, run, run, "v0") | dict(run=f"v0_{run.split('_')[1]}_s1"))
     return save(version, "sensitivity", pd.DataFrame(rows))
 
 

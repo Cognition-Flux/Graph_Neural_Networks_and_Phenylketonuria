@@ -9,6 +9,12 @@ This project regenerates and upgrades the PKU newborn/infant results of Zaunsede
    (metabolite IDs, gene rules, stoichiometry where it differs) and keeps PAH only in the organs that express it.
    Organ content rebuilt from infant expression data with ftINIT is planned for the second pass.
 
+A third line of work samples the possible fluxes of one organ instead of optimising the whole body:
+
+3. **Human-GEM 2.2.0 as a fasting adult liver**, healthy and with PKU: 82 runs of uniform sampling, delivered as a graph
+   for PyTorch Geometric. See [the report](reports/Sampling%20Human-GEM%20-%20healthy%20and%20PKU%20liver.md) and the
+   section "Sampling Human-GEM" below.
+
 The upgrades are: genotype → residual PAH activity with clinical outputs, blood-Phe dynamics, uncertainty, enzyme and
 thermodynamic constraints, and the infant gut microbiome.
 
@@ -23,6 +29,10 @@ full rigour.
 | `src/pku_wbm/lp` | sparse LP/QP container with coupling (rows, substitution or lifting); Gurobi and HiGHS backends |
 | `src/pku_wbm/build` | day-model builder (`day_model.py`), Human-GEM translation and expression gating (`translate.py`) |
 | `src/pku_wbm/analysis` | growth, IEM/PKU and diet (`iem.py`), genotype → residual activity (`genotype.py`), blood Phe/Tyr in time (`dynamics.py`) |
+| `src/pku_wbm/liver` | Human-GEM 2.2.0 corrected and bounded as a fasting adult liver, a HepG2 cell, and their acceptance tests |
+| `src/pku_wbm/sampling` | uniform flux sampler (C++ kernel, sparse bases), removal of loops, checks of every run |
+| `src/pku_wbm/graph` | results graph: network, compounds, proteins, energies, texts and all draws, joined by identifier |
+| `src/pku_wbm/campaign.py`, `campaign_io.py` | runner for many long units that survives a kill, and the file contract |
 | `src/pku_wbm/report` | figure style |
 | `config/sources.yaml` | every external input, with URL, pinned version, checksum and licence |
 | `scripts/` | command-line entry points (fetching inputs, PKU runs, clinical layer, figures, regressions) |
@@ -77,6 +87,22 @@ biomarker LPs in parallel processes (`--workers`, default 12); results go to `$P
 Keep the number of solver processes on the machine at or below its core count: beyond that each LP slows down by
 more than the parallelism gains. A run that was interrupted, or whose LPs ran into the time limit, is rebuilt from
 its log without solving again (`--resume-log`, with `--only` to solve selected markers).
+
+## Sampling Human-GEM
+
+    .venv/bin/python scripts/fetch_inputs.py --only human_gem_2_2_0         # the release
+    .venv/bin/python -m pku_wbm.liver.build v1                              # the frozen instance: matrix and bounds of 76 cases
+    .venv/bin/python scripts/run_flux_sampling.py --instance v1 --runs avg_healthy_s1 avg_pku_s1 --threads 3
+    bash scripts/worker.sh sampling 3                                       # all 82 runs; start it several times to go faster
+    .venv/bin/python -m pku_wbm.campaign status                             # also: verify, retry, list
+    .venv/bin/python scripts/analyse_human_gem_sampling.py all              # tables (the classifier needs poc/.venv)
+    poc/.venv/bin/python scripts/build_results_graph.py --part bundle       # the graph
+    .venv/bin/python scripts/report_human_gem_sampling.py                   # the report, with the numbers of the saved results
+
+A run takes about a minute with three threads and is saved as valid only if it passes every check. Instances, runs and the
+graph live in `$PKU_WBM_DATA/results/human_gem_sampling/`. The plan, its progress and the table of runs are in
+`docs/plans/2026-12-25-human-gem-sampling/`; the literature and the design notes, in `research_notes/Sampling Human-GEM/`;
+the prototypes that the code comes from, in `prototypes/human_gem/`.
 
 ## Environment
 
