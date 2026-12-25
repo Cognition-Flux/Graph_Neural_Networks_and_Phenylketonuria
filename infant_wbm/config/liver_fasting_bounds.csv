@@ -109,3 +109,4 @@ MAR10439,phenylacetate,pku,uptake,0,10.4,,,"plasma uM, 25 % of flow",,judgement,
 MAR09391,phenylacetylglutamine,pku,release,0,10.4,,,"plasma uM, 25 % of flow",,judgement,Plasma up to 4 uM (HMDB); x 2.6 in PKU PMC10343293,v0
 MAR09010,4-hydroxyphenylpyruvate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
 MAR10184,4-hydroxyphenyllactate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
+MAR06285,adipoyl-CoA oxidation (last step of omega-oxidation),all,forward,0,0.0153,,,mmol/min,,judgement,"At most 14 % of the NEFA uptake (0.109 mmol/min): omega-oxidation takes 5-10 %, and starvation raises it by 40 %, PMC3675900. Without it, fat became succinyl-CoA and PC was not needed",v1

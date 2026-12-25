@@ -178,8 +178,26 @@ GENES = {
     "CPT1A": "ENSG00000110090", "CPT2": "ENSG00000157184", "SLC25A20": "ENSG00000178537", "ETFDH": "ENSG00000171503",
     "APOB": "ENSG00000084674",
 }
-GLUCOSE_6_PHOSPHATASE = "MAR04521"  # G6PC1: closed as a reaction, because the isozyme G6PC3 does not rescue patients
 ERRORS = ("PCK1+PCK2", *(g for g in GENES if g != "PCK2"), "G6PC1")
+
+# Steps that other genes of the rule keep open in the model, although they do not rescue patients: closed with the gene.
+GLUCOSE_6_PHOSPHATASE = "MAR04521"  # G6PC3
+CPT1B, CPT1C = "ENSG00000205560", "ENSG00000169169"  # the isoforms of muscle and brain
+
+
+def _step(network: Network, error: str) -> tuple[list[str], np.ndarray]:
+    """(genes lost, columns closed as well) of an inborn error."""
+    lost = [GENES[g] for g in error.split("+") if g in GENES]
+    closed: list[int] = []
+    if error == "G6PC1":
+        closed = [network.index[GLUCOSE_6_PHOSPHATASE]]
+    elif error == "CPT1A":
+        lost += [CPT1B, CPT1C]
+    elif error == "SLC25A20":  # the rules also name SLC22A1, SLC22A4 and SLC22A9, carriers of the plasma membrane
+        S, compartment = network.S, network.rows["compartment"].to_numpy()
+        named = np.flatnonzero(network.reactions["gene_rule"].str.contains(GENES[error], regex=False))
+        closed = [j for j in named if set(compartment[S.indices[S.indptr[j]:S.indptr[j + 1]]]) == {"c", "m"}]
+    return lost, np.array(closed, dtype=int)
 
 
 def lost_functions(network: Network, error: str, stage: str = "v1") -> list[str]:
@@ -189,9 +207,9 @@ def lost_functions(network: Network, error: str, stage: str = "v1") -> list[str]
     """
     table = read_bounds("healthy", stage)
     lb, ub = table_bounds(network, table)
-    close_unexpressed(network, lb, ub, [GENES[g] for g in error.split("+") if g in GENES])
-    if error == "G6PC1":
-        lb[network.index[GLUCOSE_6_PHOSPHATASE]] = ub[network.index[GLUCOSE_6_PHOSPHATASE]] = 0.0
+    genes, closed = _step(network, error)
+    close_unexpressed(network, lb, ub, genes)
+    lb[closed] = ub[closed] = 0.0
     ranged = table[table["min"].notna() & table["max"].notna() & (table["min"] < table["max"])]
     J = np.array([network.index[r] for r in ranged.index])
     J = J[lb[J] < ub[J]]

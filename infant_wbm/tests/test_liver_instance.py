@@ -182,8 +182,9 @@ def test_impossible_conversions(raw, liver22):
 @has_model
 @pytest.mark.data
 @pytest.mark.parametrize("which,total", [("Essential", 57), pytest.param("Full", 265, marks=pytest.mark.slow)])
-def test_functions(fixed, which, total):
-    assert acceptance.functions(fixed, which, processes=3) == (total, total, [])
+@pytest.mark.parametrize("stage", model.STAGES)
+def test_functions(raw, stage, which, total):
+    assert acceptance.functions(model.corrected(raw, stage), which, processes=3) == (total, total, [])
 
 
 @has_model
@@ -200,6 +201,22 @@ def test_a_broken_model_fails_functions(fixed):
 def test_inborn_errors(liver22):
     lost = {error for error, what in acceptance.inborn_errors(liver22, "v0", processes=3).items() if what}
     assert lost >= {"PCK1+PCK2", "FBP1", "CPS1", "OTC", "ASS1", "ASL", "SLC25A15", "HMGCL", "ETFDH", "APOB"}
+
+
+@has_model
+@pytest.mark.data
+def test_second_curation_pass(raw):
+    """v1: two more errors stop the liver, and the carnitine shuttle can only be replaced by peroxisomes."""
+    network = model.liver(model.corrected(raw, "v1"), "v1")
+    assert not any(acceptance.impossible_conversions(network).values())
+    lost = {error for error, what in acceptance.inborn_errors(network, "v1", processes=3).items() if what}
+    assert lost >= {"PCK1+PCK2", "PC", "FBP1", "CPS1", "OTC", "ASS1", "ASL", "SLC25A15", "HMGCS2", "HMGCL", "ETFDH", "APOB"}
+    reactions = network.reactions.copy()
+    reactions.loc[reactions["id"] == "MAR20114", ["lb", "ub"]] = 0.0  # FADH2 of the peroxisome to O2
+    without = replace(network, reactions=reactions)
+    assert acceptance.lost_functions(without, "", "v1") == []
+    for error in ("CPT1A", "CPT2", "SLC25A20"):
+        assert acceptance.lost_functions(without, error, "v1") == ["NEFA blood pool in"]
 
 
 @pytest.mark.skipif(not (raw_dir() / "HepG2_exchange").exists(), reason="the HepG2 rates are not on disk")

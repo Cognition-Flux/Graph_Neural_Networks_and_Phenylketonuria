@@ -47,7 +47,9 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] L5 `hepg2.py`: the measured growth and 23 exchanges force PAH to carry 5.162 to 5.750 umol/gDW/h; the closest feasible rates miss
       by 0.39 half-widths at most and 21 of 24 are met exactly. Dimension 3,844; common room 0.160 healthy, 0.167 PKU. 7 s per cell.
 - [x] L6 `tests/test_liver_instance.py`: 30 tests green (16 without data in 2 s, 13 with data in 23 s, 1 slow in 12 s).
-- [ ] L7 second curation pass, 45 minutes at most
+- [x] L7 second curation pass (12 minutes of 45): 84 rows and one bound with `since=v1`. 12 of 17 inborn errors now lose a measured
+      function (PC and HMGCS2 are new), with 0 of 9 impossible conversions, 57 of 57 and 265 of 265 functions, and a healthy liver
+      that loses nothing. Average person at v1: dimension 2,721, 1,780 blocked, room 0.184 healthy, 0.175 mild, 0.162 PKU.
 - [ ] L8 liver fat store as a second source of VLDL
 - [ ] L9 instance `v1` on disk, with every case of `config/human_gem_campaign.yaml`
 
@@ -77,6 +79,19 @@ conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s w
   of the range that the measured rates force in the healthy cell, (5.162 + 5.750) / 2 = 5.456, so at most 0.1637 umol/gDW/h. It needs no
   sampled run. In PKU the cell may take up tyrosine as fast as phenylalanine; those two exchanges are then not listed as inputs.
 - Processes are started with `spawn` (`liver/parallel.py`): HiGHS and Numba leave threads, and a fork could hang.
+- L7, what was closed: 19 transports of acyl-CoA through the inner membrane, 2 transports that skip SLC25A20, 59 long-chain carnitine
+  acyltransferases of the endoplasmic reticulum, the peroxisomal HMG-CoA lyase, a galactosylceramidase that gave glucose, the hydrolysis
+  of dolichyl phosphate glucose, and the entry of PPi into the matrix (MAR08987, 0.08 mmol/gDW/h uphill; its exit stays open).
+- L7, omega-oxidation: MAR06285 may carry 14 % of the NEFA uptake at most (judgement, in the bounds table). It is what makes PC needed.
+- L7, errors that still lose nothing, and why they stay: PCK1 (PCK2 does the step), G6PC1 (glucose from the branches of glycogen, by AGL),
+  CPT1A, CPT2 and SLC25A20 (peroxisomes shorten the chains and the rest of the NEFA leaves as VLDL). With peroxisomal oxidation closed,
+  the last three lose the NEFA uptake at v1; at v0 only CPT2 did. How much peroxisomes can carry is not measured here.
+- Inborn errors: losing CPT1A also closes CPT1B and CPT1C (muscle and brain), and losing SLC25A20 closes every step from cytosol to
+  matrix whose rule names it: the other genes of those rules are carriers of the plasma membrane. At v0 the count stays at 10.
+- L7, energy: with charges, -150 mV and 1 uM to 10 mM, the samples of `proto` ran 17 transports into or out of the matrix uphill. Besides
+  PPi and the acyl-CoAs, those left open are folates (SLC25A32 exists), nucleotides (SLC25A33, SLC25A36), putrescine and a lipid
+  pool, all under 0.011 mmol/gDW/h. MAR04665 (8e-5), MAR04095 and MAR03971 stay: a real side reaction, a hydrolysis and an exchange
+  without net charge.
 
 ## Open problems
 
