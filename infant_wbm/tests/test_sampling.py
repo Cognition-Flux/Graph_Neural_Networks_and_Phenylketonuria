@@ -340,9 +340,12 @@ def test_loops_of_a_triangle():
     J, d = loops.loop_space(TRIANGLE, lb, ub, [0, 4])
     assert J.tolist() == [1, 2, 3] and d == 1
     v = np.array([[0.4, 7.4, 7.4, 7.0, 0.4], [0.0, 5.0, 5.0, 5.0, 0.0]]).T
-    w, solved = loops.remove_loops(TRIANGLE, lb, ub, v, J)
-    assert solved.all()
+    w, solved, moved = loops.remove_loops(TRIANGLE, lb, ub, v, J)
+    assert solved.all() and moved.max() < 1e-15
     np.testing.assert_allclose(w, np.array([[0.4, 0.4, 0.0], [0.0, 0.0, 0.0]]).T, atol=1e-12)
+    T = TRIANGLE.tocoo()                    # a stored zero is no coefficient
+    stored = sp.csc_matrix((np.r_[T.data, 0.0], (np.r_[T.row, 0], np.r_[T.col, 2])), shape=T.shape)
+    np.testing.assert_array_equal(loops.remove_loops(stored, lb, ub, v, J)[0], w)
     ub[3] = 0                               # the way back is closed: no circle left
     assert loops.loop_space(TRIANGLE, lb, ub, [0, 4]) [1] == 0 and len(loops.loop_reactions(TRIANGLE, lb, ub, [0, 4])) == 0
 
@@ -352,8 +355,49 @@ def test_loop_removal_respects_forced_fluxes():
 
     lb, ub = np.array([0, 2.0, 0, 0, 0]), np.array([1.0, 1000, 1000, 1000, 10])   # v1 is measured: at least 2
     v = np.array([[0.4, 7.4, 7.4, 7.0, 0.4]]).T
-    w, _ = loops.remove_loops(TRIANGLE, lb, ub, v, [1, 2, 3])
+    w, *_ = loops.remove_loops(TRIANGLE, lb, ub, v, [1, 2, 3])
     np.testing.assert_allclose(w[:, 0], [2, 2, 1.6], atol=1e-12)
+
+
+def test_conserved_moieties_of_the_loops():
+    from pku_wbm.sampling import loops
+
+    Q = loops.conserved(TRIANGLE[:, [1, 2, 3]]).toarray()       # A + B + C stays the same as they turn
+    np.testing.assert_allclose(np.abs(Q), np.full((3, 1), 3 ** -0.5), atol=1e-15)
+    S, lb, ub, ids = cobra_body("iJO1366.xml.gz")
+    A = S[:, loops.loop_reactions(S, lb, ub, np.diff(S.indptr) == 1)]
+    Q = loops.conserved(A)
+    assert Q.shape[1] == A.shape[0] - np.linalg.matrix_rank(A.toarray())
+    assert np.abs((Q.T @ A).toarray()).max() < 1e-14 and np.abs((Q.T @ Q).toarray() - np.eye(Q.shape[1])).max() < 1e-14
+
+
+@pytest.mark.parametrize("most", [1000, 10])
+def test_rounding_of_the_draws_does_not_stop_the_loop_removal(most, monkeypatch):
+    """The draws of iJO1366 are balanced to about 1e-12, the tolerance of the programs. Before the projection many
+    ended as infeasible, and so did all 10,240 of the case p10_pku of v1. A true imbalance must still be seen."""
+    from pku_wbm.sampling import diagnostics as dg, loops, sparse_chr as sc
+
+    S, lb, ub, ids = cobra_body("iJO1366.xml.gz")
+    lb, ub = np.maximum(lb, -most), np.minimum(ub, most)
+    v = sc.sample(pt.prepare(S, lb, ub, ids, proof=False), draws=1024, burn=500, thin=10, threads=THREADS, longer=0).v
+    J = loops.loop_reactions(S, lb, ub, np.diff(S.indptr) == 1)
+    w, solved, moved = loops.remove_loops(S, lb, ub, v, J, threads=THREADS)
+    assert solved.all() and moved.max() < 1e-12
+    whole = v.copy()
+    whole[J] = w
+    assert np.abs(S @ whole).max() < 1e-10
+
+    Q, rest = loops.conserved(S[:, J]), np.setdiff1d(np.arange(S.shape[1]), J)
+    effect = np.abs(Q @ (Q.T @ S[:, rest])).max(0).toarray().ravel()
+    wrong = v.copy()
+    wrong[rest[np.argmax(effect)], 7] += 1e-8                   # one flux of one draw, by 1e-8
+    seen = loops.remove_loops(S, lb, ub, wrong, J, threads=THREADS)[2]
+    assert seen[7] > dg.MOVED_MAX > np.delete(seen, 7).max()
+    good = dict(loops_solved=1024, draws=1024, loops_ess_min=1e4, loops_rhat_max=1.0, loops_balance=0.0, loops_violation=0.0)
+    assert dg.judge_remade({**good, "loops_moved": moved.max()}) == [] and dg.judge_remade({**good, "loops_moved": seen.max()}) == ["loops_moved"]
+
+    monkeypatch.setattr(loops, "conserved", lambda A: sp.csr_matrix((A.shape[0], 1)))       # as before: nothing is taken away
+    assert not loops.remove_loops(S, lb, ub, v, J, threads=THREADS)[1].all()
 
 
 @pytest.mark.data
@@ -364,9 +408,9 @@ def test_loops_of_the_liver():
     J, d = loops.loop_space(k.S, k.lb, k.ub, k.network.reactions["exchange"].to_numpy())
     assert (len(J), d) == (1851, 1259)
     v = sc.sample(pt.prepare(k.S, k.lb, k.ub, k.ids, proof=False), draws=1024, burn=200, thin=2, bases=4, threads=THREADS, longer=0).v
-    a, solved = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=1)
-    b, _ = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=3)
-    assert solved.all() and a.tobytes() == b.tobytes()
+    a, solved, moved = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=1)
+    b, *_ = loops.remove_loops(k.S, k.lb, k.ub, v, J, threads=3)
+    assert solved.all() and moved.max() < 1e-12 and a.tobytes() == b.tobytes()
     assert np.abs(v[J]).max() > 100 and np.abs(a).max() < 1.5
     assert not ((np.abs(a) < 1e-9) & (a != 0)).any()
     whole = v.copy()

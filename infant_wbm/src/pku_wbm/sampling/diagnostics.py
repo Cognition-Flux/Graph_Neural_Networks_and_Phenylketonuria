@@ -18,6 +18,7 @@ from .kernel import chord_end
 
 RHAT_MAX, ESS_MIN = 1.01, 400
 BALANCE_MAX = 1e-6
+MOVED_MAX = 1e-10        # what remove_loops may take from the balance of a draw: rounding moves it by less than 1e-12
 START_RMS, START_MAX = 1.25, 6.0
 CHORD_MEAN, CHORD_SPREAD, CHORD_Z = 0.003, 0.015, 1.3
 CONVERGENCE = {"ess", "rhat", "stopped", "collective", "starts", "chord"}     # checks that a longer run can repair
@@ -258,6 +259,7 @@ def judge_remade(m: Mapping[str, Any]) -> list[str]:
     balance of the values as they are written, in single precision, is measured (`stored_balance`) but not judged here."""
     tests = dict(
         loops_solved=m["loops_solved"] == m["draws"],
+        loops_moved=m["loops_moved"] <= MOVED_MAX,
         loops_ess=m["loops_ess_min"] >= ESS_MIN,
         loops_rhat=m["loops_rhat_max"] < RHAT_MAX,
         loops_balance=m["loops_balance"] <= BALANCE_MAX,

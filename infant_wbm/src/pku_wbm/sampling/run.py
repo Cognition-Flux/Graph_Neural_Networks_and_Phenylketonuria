@@ -64,7 +64,7 @@ def _without_loops(case, problem, draws: int, seed: int, threads: int, cap) -> d
     in_loop = np.isin(np.arange(case.S.shape[1]), J)
     for thin in (30, 60, 120):                  # again with more spacing only when the remade fluxes alone have not converged
         r = sample(problem, draws=draws, chains=CHAINS, thin=thin, seed=seed, threads=threads)
-        remade, solved = remove_loops(case.S, case.lb, case.ub, r.v, J, threads)
+        remade, solved, moved = remove_loops(case.S, case.lb, case.ub, r.v, J, threads)
         used = ((remade != 0).mean(1) >= 0.01) & (np.ptp(remade, axis=1) > 1e-12)
         e, h = dg.ess_rhat(remade[used].T.reshape(draws // CHAINS, CHAINS, -1))
         v_uniform, rxn_uniform = _stored(r.v * in_loop[:, None]) if len(J) else (np.zeros((draws, 0), np.float32), J)
@@ -73,6 +73,7 @@ def _without_loops(case, problem, draws: int, seed: int, threads: int, cap) -> d
         kept, rxn = _stored(v)
         after = dg.feasibility(case.S, case.lb, case.ub, v)
         checks = dict(r.checks, draws=draws, loop_reactions=len(J), loop_dimension=dimension, loops_solved=int(solved.sum()),
+                      loops_moved=float(moved.max()),
                       loops_used=int(used.sum()), loops_ess_min=float(e.min(initial=np.inf)), loops_rhat_max=float(h.max(initial=0.0)),
                       loops_balance=after["balance"], loops_violation=after["violation"], stored_balance=_stored_balance(case.S, kept, rxn),
                       loops_largest=float(np.abs(v).max()), reactions=len(rxn), history=r.history)

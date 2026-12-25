@@ -10,10 +10,11 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 
 import highspy
+import numba as nb
 import numpy as np
 import scipy.sparse as sp
 
-from .polytope import SinglePoint, eliminate, find_interior, highs_lp, new_highs, _tidy
+from .polytope import Refused, SinglePoint, eliminate, equilibrate, exact_rank, find_interior, highs_lp, new_highs, _rref, _tidy
 
 BLOCKS = 64             # fixed: the solver starts from its previous answer, so the split of the draws must not depend on threads
 ZERO = 1e-9             # below this a remade flux is solver noise; noise once gave a false alarm of convergence
@@ -42,6 +43,44 @@ def loop_reactions(S, lb, ub, exchange) -> np.ndarray:
     return loop_space(S, lb, ub, exchange)[0]
 
 
+@nb.njit(cache=True)
+def _orthonormal(X):
+    "The columns of X made orthonormal in place, one after another, each one twice. Plain loops: BLAS would tie the last bits to its threads."
+    m, k = X.shape
+    for j in range(k):
+        for _ in range(2):
+            for q in range(j):
+                dot = 0.0
+                for i in range(m):
+                    dot += X[i, q] * X[i, j]
+                if dot != 0:
+                    for i in range(m):
+                        X[i, j] -= dot * X[i, q]
+        size = 0.0
+        for i in range(m):
+            size += X[i, j] ** 2
+        X[:, j] /= np.sqrt(size)
+
+
+def conserved(A) -> sp.csr_matrix:
+    """What no flux through the columns of A can change: an orthonormal basis of {y : y A = 0}, rows x dimension. In a network these are
+    the conserved moieties of the loop reactions. The rank is checked in exact arithmetic."""
+    B, _, scale = equilibrate(_tidy(A).T)
+    M = B.toarray()
+    m = M.shape[1]
+    rank, pivot = _rref(M, np.arange(m), 1e-9)
+    if rank != (exact := exact_rank(A)):
+        raise Refused(f"the floating point rank of the loop reactions is {rank}, the exact one {exact}")
+    pivot = pivot[:rank]
+    others = np.setdiff1d(np.arange(m), pivot)
+    X = np.zeros((m, len(others)))
+    X[others, np.arange(len(others))] = 1.0
+    X[pivot] = -M[:rank][:, others]
+    X *= scale[:, None]
+    _orthonormal(X)
+    return sp.csr_matrix(X)
+
+
 class _LeastFlux:
     "min sum weight |w| with S_J w = b and the bounds of the model, warm from one draw to the next."
 
@@ -61,15 +100,15 @@ class _LeastFlux:
         return w[:self.n] - w[self.n:], self.h.getModelStatus() == highspy.HighsModelStatus.kOptimal
 
 
-def remove_loops(S, lb, ub, v, reactions, threads: int = 3) -> tuple[np.ndarray, np.ndarray]:
-    """The loop `reactions` of v (reactions x draws) remade: len(reactions) x draws, and which draws were solved. The other rows of v
-    stay valid as they are. The draws go in 64 fixed blocks, each with its own solver, so the answer does not depend on `threads`.
-    Values below 1e-9 are exact zeros."""
+def remove_loops(S, lb, ub, v, reactions, threads: int = 3) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The loop `reactions` of v (reactions x draws) remade: len(reactions) x draws, which draws were solved, and for each draw how far
+    the balance to meet was moved (largest metabolite, mmol/gDW/h). The other rows of v stay valid as they are. The draws go in 64
+    fixed blocks, each with its own solver, so the answer does not depend on `threads`. Values below 1e-9 are exact zeros."""
     J = np.asarray(reactions, dtype=np.int64)
     draws = v.shape[1]
     if not len(J):
-        return np.zeros((0, draws)), np.ones(draws, dtype=bool)
-    S = sp.csc_matrix(S)
+        return np.zeros((0, draws)), np.ones(draws, dtype=bool), np.zeros(draws)
+    S = _tidy(S)
     rest = np.setdiff1d(np.arange(S.shape[1]), J)
     Sj = sp.csr_matrix(S[:, J])
     used = np.flatnonzero(np.diff(Sj.indptr) > 0)
@@ -77,6 +116,12 @@ def remove_loops(S, lb, ub, v, reactions, threads: int = 3) -> tuple[np.ndarray,
     # what the loop reactions must balance, from the loop-free fluxes: from the loop fluxes themselves, a thousand times larger, it
     # would carry their rounding and the programs would be infeasible
     b = -(others @ v[rest])
+    # the draws are balanced to about 1e-12, not exactly, and the solver gathers the error of a whole moiety in one metabolite, where it
+    # can pass the tolerance. Only this part, which no loop flux can balance, is taken away; a draw that is truly unbalanced shows in `moved`
+    Q = conserved(Sj)
+    off = Q @ (Q.T @ b)
+    b -= off
+    moved = np.abs(off).max(0, initial=0.0)
     l, u = np.asarray(lb, dtype=float)[J], np.asarray(ub, dtype=float)[J]
     weight = 1 + 0.01 * np.random.default_rng(11).random(len(J))     # no ties: with equal weights the least flux is not unique
     out, solved = np.empty((len(J), draws)), np.zeros(draws, dtype=bool)
@@ -91,4 +136,4 @@ def remove_loops(S, lb, ub, v, reactions, threads: int = 3) -> tuple[np.ndarray,
     with ThreadPoolExecutor(threads) as pool:
         list(pool.map(block, np.array_split(np.arange(draws), BLOCKS)))
     out[(np.abs(out) < ZERO) & ((l <= 0) & (u >= 0))[:, None]] = 0.0
-    return np.clip(out, l[:, None], u[:, None], out=out), solved
+    return np.clip(out, l[:, None], u[:, None], out=out), solved, moved

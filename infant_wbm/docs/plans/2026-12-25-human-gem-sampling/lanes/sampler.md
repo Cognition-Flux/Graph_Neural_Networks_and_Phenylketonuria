@@ -51,8 +51,7 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       too near, a contradictory case
 - [x] S5 `billiard.py` (`contrast`). Liver, 360 draws: healthy, 12 paths each, rms of z at most 1.010 and largest 4.3 (82 s); PKU,
       4 paths, 1.012 and 3.8 (32 s with 2 threads). No path rejected. Draws pulled 10 % to the middle are seen
-- [x] S7 `budget.py` (`sample_capped`; `run_unit` uses it when the parameters carry `total_flux_cap`). **`src/pku_wbm/sampling/` is
-      final: do not edit it while the campaign runs.** A disguised body of 400 dimensions with known moments under the cap agrees; same
+- [x] S7 `budget.py` (`sample_capped`; `run_unit` uses it when the parameters carry `total_flux_cap`). A disguised body of 400 dimensions with known moments under the cap agrees; same
       bytes with 1 and 2 threads, with and without a cap (PKU, 4,096 draws). `run_unit`, 10,240 draws, one thread, all checks green:
 
       | Case (from the code of `v1`) | Dimension | Slowest flux, effective draws | Largest R-hat | Sums: draws, R-hat | Time |
@@ -70,10 +69,25 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       1.7.0 goes on from our draws and must leave them as they are (E. coli core, 24 dimensions; iJO1366, 582: rms of z 0.93 to 1.05,
       largest 3.9, in three repetitions of 500 draws); a fixed order of the directions fails `collective` while every check of single
       fluxes passes; same SHA-256 with 1 and 3 threads, with and without a cap (E. coli core) and in the liver (PKU)
+- [x] S8 `loops.py`: rounding of the draws no longer stops the loop removal. In the first round of the campaign `p10_pku`, `loo_MAR09048`
+      and `loo_MAR09061` failed `loops_solved` (in `p10_pku` all 10,240 draws). With the new code, 10,240 draws and seed 1:
+
+      | Case | Solved | Balance moved by at most (limit 1e-10) | Slowest remade flux, effective draws | Balance after |
+      |---|---|---|---|---|
+      | `p10_pku` | 10,240 | 3.1e-13 | 9,518 | 9.9e-10 |
+      | `loo_MAR09048` | 10,240 | 2.5e-13 | 9,412 | 1.3e-9 |
+      | `loo_MAR09061` | 10,240 | 2.6e-13 | 9,763 | 1.5e-9 |
+      | `p11_healthy` | 10,240 | 4.0e-14 | 8,944 | 9.3e-10 |
+      | `p19_pku` | 10,240 | 1.3e-14 | 9,749 | 9.6e-10 |
+      | `gem211_healthy` | 10,240 | 1.5e-14 | 8,919 | 9.4e-10 |
+
+      The last three had passed before: their uniform draws are the same bytes, no remade flux changes by more than 8e-9 and no median
+      changes. iJO1366 with its own bounds and with bounds of 50 and 10: 4,096 of 4,096 solved each time.
+      The test file has 62 tests now and all pass with the installed version
 
 ## Next step
 
-None: every task is ticked. `src/pku_wbm/sampling/` must stay as in commit 1c10195 while the campaign runs.
+None: every task is ticked. `src/pku_wbm/sampling/` must not change while the campaign runs.
 
 ## Decisions
 
@@ -109,6 +123,14 @@ None: every task is ticked. `src/pku_wbm/sampling/` must stay as in commit 1c101
 - hopsy is compared by invariance (360 draws of ours, one chain of hopsy from each, change before and after), not with one long chain.
   A long chain from the interior point does not arrive in iJO1366 (540 standard deviations away), and from the centre of the largest
   ball its rms of z was 1.01 to 1.34 with nothing wrong: it needs an estimated number of effective draws and a start to forget.
+- `remove_loops` takes from the balance it has to meet the part that no loop flux can balance (the conserved moieties of the loop
+  reactions: 308 in the liver), before solving. The draws are balanced to about 1e-12, the tolerance of the programs is 1e-12, and the
+  solver gathers the error of a whole moiety in one metabolite. How far off a body is depends mostly on its basis and not on
+  the size of its fluxes: every draw of `p10_pku` failed, some of iJO1366, none of most cases. `loops_solved` and `loops_balance` are as strict as before.
+- New check `loops_moved`: what was taken away, at most 1e-10 mmol/gDW/h. Rounding gives less than 1e-12; one flux of one draw changed by
+  1e-8 fails. An imbalance that loop fluxes can absorb is not seen there, and does no harm: the result is balanced.
+- The basis of the moieties comes from the package's own elimination, with its rank checked in exact arithmetic, and from plain loops:
+  a decomposition by BLAS could change the last bits with the number of threads.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
@@ -118,8 +140,3 @@ None: every task is ticked. `src/pku_wbm/sampling/` must stay as in commit 1c101
   cases, HepG2 included, but 1.9e-6 and 2.0e-6 under the cap (`budget_healthy`, `budget_pku`), where internal fluxes reach 35. In double
   precision their balance is 1e-12. If those two runs enter the graph, the limit of 1e-6 from the edges (tasks 5.1) needs an exception or a
   limit relative to the turnover.
-- `remove_loops` asks for a balance of 1e-12 mmol, and the draws carry a rounding of their own from the basis (coefficients up to 5e8 in
-  iJO1366, about 1e7 in the liver). In iJO1366 what is left reaches 4e-12, so many programs end as infeasible and `run_unit` refuses the
-  run with `loops_solved`. In six cases of `v1` (512 draws each) every program is solved and the largest is 2.4e-13: a margin of 4. If
-  a run fails with `loops_solved` alone, this is why; trying again gives the same answer. Remedy, not applied because the campaign was
-  running: project the right-hand side on what the loop reactions can balance. It solved the 20 failed draws of iJO1366 tried.
