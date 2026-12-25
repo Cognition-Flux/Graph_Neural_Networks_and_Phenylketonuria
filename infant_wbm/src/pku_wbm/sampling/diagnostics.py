@@ -95,6 +95,11 @@ def ess_rhat(x) -> tuple[np.ndarray, np.ndarray]:
     return _ess_rhat(x, norm.ppf(np.clip((ranks - 0.375) / (M + 0.25), 1e-12, 1 - 1e-12)))
 
 
+def stopped(x: np.ndarray) -> int:
+    "Number of fluxes that some chain never moves, or that hold a value that is not a number."
+    return int((~(np.ptp(x, axis=0) > 0)).any(0).sum())
+
+
 def start_agreement(x: np.ndarray, near_vertices: int) -> tuple[float, float]:
     "Means of the chains that started next to vertices (the last ones) against the others: rms and largest z."
     a, b = (part.mean(0) for part in (x[:, :-near_vertices], x[:, -near_vertices:]))
@@ -126,8 +131,8 @@ def _positions(X, l, u, ptr, idx, val):
 
 def chord_positions(x: np.ndarray, lower: np.ndarray, upper: np.ndarray, directions: sp.csc_matrix) -> dict[str, float]:
     """Along any fixed direction, the position of a uniform draw inside its chord is uniform on (0, 1). x: draws per chain, chains,
-    groups. It finds wrong walls (0.1 % of the typical distance is enough) or a wrong kernel; missing convergence is the task of
-    R-hat and of the comparison of starts. z values take the chains as independent."""
+    groups. It finds a wrong kernel; single walls are the task of `wall_error`, and missing convergence that of R-hat and of the
+    comparison of starts. z values take the chains as independent."""
     C = x.shape[1]
     W = sp.csc_matrix(directions)
     p = _positions(np.ascontiguousarray(x.reshape(-1, x.shape[2])), lower, upper, W.indptr.astype(np.int64), W.indices.astype(np.int64), W.data)
@@ -137,10 +142,26 @@ def chord_positions(x: np.ndarray, lower: np.ndarray, upper: np.ndarray, directi
 
     def rms_z(values, expected):
         by_chain = values.reshape(len(p), -1, C).mean(1)
-        return float(np.sqrt(np.nanmean(((by_chain.mean(1) - expected) / (by_chain.std(1, ddof=1) / np.sqrt(C))) ** 2)))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return float(np.sqrt(np.nanmean(((by_chain.mean(1) - expected) / (by_chain.std(1, ddof=1) / np.sqrt(C))) ** 2)))
 
     square = (p - 0.5) ** 2
     return dict(mean=float(np.nanmean(p)), spread=float(12 * np.nanmean(square)), z_mean=rms_z(p, 0.5), z_spread=rms_z(square, 1 / 12), dead=dead)
+
+
+def wall_error(basis, lb: np.ndarray, ub: np.ndarray, width: np.ndarray) -> float:
+    """Largest distance between the walls that the kernel uses and those of the reactions, in units of the typical slack of the
+    group. The chord test cannot see a single wall that is slightly off; this comparison sees each one."""
+    j = np.flatnonzero(basis.group_of >= 0)
+    q, a, b = basis.group_of[j], basis.group_scale[j], basis.group_shift[j]
+    one, two = (lb[j] - b) / a, (ub[j] - b) / a
+    lower, upper = np.full(basis.groups, -np.inf), np.full(basis.groups, np.inf)
+    np.maximum.at(lower, q, np.minimum(one, two))
+    np.minimum.at(upper, q, np.maximum(one, two))
+    off = [np.where(np.isfinite(mine) | np.isfinite(true), np.abs(np.subtract(mine, true, where=np.isfinite(mine) & np.isfinite(true),
+                                                                             out=np.full(len(mine), np.inf))), 0) / width
+           for mine, true in ((basis.lower, lower), (basis.upper, upper))]
+    return float(max(x.max() for x in off))
 
 
 # ---------------------------------------------------------------- feasibility
@@ -173,6 +194,7 @@ def judge(m: Mapping[str, Any]) -> list[str]:
         balance=m["relative"] < 1e-6 and m["balance"] <= BALANCE_MAX,
         bounds=m["violation"] <= 0,
         step=m["step_error"] < 1e-6,
+        walls=m["wall_error"] < 1e-6,
         starts=m["near_vertices"] >= 16 and m["start_max"] < START_MAX and (not large or m["start_rms"] < START_RMS),
         chord=not large or (abs(chord["mean"] - 0.5) < CHORD_MEAN and abs(chord["spread"] - 1) < CHORD_SPREAD
                             and chord["z_mean"] < CHORD_Z and chord["z_spread"] < CHORD_Z and chord["dead"] == 0),
@@ -180,6 +202,31 @@ def judge(m: Mapping[str, Any]) -> list[str]:
     return [name for name, good in tests.items() if not good]
 
 
-def summary(case, v, loops, draws_per_chain, chains=64) -> pd.DataFrame:
-    "One row per reaction, columns campaign_io.SUMMARY_COLUMNS."
-    raise NotImplementedError
+def judge_remade(m: Mapping[str, Any]) -> list[str]:
+    """Names of the failed checks of the draws without loops. A remade flux counts when at least 1 % of the draws use it. The
+    balance of the values as they are written, in single precision, is measured (`stored_balance`) but not judged here."""
+    tests = dict(
+        loops_solved=m["loops_solved"] == m["draws"],
+        loops_ess=m["loops_ess_min"] >= ESS_MIN,
+        loops_rhat=m["loops_rhat_max"] < RHAT_MAX,
+        loops_balance=m["loops_balance"] <= BALANCE_MAX,
+        loops_bounds=m["loops_violation"] <= 0,
+    )
+    return [name for name, good in tests.items() if not good]
+
+
+def summary(ids, v: np.ndarray, ess: np.ndarray, rhat: np.ndarray, in_loop: np.ndarray) -> pd.DataFrame:
+    """One row per reaction, columns campaign_io.SUMMARY_COLUMNS. v: reactions x draws. ess and rhat: one value per reaction, not a
+    number where they do not apply (constant fluxes, and remade fluxes that fewer than 1 % of the draws use)."""
+    moves = np.array([row.any() for row in v])
+    table = {name: np.zeros(len(v)) for name in ("mean", "sd", "q05", "q25", "q50", "q75", "q95")}
+    some = np.flatnonzero(moves)
+    table["mean"][some], table["sd"][some] = v[some].mean(1), v[some].std(1)
+    ordered = np.sort(v[some], 1)
+    for q in (5, 25, 50, 75, 95):               # linear interpolation, as numpy.quantile
+        at = q / 100 * (v.shape[1] - 1)
+        low = int(at)
+        high = min(low + 1, v.shape[1] - 1)
+        table[f"q{q:02d}"][some] = ordered[:, low] + (at - low) * (ordered[:, high] - ordered[:, low])
+    return pd.DataFrame({"id": np.asarray(ids).astype(str), **table, "ess": np.where(moves, ess, np.nan), "rhat": np.where(moves, rhat, np.nan),
+                         "moves": moves, "in_loop": np.asarray(in_loop, dtype=bool)})

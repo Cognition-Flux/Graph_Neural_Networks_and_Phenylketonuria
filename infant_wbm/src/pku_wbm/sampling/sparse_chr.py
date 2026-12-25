@@ -280,9 +280,10 @@ def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2
         rms, top = dg.start_agreement(x, chains // 2)
         last = x[-max(1, 2560 // chains):]
         checks = dict(dimension=basis.dimension, groups=basis.groups, constant=int((~basis.moves).sum()), always_zero=len(inner.held),
-                      room=inner.room, debris=basis.debris[1], pulled=basis.pulled, exchange=largest, step_error=step, spacing=spacing,
+                      room=inner.room, debris=basis.debris[1], pulled=basis.pulled, exchange=largest, step_error=step,
+                      wall_error=dg.wall_error(basis, inner.lb, inner.ub, width), spacing=spacing,
                       finite=bool(np.isfinite(v).all()), ess_min=float(ess.min()), ess_median=float(np.median(ess)),
-                      rhat_max=float(rhat.max()), stopped=int((ess == 0).sum()), start_rms=rms, start_max=top,
+                      rhat_max=float(rhat.max()), stopped=dg.stopped(x), start_rms=rms, start_max=top,
                       near_vertices=len(near), chord=dg.chord_positions(last, basis.lower, basis.upper, test_directions),
                       largest=float(np.abs(v).max()), **dg.feasibility(problem.S, inner.lb, inner.ub, v))
         failed = dg.judge(checks)

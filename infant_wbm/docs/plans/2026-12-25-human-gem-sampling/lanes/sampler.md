@@ -38,7 +38,17 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       draws of the slowest flux 6,663, largest R-hat 1.0045, same SHA-256 with 1 and with 3 threads. Box, simplex and two slabs
       (400 to 1,000 dimensions, disguised) give standardised errors inside 0.9 to 1.1; healthy and PKU are independent
 - [x] S3 `loops.py`: 1,851 loop reactions, dimension 1,259; same bytes with 1 and with 3 threads; about 10 s for 10,240 draws
-- [ ] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **Phase 3 waits for S1 to S4: do them first and fast**
+- [x] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **S1 to S4 are ready for phase 3.**
+      `run_unit` on `proto`, 10,240 draws, all checks green, medians of section 14 reproduced (within 6 %, most within 1 %):
+
+      | Case | Slowest flux, effective draws | Largest R-hat | Remade fluxes: draws, R-hat | Balance | Time |
+      |---|---|---|---|---|---|
+      | `avg_healthy` | 6,663 | 1.0045 | 7,405; 1.0033 | 1.0e-9 | 46 s with 3 threads, 75 s with 1; same bytes |
+      | `avg_pku` | 6,336 | 1.0064 | 7,033; 1.0035 | 1.2e-9 | 47 s with 2 threads |
+
+      Against the prototype's run the means move by 0.010 standard deviations in the median; two perfect samples give 0.0095.
+      Seeded errors that are seen: a wall moved by 0.1 %, still chains, a value that is not a number, a kernel with walls too far or
+      too near, a contradictory case
 - [ ] S5 `billiard.py`
 - [ ] S7 `budget.py`: uniform draws with a cap on the total flux (`sampleb` and `Budget` of `lab.py`). `run_unit` uses it when the
       parameters carry `total_flux_cap`; it replaces the loop removal of the two `budget_*` runs. Do it before S6
@@ -46,7 +56,7 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Next step
 
-S4: `diagnostics.summary` and `run.run_unit`.
+S5: `billiard.py`; then S7 `budget.py` (`run._under_a_cap` calls it), then S6.
 
 ## Decisions
 
@@ -59,8 +69,16 @@ S4: `diagnostics.summary` and `run.run_unit`.
 - `remove_loops` takes what the loop reactions must balance from the loop-free fluxes, solves in umol (tolerance 1e-12 mmol) and
   respects lower bounds above zero. The prototype used the loop fluxes (up to 1,000, whose rounding makes the programs infeasible at
   that tolerance) and ignored such lower bounds. It returns the remade rows and which draws were solved.
+- New check `walls`: every wall is computed again from the bounds of the reactions and compared with the one the kernel uses. The
+  chord test alone does not see a single wall moved by 0.1 % (measured), so it only judges the kernel.
+- `stopped` counts the fluxes that any single chain never moves; the prototype counted those that no chain moved.
+- `diagnostics.summary(ids, v, ess, rhat, in_loop)` has another signature than the stub: only `run.py` calls it.
+- A body that `prepare` refuses raises `CheckFailed(["refused"])` with the reason in the checks: trying again gives the same answer.
+- The metadata of `fluxes.safetensors` is one JSON text under `run`: with several entries safetensors writes them in no fixed order.
+- If only the remade fluxes have not converged, `run_unit` samples again with twice the spacing, at most twice.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
 
-None yet.
+- For the graph lane and the report: `v` is stored in single precision, and that alone gives a balance of 4e-7 in the liver (limit
+  1e-6). It is written in the checks as `stored_balance` and not judged. A cell with larger fluxes (HepG2) may pass 1e-6 there.

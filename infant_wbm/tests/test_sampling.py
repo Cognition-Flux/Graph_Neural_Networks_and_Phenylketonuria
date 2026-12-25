@@ -373,3 +373,131 @@ def test_loops_of_the_liver():
     whole[J] = a
     assert np.abs(k.S @ whole).max() < 1e-9
     assert (whole >= k.lb[:, None]).all() and (whole <= k.ub[:, None]).all()
+
+
+# ---------------------------------------------------------------- S4: the checks see seeded errors, and one run end to end
+
+def slab_problem():
+    S, l, u, *_ = slab(400, 150, 0.3, 0.02)
+    return pt.prepare(S, l, u)
+
+
+def test_ess_and_rhat():
+    from pku_wbm.sampling import diagnostics as dg
+
+    rng = np.random.default_rng(3)
+    x = rng.normal(size=(160, 64, 6))
+    for t in range(1, 160):
+        x[t, :, 1] = 0.8 * x[t - 1, :, 1] + 0.6 * x[t, :, 1]        # effective draws: (1 - 0.8) / (1 + 0.8) of the draws
+    x[:, :32, 2] += 0.5                                             # half of the chains somewhere else
+    x[:, :32, 3] *= 2                                               # half of the chains wider: only the folded R-hat sees it
+    x[:, :, 4] = 7.0
+    x[5, 5, 5] = np.nan
+    ess, rhat = dg.ess_rhat(x)
+    assert 9000 < ess[0] < 11500 and rhat[0] < 1.005
+    assert 850 < ess[1] < 1250                                      # 1138 in theory; the monotone sequence is a little cautious
+    assert rhat[2] > 1.01 and rhat[3] > 1.01
+    assert (ess[4:] == 0).all() and np.isinf(rhat[4:]).all()
+
+
+def test_a_wall_moved_by_a_thousandth_is_seen():
+    from pku_wbm.sampling import diagnostics as dg, sparse_chr as sc
+
+    p = slab_problem()
+    r = sc.sample(p, threads=THREADS)
+    b = r.basis
+    width = sc._typical_slack(b, r.x)
+    assert r.failed == [] and dg.wall_error(b, p.inner.lb, p.inner.ub, width) < 1e-9
+    for walls in (b.lower, b.upper):
+        q = int(np.argmin(width))
+        walls[q] += 1e-3 * width[q]
+        error = dg.wall_error(b, p.inner.lb, p.inner.ub, width)
+        assert error == pytest.approx(1e-3, rel=1e-6)
+        assert dg.judge({**r.checks, "wall_error": error}) == ["walls"]
+        walls[q] -= 1e-3 * width[q]
+
+
+@pytest.mark.parametrize("sabotage, seen", [("still", {"stopped", "rhat", "ess"}), ("nan", {"finite", "rhat"}), ("outside", {"bounds"}),
+                                            ("half steps", {"chord"})])
+def test_a_broken_kernel_is_seen(sabotage, seen, monkeypatch):
+    from pku_wbm.sampling import kernel, sparse_chr as sc
+
+    good = kernel.get_kernel()
+    main_run = []
+
+    def sweeps(x, seq, d, ptr, mid, idx, val, lu, state):
+        if len(seq) < 100 and not main_run:         # the pilots stay sound; the burn-in of the main run is the first long walk
+            return good.sweeps(x, seq, d, ptr, mid, idx, val, lu, state)
+        main_run.append(1)
+        if sabotage == "still":
+            return None
+        if sabotage == "outside":                   # walls a little too far
+            lu = lu + 1e-3 * (lu[:, 1] - lu[:, 0])[:, None] * np.array([-1.0, 1.0])
+        if sabotage == "half steps":                # chains that keep away from the walls
+            c = lu.mean(1, keepdims=True)
+            lu = c + 0.97 * (lu - c)
+        good.sweeps(x, seq, d, ptr, mid, idx, val, lu, state)
+        if sabotage == "nan":
+            x[0, 0] = np.nan
+
+    monkeypatch.setattr(sc, "get_kernel", lambda: kernel.Kernel("broken", sweeps, None))
+    r = sc.sample(slab_problem(), threads=1, longer=0)
+    assert seen <= set(r.failed), r.failed
+
+
+def test_summary_columns():
+    from pku_wbm import campaign_io as cio
+    from pku_wbm.sampling import diagnostics as dg
+
+    v = np.vstack([np.random.default_rng(0).normal(size=1000), np.zeros(1000), np.full(1000, 2.0)])
+    t = dg.summary(["a", "b", "c"], v, np.array([900.0, 1, np.nan]), np.array([1.0, 1, np.nan]), [False, True, False])
+    assert set(cio.SUMMARY_COLUMNS) == set(t.columns)
+    np.testing.assert_allclose(t.loc[0, ["q05", "q25", "q50", "q75", "q95"]].astype(float), np.quantile(v[0], [0.05, 0.25, 0.5, 0.75, 0.95]))
+    assert t["moves"].tolist() == [True, False, True] and np.isnan(t["ess"][1]) and t["q50"][2] == 2.0
+
+
+CONTROL = {     # medians of the average person, seed 1, without loops, mmol/gDW/h: section 14 of the plan
+    "MAR09048": (0.301, 0.301), "MAR09034": (0.108, 0.108), "MAR06916": (1.20, 1.21), "MAR08539": (4.47e-4, 6.87e-5),
+    "MAR06725": (1.13e-4, 1.21e-3), "MAR09043": (1.26e-3, 1.98e-3), "MAR09064": (2.11e-3, 1.36e-3), "MAR06772": (2.10e-3, 9.95e-4),
+    "MAR11438": (4.4e-5, 7.8e-4), "MAR10440": (4.7e-5, 4.1e-4)}
+
+
+@pytest.mark.data
+@pytest.mark.slow
+@pytest.mark.parametrize("case", ["avg_healthy", "avg_pku"])
+def test_run_unit_on_the_liver(case, tmp_path):
+    from pku_wbm import campaign_io as cio
+    from pku_wbm.sampling.run import run_unit
+
+    k = liver_case(case)
+    out = run_unit(dict(instance="proto", case=case, seed=1, draws=10240), tmp_path, threads=THREADS)
+    assert sorted(out["files"]) == ["fluxes.safetensors", "summary.parquet"] == sorted(f.name for f in tmp_path.iterdir())
+    c = out["checks"]
+    assert c["failed"] == [] and c["dimension"] == 2758 and c["loop_reactions"] == 1851 and c["proof_interior"] and c["proof_dual"]
+    run = cio.read_run(tmp_path)
+    assert run["v"].shape[0] == 10240 and run["v_uniform"].shape == (10240, 1851) and np.abs(run["v"]).max() < 1.5
+    dense = cio.read_run(tmp_path, dense=len(k.ids))["v"]
+    assert np.abs(k.S @ dense[:500].T.astype(float)).max() < 1e-6
+    import pandas as pd
+
+    table = pd.read_parquet(tmp_path / "summary.parquet").set_index("id")
+    for r, wanted in CONTROL.items():
+        assert abs(table.loc[r, "q50"]) == pytest.approx(wanted[case == "avg_pku"], rel=0.06), r
+
+
+@pytest.mark.data
+def test_a_refused_case_is_a_failed_check(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from pku_wbm import campaign_io as cio
+    from pku_wbm.campaign import CheckFailed
+    from pku_wbm.sampling.run import run_unit
+
+    k = liver_case("avg_healthy")
+    ub = k.ub.copy()
+    ub[k.network.index["MAR09048"]] = -10.0                         # an O2 uptake that nothing can burn
+    lb = np.minimum(k.lb, ub)
+    monkeypatch.setattr(cio, "load_case", lambda *_: replace(k, lb=lb, ub=ub))
+    with pytest.raises(CheckFailed) as e:
+        run_unit(dict(instance="proto", case="x", seed=1, draws=10240), tmp_path)
+    assert e.value.failed == ["refused"] and e.value.checks["reason"] and not list(tmp_path.iterdir())
