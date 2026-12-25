@@ -53,11 +53,63 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] L8 liver fat store: with VLDL held at its measured mean (0.054 mmol TAG/min), every other measured flux of the healthy liver stays
       within 1 sd (O2 0.94, NEFA 0.83); without the store NEFA had to move 3.8 sd and O2 1.6. The nearest set of values, a compromise
       over all 23 fluxes, puts VLDL at -0.86, -0.88 and -0.90 sd (it was -1.27, -1.28 and -1.29).
-- [ ] L9 instance `v1` on disk, with every case of `config/human_gem_campaign.yaml`
+- [x] L9 instance `v1` on disk (18 MB, built in 75 s, commit 520578a, instance SHA-256 `042c4015...aab15e4`): 76 cases, all feasible, for the 82
+      runs of `config/human_gem_campaign.yaml`. 40 tests green. The sampler's own `prepare` takes the 11 hardest bodies and finds the
+      same dimensions.
+
+### Control numbers of v1
+
+| Cases | Number | Dimension | Blocked | Closed by genes | Room |
+|---|---|---|---|---|---|
+| `avg_healthy`, `avg_mild`, `avg_pku` | 3 | 2,722 | 1,780 | 421 | 0.156, 0.168, 0.164 |
+| `p00_healthy` to `p19_healthy` | 20 | 2,722 | 1,780 | 421 | 0.051 (p11) to 0.329 |
+| `p00_pku` to `p19_pku` | 20 | 2,722 | 1,780 | 421 | 0.053 (p19) to 0.329 |
+| `hepg2_healthy`, `hepg2_pku` | 2 | 3,798 | 1,251 | 0 | 0.129, 0.136 |
+| `budget_healthy`, `budget_pku` | 2 | 2,722 | 1,780 | 421 | 0.156, 0.164 |
+| `nogenes_healthy`, `nogenes_pku` | 2 | 2,966 | 1,767 | 0 | 0.148, 0.155 |
+| `wide_healthy`, `wide_pku` | 2 | 2,722 | 1,780 | 421 | 0.337, 0.341 |
+| `altpku_pku` | 1 | 2,722 | 1,780 | 421 | 0.161 |
+| `gem211_healthy` | 1 | 2,754 | 1,858 | 425 | 0.086 |
+| `loo_*` | 23 | 2,722 | 1,780 | 421 | 0.067 to 0.386 |
+
+Networks: `liver22` 8,354 x 12,685 (192 corrected bounds), `hepg2` 8,349 x 12,677 (192), `liver211` 8,379 x 12,756 (200).
+
+HepG2 at v1: the measured rates force PAH to carry 5.162 to 5.750 umol/gDW/h, as at v0; the PKU cell may carry 0.1637 at most.
+
+### Virtual people whose draw did not fit
+
+Fluxes moved by more than 0.5 sd from the drawn value, in sd (+ means more uptake, more release or more flux than drawn). 32 of 40 cases
+have at least one. VLDL moved in 20 of 40 (27 in the prototype) and phenylalanine in 13 of the 20 healthy ones (16 in the prototype).
+In PKU phenylalanine has no measurement, so it is not drawn.
+
+| Person | Healthy | PKU |
+|---|---|---|
+| p00 | NEFA +0.9 | NEFA +0.6, VLDL -0.5 |
+| p01 | O2 +0.6, VLDL -1.6, Phe +2.4 | O2 +0.6, NEFA +0.5, VLDL -1.6 |
+| p02 | Phe -3.6 | - |
+| p03 | amino acids +1.0, VLDL -1.5, Phe -0.8 | amino acids +1.0, VLDL -1.6 |
+| p04 | O2 +1.2, glycerol +0.5, amino acids +0.9, Phe -2.7 | O2 +1.2, glycerol +0.5, amino acids +0.8 |
+| p05 | PAH +0.5, Phe -3.4 | - |
+| p06 | Phe -1.3 | - |
+| p07 | gluconeogenesis -0.7, VLDL -1.2, Phe -2.1 | gluconeogenesis -0.7, VLDL -1.3 |
+| p08 | gluconeogenesis -0.6, NEFA +2.9, Phe -2.1 | NEFA +1.9, VLDL -1.4 |
+| p09 | gluconeogenesis -1.3, VLDL -0.9, Phe -1.3 | gluconeogenesis -0.8, VLDL -1.2 |
+| p10 | O2 +1.3, VLDL -1.1 | O2 +1.0, VLDL -1.4 |
+| p11 | amino acids +0.5, VLDL -0.5 | amino acids +0.9 |
+| p12 | VLDL -1.8 | VLDL -1.9 |
+| p13 | amino acids +0.6, Phe -2.8 | amino acids +0.6 |
+| p14 | Phe -1.2 | - |
+| p15 | glucose +0.8 | glucose +0.8, VLDL -0.5 |
+| p16 | - | - |
+| p17 | O2 +0.8, amino acids +1.0, VLDL -2.2, Phe +0.6 | O2 +0.8, amino acids +1.0, VLDL -2.2 |
+| p18 | O2 +0.8, VLDL -1.6, Phe +1.0 | O2 +0.8, VLDL -1.6 |
+| p19 | - | - |
+
+In the average person only VLDL moves that far (-0.86 healthy, -0.88 mild, -0.90 PKU).
 
 ## Next step
 
-The first task that is not ticked.
+None: the lane is finished. Phase 4 can sample `v1`, which must not be written again.
 
 How to run: `python -m pku_wbm.liver.build v0 --dry-run` rebuilds in memory; `python -m pku_wbm.liver.acceptance
 conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s with 3 processes).
@@ -99,6 +151,13 @@ conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s w
   balance carbon. The total `LIV_VNET` >= 0 keeps it below the fat that leaves in VLDL: it cannot be fuel.
 - L8, share of the store: people take 77.2 +- 14.0 % of fasting VLDL fat from plasma NEFA (PMID 16449340). A cap of 51 % on the store (2 sd)
   leaves the mean VLDL 2.3 sd of NEFA away, so the only cap is the VLDL itself. The sources come from different people and do not agree.
+- L9, `loo_*`: the flux loses its mean, its window and its measured range and is not listed in `inputs`. An uptake keeps a ceiling, all that
+  the blood brings (1.5 L/min x plasma concentration, rows `ceiling` of the bounds table); every other flux keeps only its direction and
+  1,000 mmol/gDW/h, because nothing physical limits it but the balances. Ranges of related fluxes stay: glucose is still tied by the
+  gluconeogenesis and the glycogen, and 3-hydroxybutanoate by the ketone total. Read those predictions with that in mind.
+- L9, ceilings of O2 (8.8 mM in blood) and NEFA (600 uM): textbook values, without a paper. Both lie far over the measured ranges.
+- L9, `altpku_pku` has condition `pku` and `rows: altpku` in its options: PAH 1.8 +- 0.8, at most 3.4 umol/kg/h.
+- L9, `budget_*` has the bounds of the average person; its cap is a parameter of the run. `hepg2_*` stores the forced PAH range in options.
 
 ## Open problems
 
