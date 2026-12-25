@@ -23,12 +23,11 @@ repository.
 | 1 | 1.5 contract, stubs, campaign file, example runs | done: `src/pku_wbm/campaign_io.py`, instance `proto` |
 | 1 | 1.1 worker, 1.4 campaign | done: 9 tests; a worker killed with `kill -9` repeats only its unit, with the same SHA-256 |
 | 1 | 1.6 lanes | launched |
-| 2 | S1 to S5, S7, L1 to L9, G2 to G8 | done |
-| 2 | S6 tests, G1 AlphaFold, G9 tests | in progress, see `lanes/` |
+| 2 | S1 to S8, L1 to L9, G1 to G9 | done: 62 sampler tests, 40 liver tests, 47 graph tests |
 | 3 | 3.1 two runs on `v0` | done, and repeated with the corrected sampler: the twelve medians of section 14 within 3.5 %; every check passes |
 | 3 | 3.2 graph with the two runs | done: 14 checks pass, 0 fail, 4 wait for compounds, proteins and energies; largest S v 4.2e-7 |
 | 3 | 3.3 first draft of the report | done: written by `scripts/report_human_gem_sampling.py` from the saved results |
-| 4 | 4.1 campaign, 82 runs on `v1` | running, see Runs |
+| 4 | 4.1 campaign, 82 runs on `v1` | second round, with the final sampler (S8); in the first, 79 passed and 3 failed `loops_solved` |
 | 4 | 4.2 and 4.3 | to do |
 | 5 | 5.1 to 5.3 | to do |
 | 6 | 6.1 to 6.4 | to do |
@@ -61,7 +60,7 @@ repository.
 | Group | done | running | failed | stale | to do |
 |---|---|---|---|---|---|
 | average | 9 | 0 | 0 | 0 | 0 |
-| people | 12 | 3 | 0 | 24 | 1 |
+| people | 22 | 4 | 0 | 14 | 0 |
 | hepg2 | 0 | 0 | 0 | 2 | 0 |
 | sensitivity | 0 | 0 | 0 | 8 | 0 |
 | prediction | 0 | 0 | 0 | 21 | 2 |
