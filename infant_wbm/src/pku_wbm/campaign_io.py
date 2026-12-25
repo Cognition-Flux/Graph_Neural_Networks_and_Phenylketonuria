@@ -229,8 +229,10 @@ def load_case(version: str, case: str) -> Case:
 # ---------------------------------------------------------------- runs
 
 def write_run(out_dir: Path, v: np.ndarray, rxn: np.ndarray, v_uniform: np.ndarray, rxn_uniform: np.ndarray,
-              summary: pd.DataFrame, meta: Mapping[str, str] | None = None) -> list[str]:
-    """Write a run into out_dir (draws x reactions) and return the names of its files."""
+              summary: pd.DataFrame, meta: Mapping[str, Any] | None = None) -> list[str]:
+    """Write a run into out_dir (draws x reactions) and return the names of its files.
+
+    meta goes into the header as one JSON text: safetensors writes several keys in random order, which would change the SHA-256."""
     from safetensors.numpy import save_file
 
     _need(summary, SUMMARY_COLUMNS, "summary")
@@ -240,7 +242,7 @@ def write_run(out_dir: Path, v: np.ndarray, rxn: np.ndarray, v_uniform: np.ndarr
         if values.ndim != 2 or values.shape[1] != len(columns) or not np.isfinite(values).all():
             raise ValueError(f"{key}: must be draws x reactions, finite, with one column number each")
         tensors[key], tensors["rxn" + key[1:]] = values, columns
-    save_file(tensors, out_dir / "fluxes.safetensors", metadata={k: str(x) for k, x in (meta or {}).items()})
+    save_file(tensors, out_dir / "fluxes.safetensors", metadata={"meta": json.dumps(dict(meta or {}), sort_keys=True, default=_plain)})
     summary.reset_index(drop=True).to_parquet(out_dir / "summary.parquet", index=False)
     return ["fluxes.safetensors", "summary.parquet"]
 

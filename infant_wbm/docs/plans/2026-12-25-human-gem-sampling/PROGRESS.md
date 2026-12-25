@@ -45,6 +45,8 @@ repository.
 - 2026-12-25: added S7 (`budget.py`): section 9.5 asks for two runs under a cap on the total flux and no task ported that sampler.
 - 2026-12-25: `fetch_inputs.py` asks for uncompressed answers: with compressed ones it took a finished file for a cut one.
 
+- 2026-12-25: `write_run` puts its notes in the header as one text: with several keys safetensors changed the SHA-256 in every process (found by the graph lane).
+
 ## Runs
 
 None yet.
