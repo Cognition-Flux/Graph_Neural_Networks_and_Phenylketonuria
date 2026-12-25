@@ -32,6 +32,7 @@ organs = ["raven-toolbox==3.0.0b3"]
 uncertainty = ["hopsy==1.7.0", "PolyRound==0.5.0"]
 thermo = ["equilibrator-api==0.8.1"]
 enzyme = ["geckopy==4.0.0b3"]
+sampling = ["numba>=0.68", "safetensors"]
 
 [dependency-groups]
 dev = ["pytest>=8"]

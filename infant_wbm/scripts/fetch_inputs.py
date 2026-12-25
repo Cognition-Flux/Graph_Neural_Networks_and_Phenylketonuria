@@ -204,7 +204,9 @@ def download(url: str, part: Path, attempts: int = 30) -> None:
         have = part.stat().st_size if part.exists() else 0
         if total is not None and have == total:
             return
-        headers = {"Range": f"bytes={have}-"} if have else {}
+        headers = {"Accept-Encoding": "identity"}  # a compressed answer has another length than the file it becomes
+        if have:
+            headers["Range"] = f"bytes={have}-"
         try:
             with session().get(url, stream=True, timeout=(30, 600), headers=headers) as r:
                 if r.status_code == 416 and total is not None and have == total:

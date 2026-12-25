@@ -1,0 +1,50 @@
+# Units of the Human-GEM sampling campaign (docs/plans/2026-12-25-human-gem-sampling/README.md, section 9.5).
+# pku_wbm.campaign runs them: python -m pku_wbm.campaign work --kind sampling --threads 3
+#
+# kinds: function run_unit(params, out_dir, threads), Python environment, folder of the units under
+# results_dir()/human_gem_sampling, and the code whose change makes a finished unit stale.
+
+kinds:
+  sampling:
+    function: pku_wbm.sampling.run:run_unit
+    python: .venv/bin/python
+    folder: "{instance}/runs"
+    code: [src/pku_wbm/sampling, src/pku_wbm/campaign_io.py]
+  compounds:
+    function: pku_wbm.graph.compounds:run_unit
+    python: poc/.venv/bin/python
+    folder: v1/graph_parts/compounds
+    code: [src/pku_wbm/graph/compounds.py, src/pku_wbm/graph/formula.py]
+  proteins:
+    function: pku_wbm.graph.proteins:run_unit
+    python: poc/.venv/bin/python
+    folder: v1/graph_parts/proteins
+    code: [src/pku_wbm/graph/proteins.py]
+
+# Sampling. A run is a case of the instance (liver/build.py makes one case per name) with a seed.
+sampling:
+  instance: v1
+  draws: 10240
+  groups:
+    average:           # 9 runs
+      cases: [avg_healthy, avg_mild, avg_pku]
+      seeds: [1, 2, 3]
+    people:            # 40 runs
+      cases: "p{00..19}_{healthy,pku}"
+      seeds: [1]
+    hepg2:             # 2 runs
+      cases: [hepg2_healthy, hepg2_pku]
+      seeds: [1]
+    sensitivity:       # 8 runs
+      cases: [budget_healthy, budget_pku, nogenes_healthy, nogenes_pku, wide_healthy, wide_pku, altpku_pku, gem211_healthy]
+      seeds: [1]
+      options:
+        budget_healthy: {total_flux_cap: 250.0}
+        budget_pku: {total_flux_cap: 250.0}
+    prediction:        # 23 runs, outside the graph: one case per measured flux, that flux left out
+      cases: "loo_*"
+      seeds: [1]
+
+# Blocks of identifiers, 100 each.
+compounds: {total: 4096, block: 100}
+proteins: {total: 2852, block: 100}

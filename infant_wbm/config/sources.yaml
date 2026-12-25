@@ -85,6 +85,25 @@ sources:
     licence: CC BY 4.0
     cite: Robinson et al., Sci Signal 13:eaaz1482 (2020); Human-GEM v2.1.1
 
+  - id: human_gem_2_2_0
+    kind: github_archive
+    repo: SysBioChalmers/Human-GEM
+    ref: 142eb12c093b8c713967de3b3699e7a6d9196f13   # tag v2.2.0, 2026-12-16
+    dest: Human-GEM-2.2.0
+    licence: CC BY 4.0
+    cite: Robinson et al., Sci Signal 13:eaaz1482 (2020); Human-GEM v2.2.0
+
+  - id: hepg2_exchange
+    kind: github_files
+    repo: SysBioChalmers/LiverCellMetabolismSimulation
+    dest: HepG2_exchange
+    licence: MIT
+    cite: Nilsson et al., PNAS 117:10294 (2020), doi 10.1073/pnas.1919250117
+    files:
+      - {ref: a288315273821ab9ef357f3eaf0810941cb44b5a, path: confidenceIntervalls/output/pooledData/hepg2-0.tsv}
+      - {ref: a288315273821ab9ef357f3eaf0810941cb44b5a, path: confidenceIntervalls/output/pooledData/hepg2-6.tsv}
+      - {ref: a288315273821ab9ef357f3eaf0810941cb44b5a, path: confidenceIntervalls/output/pooledData/hepg2-22.tsv}
+
   - id: developwbm
     kind: github_files
     repo: LiLabTsinghua/DevelopWBM
@@ -269,3 +288,84 @@ sources:
     dest: dataverse/JAXTWY_pan_species
     licence: CC0 1.0
     optional: true
+
+  # --- results graph of the Human-GEM sampling (annotations with a fixed address; those asked by identifier are in
+  # src/pku_wbm/graph/download.py) ------------------------------------------------------------------------------
+  - id: uniprot_prott5
+    kind: url
+    dest: UniProt_2026_04
+    licence: CC BY 4.0
+    cite: UniProt release 2026_04, ProtT5 per-protein vectors of the human proteome
+    optional: true
+    urls:
+      - {url: "https://ftp.uniprot.org/pub/databases/uniprot/current_release/knowledgebase/embeddings/UP000005640_9606/per-protein.h5", name: UP000005640_9606_per-protein.h5}
+
+  - id: uniprot_rdf
+    kind: url
+    dest: UniProt_2026_04
+    licence: CC BY 4.0
+    cite: ENZYME and Gene Ontology as distributed by UniProt release 2026_04
+    optional: true
+    urls:
+      - https://ftp.uniprot.org/pub/databases/uniprot/current_release/rdf/enzyme.rdf.xz
+      - https://ftp.uniprot.org/pub/databases/uniprot/current_release/rdf/go.owl.xz
+
+  - id: chebi_flat_files
+    kind: url
+    dest: ChEBI_258
+    licence: CC BY 4.0
+    cite: ChEBI release 258
+    optional: true
+    urls:
+      - https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/compounds.tsv.gz
+      - https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/secondary_ids.tsv.gz
+      - https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/relation.tsv.gz
+      - https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/chemical_data.tsv.gz
+      - https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/database_accession.tsv.gz
+
+  - id: go_annotations
+    kind: url
+    dest: GeneOntology
+    licence: CC BY 4.0
+    cite: Gene Ontology annotations, human
+    optional: true
+    urls:
+      - https://current.geneontology.org/annotations/goa_human.gaf.gz
+
+  - id: ncbi_gene_summary
+    kind: url
+    dest: NCBI_Gene
+    licence: public domain, except summaries credited to OMIM
+    cite: NCBI Gene
+    optional: true
+    urls:
+      - https://ftp.ncbi.nlm.nih.gov/gene/DATA/gene_summary.gz
+
+  - id: orphadata
+    kind: url
+    dest: Orphadata
+    licence: CC BY 4.0
+    cite: Orphadata (Orphanet, INSERM), products 1 and 6
+    optional: true
+    urls:
+      - https://www.orphadata.com/data/xml/en_product1.xml
+      - https://www.orphadata.com/data/xml/en_product6.xml
+
+  - id: clingen_gene_validity
+    kind: url
+    dest: ClinGen
+    licence: CC0 1.0 (as stated by ClinGen)
+    cite: ClinGen gene-disease validity
+    optional: true
+    urls:
+      - {url: "https://search.clinicalgenome.org/kb/gene-validity/download", name: gene_validity.csv}
+
+  - id: pah_experimental_structures
+    kind: url
+    dest: PDB
+    licence: CC0 1.0
+    cite: PDB 6N1K and 6HYC (human phenylalanine hydroxylase)
+    optional: true
+    urls:
+      - https://files.rcsb.org/download/6N1K.cif
+      - https://files.rcsb.org/download/6HYC.cif

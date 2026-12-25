@@ -1,14 +1,49 @@
 # Lane: sampler
 
-Tasks S1 to S6 of section 8 in [README.md](../README.md). Writes only in: src/pku_wbm/sampling/, tests/test_sampling.py, this file
+Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the list. Writes only in: `src/pku_wbm/sampling/`, `tests/test_sampling.py`, this file
+
+## Brief
+
+- Read `../README.md` whole first; sections 2, 8, 9, 10, 13 and 14 rule your work. Write only in the paths above.
+- Shared contract: `src/pku_wbm/campaign_io.py` (instances, runs, safe writing). Do not change it; if it does not fit, write
+  the reason under "Open problems" and go on with a local work-around.
+- To develop against: instance `proto` (cases `avg_healthy`, `avg_pku`) and its runs `avg_healthy_s1`, `avg_pku_s1`, made with
+  the prototype. Read them with `campaign_io.load_case("proto", "avg_pku")` and `campaign_io.read_run(run_dir("proto", ...))`.
+- Tested code to port: `prototypes/human_gem/` (its README says what is where). Port it as clean, typed, documented package
+  code; do not import the prototypes from `src/`. Findings behind it: `research_notes/Sampling Human-GEM/`.
+- Python directly: `.venv/bin/python` or `poc/.venv/bin/python`. Both environments already have the new dependencies; do not
+  install anything. If something is missing, write it under "Open problems".
+- At most 3 compute threads in all: set OMP_NUM_THREADS, OPENBLAS_NUM_THREADS and NUMBA_NUM_THREADS to 3 and pass threads=3.
+- Keep every command near a minute; mark longer tests `slow` and those that need `raw_dir()` or an instance `data`.
+- Git: only `bash infant_wbm/scripts/checkpoint.sh "infant_wbm: ..." path...`, run from the repository root, after each task.
+  End the message with a blank line and `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Never use git add, stash,
+  checkout, reset or rebase. The repository is public: no home paths, no personal data, no third-party data.
+- Do not start agents, Herdr windows or other services, and do not run `scripts/fetch_inputs.py`. End your processes by number.
+- Tick the tasks here as you finish them, with the numbers you measured, and keep the four sections up to date: someone without
+  your conversation must be able to go on.
+- Decide by the plan and write the decision down; do not wait for an answer. When every task is ticked, stop.
+- `run_unit(params, out_dir, threads)`: load the case, sample, remove loops, judge, `campaign_io.write_run`. Return
+  `{"files": [...], "checks": {...}}`; if a check fails raise `pku_wbm.campaign.CheckFailed(names, checks)` (the supervisor writes
+  `campaign.py` now; its signature is `CheckFailed(failed: list[str], checks: dict)`). Import it inside the function.
+- Same seed, same bytes with 1 and with 3 threads. No timestamps inside the files. Mix the seed with a fingerprint of the bounds.
+- The package must run in `.venv`. The kernel is compiled with g++ into `~/.cache/pku_wbm/`, one file per source hash and
+  processor, written aside and renamed: three workers may compile at the same time. Numba is the fallback.
+- Traps found today: Numba must not compile in threads during an import (it waits for the import lock for ever).
 
 ## Done
 
-Nothing yet.
+- [ ] S1 `polytope.py`
+- [ ] S2 `_sweeps.cpp`, `sparse_chr.py`
+- [ ] S3 `loops.py`
+- [ ] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **Phase 3 waits for S1 to S4: do them first and fast**
+- [ ] S5 `billiard.py`
+- [ ] S7 `budget.py`: uniform draws with a cap on the total flux (`sampleb` and `Budget` of `lab.py`). `run_unit` uses it when the
+      parameters carry `total_flux_cap`; it replaces the loop removal of the two `budget_*` runs. Do it before S6
+- [ ] S6 `tests/test_sampling.py` complete
 
 ## Next step
 
-The first task of the lane.
+The first task that is not ticked.
 
 ## Decisions
 
