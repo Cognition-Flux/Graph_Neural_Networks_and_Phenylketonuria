@@ -13,3 +13,6 @@ gurobi.log
 
 # reviewed constants are code inputs, unlike the data files the repository ignores
 !config/*.csv
+
+# one summary row per sampling run
+!docs/plans/**/*.csv

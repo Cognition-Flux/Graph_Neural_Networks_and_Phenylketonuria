@@ -1,0 +1,3408 @@
+# Sampling methods - literature
+
+Notes of the planning session of 25 December 2026, rendered from the agents' structured answers. They record what was read and measured before the code of this project existed; where a later run differs, the report in `reports/` is right.
+
+Eight literature searches on sampling flux polytopes, and a critic's comparison of them. Statements were read at their sources by the agents; `read full text: False` marks those known only from an abstract or a web page.
+
+## find:loopless
+
+### Summary
+
+I found no loopless uniform sampler that is usable here at Recon3D or Human-GEM size. The strongest ones (ADSB, ADSB-TOF) need MATLAB. The largest human run I found used 3,006 reactions, counted raw samples and reported no convergence check. The ThermOptCOBRA authors say their pipeline cannot yet be applied to Recon3D. In Python, PTA took about one day per condition at 880 reactions. BOSampler 0.1.0 (December 2026) gets about 1 sample per 300 attempts on loopless Recon 2, and it targets coverage, not probability.
+
+Loops still matter. About 20% of Human-GEM internal reactions can sit in a cycle, and in uniform samples their spread is set by the arbitrary bound (±1000). A 2026 comparison sampled with CHRR passed R-hat < 1.01 and ESS > 400, yet two highlighted medians sat near ±480 while their loopless ranges were within about ±5. Projecting loops out afterwards is not uniform, and the authors of one projection tool advise against it for comparing conditions.
+
+My recommendation is to treat loops before sampling, identically in both conditions:
+1. List cyclic reactions with cobrapy's `find_cyclic_reactions` (9.9 s on Recon 2.05).
+2. Tighten their bounds with loopless FVA, using only proven optima. Exact runs did not finish on Recon 2; a 4-second cap per solve took about 1 hour and proved 56%.
+3. Sample the tightened polytope in net fluxes with a fast rounded sampler.
+4. Report cycle-capable reactions separately, next to their loopless ranges.
+
+This reduces loops but does not remove them all. At about 80,000 reactions I found no loopless sampling; published whole-body work uses a single minimum-norm solution. I also found no measurement of how much loop treatment speeds up mixing on a human model.
+
+### Methods
+
+- **Loopless-FVA bound tightening, then a convex sampler**
+  - idea: List the reactions that can sit in a cycle, replace their ±1000 bounds with proven loopless minima and maxima, set loop-only reactions to zero, then sample the ordinary convex polytope.
+  - target distribution: Uniform over a tightened convex polytope. That polytope contains the whole loopless set but also some loops, because box bounds cannot express the loop law.
+  - implementation: cobrapy 0.31 or later: find_cyclic_reactions and flux_variability_analysis(loopless='fastSNP' or 'cycleFreeFlux'). https://github.com/opencobra/cobrapy
+  - last release or commit: 0.32.1, 11 August 2026 (newest release I saw)
+  - licence: LGPL/GPL
+  - usable from python 312: Yes. cobrapy samplers reject models with integer variables, so add_loopless itself cannot be combined with sampling.
+  - largest metabolic model shown: Recon 2 (7,324 reactions) for time-capped loopless FVA; 733 selected reactions of Human-GEM with 94.7% of bounds exact
+  - verdict for this case: Best available route for the reduced Recon3D model and for Recon3D / Human-GEM. Repeat the FVA for each condition's own bounds. The 'cycleFreeFlux' mode is faster, but its bounds are not guaranteed optimal.
+- **ADSB / LooplessFluxSampler**
+  - idea: Adaptive direction sampling on a box. Moves that land on a loop shrink the search interval until a loopless point is found.
+  - target distribution: Uniform over the loopless space only if all reactions can carry flux at once without a loop, which is typical of small core models
+  - implementation: MATLAB with COBRA Toolbox 3.0. https://github.com/SysBioengLab/looplessFluxSampler
+  - last release or commit: No releases; 114 commits
+  - licence: MIT
+  - usable from python 312: No. The authors planned Python and Julia versions; I found none.
+  - largest metabolic model shown: iEC3006, a human endothelial model with 3,006 reactions (2024); 1,577 reactions in the original paper
+  - verdict for this case: Not usable without MATLAB, no uniformity guarantee at this size, and its default check lets some loops through.
+- **ADSB-TOF and ThermOptFlux (ThermOptCOBRA)**
+  - idea: ADSB with a loop check against the complete list of cycles; the same toolbox can also project a sample to the nearest loopless point.
+  - target distribution: Loop-free samples, uniform only under the ADSB conditions. The projection option is not uniform.
+  - implementation: MATLAB R2022b or later with Gurobi. https://github.com/NiravBhattLab/ThermOptCOBRA and https://github.com/bisect-group/Protocol_ThermOptCOBRA
+  - last release or commit: Protocol paper published 2026
+  - licence: Not checked
+  - usable from python 312: No
+  - largest metabolic model shown: Sampling benchmark up to 1,944 reactions; cycle listing incomplete after 7 days for Recon1, Recon3D and Yeast9
+  - verdict for this case: Ruled out for Recon3D by its own authors.
+- **ll-ACHR / ll-ACHRB**
+  - idea: Artificially centred hit-and-run on a box, with loopless warm-up points and rejection of loops.
+  - target distribution: Not uniform, according to the authors' later paper
+  - implementation: MATLAB / Octave code from the authors (2016); replaced by LooplessFluxSampler
+  - licence: Not checked
+  - usable from python 312: No
+  - largest metabolic model shown: iMM904 (1,577 reactions), as re-run in the 2024 ADSB paper
+  - verdict for this case: Superseded; do not use.
+- **PTA (probabilistic thermodynamic analysis, TFS)**
+  - idea: Sample reaction free energies to obtain the probability of each direction pattern, then sample fluxes uniformly inside the selected patterns.
+  - target distribution: A thermodynamic prior over direction patterns, uniform within each pattern; loop-free
+  - implementation: Python and MATLAB packages, needs Gurobi and free-energy estimates. https://gitlab.com/csb.ethz/pta
+  - last release or commit: PyPI 0.6.0, 1 February 2024
+  - licence: GPLv3
+  - usable from python 312: Unverified. It declares Python 3.6 or later, but lists versions only up to 3.11.
+  - largest metabolic model shown: E. coli model with about 880 reactions
+  - verdict for this case: Too slow and too small-scale for the full models; possible only for a small core submodel.
+- **BOSampler**
+  - idea: Blend stored FVA solutions to land in the largest uncovered gap. In loopless mode, check each blend with a cache, a sign-pattern filter and finally an LP.
+  - target distribution: Coverage of each flux range, not uniform; limited to the convex hull of its starting pool
+  - implementation: https://github.com/marouenbg/bosampler, installed from source; loopless mode needs cobra and gurobipy
+  - last release or commit: 0.1.0, 13 December 2026
+  - licence: MIT
+  - usable from python 312: Should be (declares Python 3.9 or later); not tested
+  - largest metabolic model shown: Recon 2 (7,324 reactions)
+  - verdict for this case: Newest Python option. Useful for exploring extreme states, not for densities or statistical comparison. One author, no paper found.
+- **gapsplit**
+  - idea: Solve a QP (or MIQP for non-convex models) per sample to split the largest gap in a chosen reaction's range.
+  - target distribution: Coverage, not uniform
+  - implementation: Python (cobrapy) and MATLAB. https://github.com/jensenlab/gapsplit; the README also gives 'pip install gapsplit'
+  - last release or commit: No GitHub releases; 31 commits
+  - licence: Not identified
+  - usable from python 312: Probably, with Gurobi or another QP solver; not tested
+  - largest metabolic model shown: iND750 in its own paper; Recon 2 when used as the baseline for BOSampler
+  - verdict for this case: Only for finding extreme flux states. It accepts integer models, so loopless use is possible in principle, but I found no human loopless run.
+- **Projection after sampling (CycleFreeFlux, cobrapy loopless_solution, ThermOptFlux)**
+  - idea: For each sample, lower internal fluxes while keeping exchange fluxes until no cycle is left.
+  - target distribution: Not uniform
+  - implementation: cobrapy loopless_solution, https://github.com/opencobra/cobrapy; the original CycleFreeFlux is in R
+  - licence: LGPL/GPL (cobrapy)
+  - usable from python 312: Yes, through cobrapy
+  - largest metabolic model shown: No published run on human-model samples found; the cost is one LP per sample
+  - verdict for this case: Good for one flux vector and as a loop detector. Not valid for histograms or for testing one condition against another.
+- **cobrapy 'chrr' sampler (hopsy wrapper)**
+  - idea: Coordinate hit-and-run with rounding, called from cobrapy.
+  - target distribution: By my reading of the code, uniform over separate forward and reverse variables, so net fluxes are not uniform
+  - implementation: pip install cobra[chrr]. https://github.com/opencobra/cobrapy
+  - last release or commit: Added in 0.32.0, 10 August 2026
+  - licence: LGPL/GPL
+  - usable from python 312: Yes
+  - largest metabolic model shown: e_coli_core in its pull request
+  - verdict for this case: Test on a toy reversible reaction first. Rounding and sampling net fluxes directly (PolyRound with hopsy, or dingo) avoids the issue.
+- **dingo-stats**
+  - idea: Compare FVA with and without loops, switch off the loop reactions, then sample; also offers per-sample loop correction.
+  - target distribution: Uniform over the edited polytope; the per-sample correction is documented as not uniform
+  - implementation: https://github.com/SotirisTouliopoulos/dingo-stats/
+  - licence: Not checked
+  - usable from python 312: Python package; 3.12 not verified
+  - largest metabolic model shown: E. coli core only
+  - verdict for this case: A clear worked example of the pre-sampling recipe, not evidence that it scales.
+- **RAVEN randomSampling**
+  - idea: Solve LPs with random objectives after replacing the largest bounds with infinity, so loop reactions show up as unbounded and are excluded.
+  - target distribution: Corner points of the polytope, not uniform
+  - implementation: MATLAB. https://github.com/SysBioChalmers/RAVEN
+  - last release or commit: Human-GEM sampling failure reported fixed in February 2024
+  - licence: Not checked
+  - usable from python 312: No
+  - largest metabolic model shown: Human-GEM 1.12.0, which first returned no samples and was later reported fixed
+  - verdict for this case: Common in Human-GEM work, but not usable here and not a probability sample.
+- **pyTFA / matTFA**
+  - idea: Add free-energy variables and integer direction variables. To sample, fix the directions of one solution, drop the integers, then run OptGP or ACHR.
+  - target distribution: Approximate sampling inside one direction pattern only
+  - implementation: https://github.com/EPFL-LCSB/pytfa (Python) and https://github.com/EPFL-LCSB/matTFA (MATLAB with CPLEX)
+  - last release or commit: pyTFA 0.9.4 on PyPI, 27 June 2022
+  - licence: Apache-2.0 (pyTFA), GPL-3.0 (matTFA)
+  - usable from python 312: Doubtful. It lists Python versions only up to 3.8; not tested.
+  - largest metabolic model shown: iJO1366 (E. coli) in the sampling tutorial
+  - verdict for this case: Not suitable: it ignores every other feasible direction pattern.
+- **Minimum-norm QP (no sampling)**
+  - idea: Compute the single flux vector with the smallest Euclidean norm for each condition.
+  - target distribution: A single point, not a distribution
+  - implementation: Any QP solver, applied to the model's constraints
+  - usable from python 312: Yes
+  - largest metabolic model shown: Whole-body models with over 80,000 reactions
+  - verdict for this case: Practical choice for whole-body models, where I found no loopless sampling.
+
+### Claims
+
+- **The most complete loopless pipeline (ThermOptCOBRA, which includes the ADSB-TOF sampler) cannot be run on Recon3D: listing the model's cycles was stopped after 7 days, still incomplete, and the authors say the later steps cannot yet be applied to such models.**
+  - kind: scaling
+  - value: 61,592 cycles listed in 7 days for Recon3D, incomplete
+  - criterion: Completion of cycle listing (opt = 0 means incomplete); sampling was never reached
+  - hardware: Single workstation; the companion iScience paper used an Intel i7-10700 with 32 GB RAM
+  - model and dimension: Recon3D, with 2,409 reactions in cycles; also Recon1 (958) and Yeast9 (460)
+  - source title: Protocol for thermodynamically optimal construction and analysis of metabolic networks using ThermOptCOBRA
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13675701/
+  - year: 2026
+  - source type: peer_reviewed
+  - quote: The ThermOptEnumerator runs on Recon1, Recon3D, and Yeast9 returned 51,193, 61,592, and 20,848 TICs respectively before the 7-day wall-clock limit was reached, all with opt = 0 (incomplete). Hence, downstream stages of this protocol cannot yet be applied to such models.
+  - read full text: True
+  - confidence: high
+  - caveat: MATLAB and Gurobi only. The counts of reactions in cycles come from the companion paper (PMC12329557). Full cycle listing is specific to this pipeline; plain ADSB does not need it.
+- **Passing convergence checks does not protect a two-condition comparison from loops. In a 2026 study that sampled extracted models with CHRR, two highlighted medians were near ±480 while the loopless ranges of those reactions were within about ±5.**
+  - kind: pitfall
+  - value: Medians 480.01 and −479.20; loopless ranges −1.82 to 3.54 and −1.23 to 5.06
+  - criterion: Split R-hat < 1.01 and ESS > 400 per reaction, 4 chains of 1,000 retained samples; all models passed
+  - hardware: Not stated in the text I read
+  - model and dimension: Context-specific models extracted from HaeconGEM (11,873 reactions, built from Human-GEM and WormGEM). Rounded dimension 14 to 44, which I derived from the reported thinning of 8d² = 1,568 to 15,488
+  - source title: Transcriptome-Based, Genome-Scale Metabolic Modeling of Haemonchus contortus during Development and between Sexes
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13774483/
+  - year: 2026
+  - source type: peer_reviewed
+  - quote: the L4f medians for MAR04855 and MAR04922 fell outside their loopless intervals: 480.01 versus −1.82 to 3.54 and −479.20 versus −1.23 to 5.06 model flux units, respectively. Their large sampled magnitudes therefore cannot be interpreted as increased physiological transport capacity
+  - read full text: True
+  - confidence: high
+  - caveat: This is a nematode model that uses Human-GEM reaction identifiers, and the sampled polytopes are far smaller than Recon3D. The text names only these two reactions; I did not open Table S6 with the full list.
+- **Removing loops afterwards by projecting each sample is not statistically valid for densities or for comparing conditions. The authors of a projection tool say so themselves.**
+  - kind: pitfall
+  - criterion: Stated by the authors; the size of the bias was not measured
+  - source title: Protocol for thermodynamically optimal construction and analysis of metabolic networks using ThermOptCOBRA
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13675701/
+  - year: 2026
+  - source type: peer_reviewed
+  - quote: Post-processing projection with ThermOptFlux breaks the uniform-sampling guarantee of native loopless sampling [...] Differential analysis: Comparing conditions where projection bias could mimic biological differences.
+  - read full text: True
+  - confidence: high
+  - caveat: They still accept projection for loop-free point estimates and for reactions outside any cycle. The dingo-stats documentation and arXiv 2603.29546 also say projected samples are not uniform.
+- **BOSampler 0.1.0 is the only Python tool I found that has been run on a loopless human genome-scale model, and its own code comments say about 300 attempts yield one accepted sample there.**
+  - kind: scaling
+  - value: about 1 accepted sample per 300 attempts
+  - criterion: Accepted samples per attempt; no ESS or R-hat. The tool targets coverage of each flux range, not a uniform density
+  - hardware: Not stated
+  - model and dimension: Recon 2, 7,324 reactions, 3,842 of them cyclic; active dimension not stated
+  - authors own method: True
+  - source title: BOSampler source code, bosampler/run.py
+  - source url: https://raw.githubusercontent.com/marouenbg/bosampler/main/bosampler/run.py
+  - year: 2026
+  - source type: repo
+  - quote: for regimes like recon2-loopless where the oracle rejects most blends (teleport across sign-pattern modes) and 300 attempts deliver ~1 sample
+  - read full text: True
+  - confidence: medium
+  - caveat: This is a code comment by the tool's author, not a publication, and I did not find the manuscript. Loopless mode needs Gurobi and a starting pool from loopless FVA. The count of 3,842 comes from the same contributor's cobrapy pull requests.
+- **The largest loopless sampling run on a human model that I found has 3,006 reactions. There, ADSB drew 10,000 samples in 1,056 s, against 8,456 s for the older convex sampler gpSampler.**
+  - kind: speed
+  - value: 1,056 s vs 8,456 s for 10,000 samples
+  - criterion: Raw samples, not effective samples; no convergence diagnostic reported; not stated whether preparation time is included
+  - hardware: Not stated; MATLAB R2022b
+  - model and dimension: iEC3006 endothelial model derived from Recon 1: 3,006 reactions, 2,114 metabolites; polytope dimension not given
+  - authors own method: True
+  - source title: Integrating Genome-Scale Metabolic Models with Patient Plasma Metabolome to Study Endothelial Metabolism In Situ
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC11121795/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: while for the iEC3006 model, the sampling times were 8456 and 1056 for gpSampler and ADSB.
+  - read full text: True
+  - confidence: medium
+  - caveat: One co-author is also an ADSB author, and gpSampler is an old, slow comparator. On the E. coli core model ADSB was slower (72 s vs 45 s). The paper asserts uniform sampling, which the ADSB paper does not guarantee at this size.
+- **Even the best loopless sampler has no guarantee of being uniform on genome-scale models, according to its own authors.**
+  - kind: accuracy
+  - criterion: Theoretical condition: all reactions must be able to carry flux at once without a loop
+  - model and dimension: Large models tested, up to iMM904 (1,577 reactions)
+  - source title: LooplessFluxSampler: an efficient toolbox for sampling the loopless flux solution space of metabolic models
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10763395/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: all reactions could not carry flux simultaneously without violating the loopless condition, and thus, there is no guarantee of convergence to the uniform distribution for the full model
+  - read full text: True
+  - confidence: high
+  - caveat: Convergence can still be checked with diagnostics for the reactions that do converge. The same paper calls CHRR the most consistent and efficient method for the ordinary, loop-allowing flux space.
+- **About a fifth of the internal reactions of Human-GEM can take part in an internal cycle, and forbidding loops often narrows their flux range more than tenfold.**
+  - kind: other
+  - value: 2,273 of 11,274 internal reactions (20.2%)
+  - criterion: LP-based cycle test and loopless FVA; an FBA/FVA study with no sampling
+  - hardware: Not found in the text; Python 3.11, COBRApy 0.29.1 and the free HiGHS solver
+  - model and dimension: Human-GEM, 11,274 internal reactions
+  - source title: Thermodynamic Quality Control Reshapes Spatially Resolved Metabolic Flux Predictions in Prostate Cancer
+  - source url: https://www.biorxiv.org/content/biorxiv/early/2026/10/21/2026.06.25.734531.source.xml
+  - year: 2026
+  - source type: preprint
+  - quote: Of the 11,274 internal reactions of Human-GEM, 2,273 (20.2%) can participate in a TIC [...] For TIC-participating reactions, loopless ranges were often more than an order of magnitude narrower than standard FVA ranges
+  - read full text: True
+  - confidence: medium
+  - caveat: Preprint. Summed over all reactions, the loop law removed only 4.0–20.1% of the FVA span. Counts differ by model and definition: 2,409 reactions in Recon3D (PMC12329557) and 3,842 of 7,324 in Recon 2.05 (cobrapy).
+- **In uniform samples, loops form the widest directions of the flux space, their width is set by the arbitrary flux bound, and they can make the sampling problem severely ill-conditioned.**
+  - kind: convergence
+  - value: No slow-down factor reported
+  - criterion: Principal components of 100,000 sampled configurations before and after loop correction; mixing time was not compared
+  - hardware: Not stated
+  - model and dimension: E. coli iJR904, 666 reactions after reduction, dimension 233, bounds of 10^3
+  - source title: The free lunch of a scale-free metabolism (published as Phys Rev E 95:062419)
+  - source url: https://arxiv.org/html/1703.00853v1
+  - year: 2017
+  - source type: preprint
+  - quote: ill-conditioning (that can be severe exactly because of thermodynamic unfeasibilities) [...] here the largest eigenvalues for the uniform sampling correspond to unfeasible cycles that desapper after thermodynamic correction
+  - read full text: True
+  - confidence: medium
+  - caveat: Bacterial model. The corrected samples were obtained by projection, so they are not uniform over the loopless space. The effect on mixing is stated, not measured, and I found no measurement for a human model.
+- **Exact loopless FVA did not finish on Recon 2. Capping each solve at 4 seconds gave loopless flux values for the whole model in about one hour, with about 56% of them proven optimal.**
+  - kind: speed
+  - value: about 1 h for 14,648 solves with a 4 s cap; uncapped runs went 1.5-8.5 h without returning
+  - criterion: Solver proof of optimality per reaction and direction; not a sampling measure
+  - hardware: 8 processes, CPU not stated; the BOSampler driver by the same author reports 68 min on 8 x 2 cores
+  - model and dimension: Recon 2, 7,324 reactions, 3,842 cyclic
+  - authors own method: True
+  - source title: cobrapy pull request #1484: time_limit and accept_incumbent for flux_variability_analysis
+  - source url: https://github.com/opencobra/cobrapy/pull/1484
+  - year: 2026
+  - source type: issue
+  - quote: individual proven-optimality solves routinely exceed 120 s with an unbounded MIP gap, and three uncapped attempts ran 1.5-8.5 h without returning
+  - read full text: True
+  - confidence: medium
+  - caveat: Closed without merging, so this option is not in released cobrapy. Unproven maxima are under-estimates; using them as hard bounds would cut feasible flux. Localised loopless constraints (Chan et al., arXiv 1711.04084, MATLAB) finished a 14,031-reaction community model in about 1.8 h of CPU, but it had only 520 cyclic reactions.
+- **cobrapy 0.31 and later can list every cycle-capable reaction in seconds, but on Recon 2.05 its Fast-SNP loopless method needed about 17 minutes of set-up before any optimisation.**
+  - kind: software_status
+  - value: 9.9 s to list 3,842 cyclic reactions; 1,025.9 s total set-up
+  - criterion: Wall time to build the loopless model, with no optimisation included
+  - hardware: Not stated
+  - model and dimension: Recon 2.05, 7,324 reactions
+  - authors own method: True
+  - source title: cobrapy pull request #1483: add method="potentials" to add_loopless
+  - source url: https://github.com/opencobra/cobrapy/pull/1483
+  - year: 2026
+  - source type: issue
+  - quote: Table under Motivation: find_cyclic_reactions | 9.9 s | 1%; nullspace_fast_snp | 1000.6 s | 98%; total | 1025.9 s
+  - read full text: True
+  - confidence: medium
+  - caveat: Timings come from the contributor of a faster set-up (24.8 s), which was still in an open pull request (#1472) when I looked. The 0.31.0 release notes confirm find_cyclic_reactions and the Fast-SNP option. The newest release I saw was 0.32.1 (11 August 2026).
+- **cobrapy's new 'chrr' sampler (0.32.0) appears to sample forward and reverse fluxes as separate variables. That would add a trivial loop for every reversible reaction and make net fluxes non-uniform.**
+  - kind: pitfall
+  - criterion: My reading of the source code plus a maintainer's comment; not tested numerically
+  - model and dimension: Any model with reversible reactions; the pull request tested only e_coli_core
+  - source title: cobrapy issue #861: While flux-sampling, reverse fluxes are always 0
+  - source url: https://github.com/opencobra/cobrapy/issues/861
+  - year: 2019
+  - source type: issue
+  - quote: The caveats will be slower sampling and convergence and the fact that you are now sampling from the irreversible space which is not necessarily uniform sampling from the reversible space.
+  - read full text: True
+  - confidence: medium
+  - caveat: The 2019 quote describes sampling the split variables in general. That 'chrr' does this is my inference from hopsy.py, which bounds every forward and reverse variable and returns their difference. The release note says it is guaranteed uniform. Quick test: with one reversible reaction, the net-flux histogram should be flat; a peak at zero confirms the problem.
+- **A 2026 methods text recommends handling loops before sampling: run loopless FVA, use its ranges as the model's bounds, sample, then check whether loops remain.**
+  - kind: recommendation
+  - criterion: Advice, with no benchmark
+  - source title: Sampling from the Solution Space and Metabolic Environments of Genome-Scale Metabolic Models
+  - source url: https://arxiv.org/pdf/2603.29546
+  - year: 2026
+  - source type: preprint
+  - quote: A much easier approach is to apply a loopless Flux Variability Analysis (FVA) [...] and apply its findings as lower and upper bounds of your model. Then you can apply sampling and check whether your resulting samples are loopy or not.
+  - read full text: True
+  - confidence: medium
+  - caveat: The authors give no timing or human-model evidence. My additions: tightened bounds cannot express the loop law, so some loops can remain, and both conditions need the same treatment with FVA repeated for each.
+- **PTA, the Python option that samples thermodynamically feasible fluxes directly, took about one day per condition on E. coli models of up to 880 reactions.**
+  - kind: speed
+  - value: about 1 day of sampling per condition
+  - criterion: PSRF and effective sample size on reaction energies; preparation (under 5 minutes) reported separately
+  - hardware: Not stated in the text I read; uses Gurobi
+  - model and dimension: E. coli iML1515-CAN, 881-883 reactions and 500-503 metabolites
+  - source title: Probabilistic thermodynamic analysis of metabolic networks
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC8479673/
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: Here, we successfully analyzed models with up to 880 reactions. For each condition, enumeration of internal EFMs and solution of PMO required less than five minutes, while sampling took approximately one day.
+  - read full text: True
+  - confidence: high
+  - caveat: It samples from a thermodynamic prior, not uniformly over fluxes, and needs free-energy estimates. The authors warn that the cost may grow exponentially with size.
+- **ADSB's default loop check misses some loops: up to 18 active loops were found in its samples. The corrected version, ADSB-TOF, left none and sampled about 51 times faster than an exact LP check.**
+  - kind: accuracy
+  - value: up to 18 active loops; about 51x faster than the LP check
+  - criterion: 10,000 raw samples, thinning 100, first 1,000 discarded; no ESS. The 51x covers the sampling phase only, not preparation
+  - hardware: Intel i7-10700, 32 GB RAM, MATLAB 2022b, Gurobi 9.1.2
+  - model and dimension: Five models of 95 to 1,944 reactions; the 18 loops were in the 1,944-reaction Brevibacillus brevis model (2,238 cycles)
+  - authors own method: True
+  - source title: ThermOptCobra: Thermodynamically optimal construction and analysis of metabolic networks for reliable phenotype predictions
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12329557/
+  - year: 2025
+  - source type: peer_reviewed
+  - quote: Upon analyzing the samples generated for this model using the ADSB sampler, we identified a maximum of 18 active loops in the samples [...] ADSB-TOF is, on average, approximately 51 times faster than ADSB-LP during the sampling phase
+  - read full text: True
+  - confidence: high
+  - caveat: Comparison by the authors of ADSB-TOF, with no human model. Against plain ADSB the speed is similar on several models, for example 131.6 vs 184.3 on iMM904 (Table 3, units not stated).
+- **Coverage samplers reach the ends of each flux range quickly, but their points are not draws from a uniform distribution, so they suit exploration and not densities or two-condition tests.**
+  - kind: accuracy
+  - value: Recon 2, 120 s per method: mean remaining gap 0.0392 (BOSampler) vs 0.1430 (gapsplit)
+  - criterion: Mean largest gap per reaction at equal wall time; not ESS. The FVA that supplies the starting pool is not mentioned as included
+  - hardware: Not stated
+  - model and dimension: Recon 2, 7,324 reactions, loops allowed
+  - authors own method: True
+  - source title: BOSampler source code, bosampler/interpolate.py
+  - source url: https://raw.githubusercontent.com/marouenbg/bosampler/main/bosampler/interpolate.py
+  - year: 2026
+  - source type: repo
+  - quote: Recon2 7324 0.1430 0.0392 73% [...] Every sample lies in conv(pool), so the seed's hull is a hard ceiling on reach.
+  - read full text: True
+  - confidence: medium
+  - caveat: Self-reported by the BOSampler author. That the points are not uniform is my conclusion from the design. A 2015 paper (PLoS ONE, 10.1371/journal.pone.0122670) warns that sampling by interpolating LP corner points gives wrong results even for simple hypercubes.
+- **Against the older loopless sampler ll-ACHRB, ADSB was about 4 times more efficient per effective sample on the E. coli core model and about 1,000 times on a 1,577-reaction yeast model.**
+  - kind: speed
+  - value: about 4x to 1,000x less running time per effective sample
+  - criterion: Running time divided by average effective sample size; 200,000 points, 100 steps per point, first 20,000 discarded; unclear whether preparation is included
+  - hardware: Virtual machine with 16 CPUs and 64 GB RAM, MATLAB
+  - model and dimension: E. coli core up to iMM904 (1,577 reactions); dimensions are in a supplement I could not open
+  - authors own method: True
+  - source title: LooplessFluxSampler: an efficient toolbox for sampling the loopless flux solution space of metabolic models
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10763395/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: ADSB displayed from an approximately 4-fold increased average computational performance in the small E. coli core model, up to an approx. 1000-fold increased performance in the large iMM904 model when compared to ll-ACHRB
+  - read full text: True
+  - confidence: high
+  - caveat: Comparison by the authors of ADSB. ll-ACHRB is a weak, non-uniform baseline, so this says nothing about speed against modern convex samplers on human models.
+- **Exact projection of samples onto the loopless space is also slow. The original method needed about 4.5 s per sample on a 554-reaction model and failed on the human reconstruction.**
+  - kind: speed
+  - value: about 4.5 s per sample (MILP) or 16.9 s (MIQP)
+  - criterion: Post-processing time per raw sample; the sampling itself (2,000 points in 1 h) is not included
+  - hardware: Intel Core i7-920, 12 GB RAM, MATLAB 2009b with CPLEX, parallel toolbox
+  - model and dimension: H. pylori iIT341, 554 reactions; largest success iJR904 with 1,075 reactions; Human Recon 1 (3,742 reactions) failed
+  - source title: Elimination of Thermodynamically Infeasible Loops in Steady-State Metabolic Models
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC3030201/
+  - year: 2011
+  - source type: peer_reviewed
+  - quote: and the human reconstruction could not be sampled as described in the Materials and Methods section, due to scaling issues.
+  - read full text: True
+  - confidence: high
+  - caveat: Old hardware and solver. At that rate 20,000 samples would take about 25 h (my arithmetic). The later CycleFreeFlux method needs only one LP per sample, so it is much cheaper, but it is not uniform either.
+- **At whole-body scale (over 80,000 reactions), the published approach computes one minimum-Euclidean-norm flux vector instead of sampling.**
+  - kind: recommendation
+  - value: over 80,000 reactions
+  - criterion: Single QP solution; no sampling
+  - model and dimension: Harvey and Harvetta whole-body models
+  - source title: Personalized whole-body models integrate metabolism, physiology, and the gut microbiome
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC7285886/
+  - year: 2020
+  - source type: peer_reviewed
+  - quote: minimizing the Euclidean norm to obtain a unique steady-state basal metabolic flux vector
+  - read full text: True
+  - confidence: medium
+  - caveat: I searched the full text for the relevant terms and did not read all of it. The result is one point, not a distribution. A minimum-norm vector is loop-free if a loop-free solution exists within the bounds (argued in arXiv 1902.07129). I found no loopless sampling run at this size.
+
+### Disagreements
+
+- Quality of ADSB: a 2025 review (PMC13395249) calls LooplessFluxSampler 'an excellent choice' and comparable in speed to the fastest algorithms. Its own authors give no uniformity guarantee on large models, ThermOptCOBRA found up to 18 active loops in its samples, and arXiv 2603.29546 says applying such tools to genome-scale models is 'still not completely straightforward'.
+- Uniformity on a human model: the iEC3006 study states that ADSB ensures uniform sampling of the space; the ADSB paper says there is no such guarantee for large models.
+- Projection after sampling: the ThermOptCOBRA paper (2025) says its bias may be less harmful than leaving loops in. The same authors' 2026 protocol says not to use projection for distribution shapes or for comparing conditions.
+- How many reactions sit in cycles: 20.2% of Human-GEM internal reactions (2026 preprint), 2,409 of 10,600 in Recon3D (about 23%, my arithmetic), and 3,842 of 7,324 in Recon 2.05 (about 52%). For Recon 1, a 2011 study found only 34 of 3,742 reactions changed by loopless FVA, while ThermOptCOBRA counts 958 in cycles. The definitions differ and I could not reconcile them.
+- Exact loopless FVA at human scale: it finished on Recon 1 in 111,163 s (about 31 h) in 2011, but did not return after up to 8.5 h on Recon 2 in 2026.
+- Which space cobrapy samples uniformly: the same maintainer said the irreversible (split) fluxes in issue #786 and the net-flux space in issue #861. The 0.32.0 release note calls the new 'chrr' sampler guaranteed uniform, while its code works on split variables.
+- Whether loops average out: the RAVEN documentation says they typically do with many samples, though not always. The CHRR study in PMC13774483 shows medians near ±480 after full convergence.
+
+### Open questions
+
+- How much does effective samples per second improve on Recon3D or Human-GEM after loop bounds are tightened? I found no measurement; it needs a local test with and without tightening.
+- How much loop flux remains in samples after bound tightening on a human model? Not reported anywhere I looked.
+- Does cobra[chrr] really give non-uniform net fluxes? A toy model with one reversible reaction would settle it in minutes.
+- How long does loopless FVA take on all of Human-GEM or Recon3D, and is the free HiGHS solver fast enough compared with Gurobi? The only Human-GEM study found covered 733 reactions, and I found no run time in it.
+- Would loopless FVA be feasible at about 80,000 reactions? I found no attempt.
+- Is there a BOSampler paper with ESS, acceptance rates or loopless results on Recon 2? Only code comments and a Zenodo dataset were found.
+
+### Sources failed
+
+- ll-ACHRB 2016 (Bioinformatics, 10.1093/bioinformatics/btw132): full text blocked, abstract only.
+- CycleFreeFlux 2015 (Bioinformatics, 10.1093/bioinformatics/btv096): abstract only.
+- Supplementary files of the ADSB paper (model dimensions and effective sample sizes): not accessible.
+- Table S6 of PMC13774483 (full list of medians against loopless ranges): not opened.
+- BOSampler manuscript: not found; only the repository and Zenodo record 23599595.
+- cobrapy pull request #1453 (CHRR): its ESS per second results are only in images, not readable.
+- Exa search: free rate limit reached. The arXiv search tool returned an error, then nothing, so arXiv coverage relies on general web search.
+- dingo-stats pyproject.toml: 404, so its version, licence and Python range were not checked.
+
+## find:hamiltonian-billiard
+
+### Summary
+
+For Recon3D or Human-GEM size, this angle favours constrained Riemannian Hamiltonian Monte Carlo (CRHMC). It works on the sparse S v = 0 form and needs neither rounding nor a null-space basis. The corrected C++ version in volesti (merged 28 October 2026) takes 14.3 s per effective sample on Recon3D (dimension d = 5,335, one thread, warm-up included). The MATLAB original takes 20.3 s, billiard-type sampling in dingo roughly 60 to 100 s, and hit-and-run with rounding and tuned thinning (CHRR) about 530 core-seconds. These figures come from different papers and CPUs, mostly from each method's own developers.
+
+For reduced models up to about Recon2 size (d about 2,400), a billiard walk after rounding is at least as good: in the only shared test I found, it finished four to seven times sooner than CRHMC with enough burn-in.
+
+Three cautions. First, pip cannot install CRHMC. Without MATLAB it exists only as C++ headers on volesti's develop branch and needs its own Python binding. dingo has a wheel for Python 3.10 only; on Python 3.12, hopsy offers CHRR. Second, CRHMC has a Metropolis correction but documented residual bias: use the unweighted barrier (not the default), long burn-in and frozen adaptation, and check marginals against a second sampler. Third, another group measured CRHMC 38 to 4,600 times slower than published across ten models, so time it on the real model first.
+
+No study samples a whole-body model. The nearest case is 16 unconnected copies of Recon1 (59,856 reactions, d = 14,896), about 7 h with CRHMC on one core. I found no independent comparison of CRHMC, billiard walk and CHRR together, and no GPU version.
+
+### Methods
+
+- **CRHMC in C++ (volesti)**
+  - idea: Hamiltonian walk whose metric comes from the log-barrier of the bounds, so steps adapt to the local shape while S v = 0 stays sparse. Implicit midpoint steps followed by a Metropolis accept/reject test. One core can advance four chains in one vectorised batch.
+  - target distribution: Uniform or log-concave on {S v = 0, lb <= v <= ub}; small residual bias is possible (see the claims on the barrier, burn-in and reversibility)
+  - implementation: volesti, develop branch at or after 28 October 2026: https://github.com/GeomScale/volesti . Ready-made C++ wrapper: relvol/crhmc_chains.hpp in https://github.com/GeomScale/DynamicVolumeUpdates
+  - last release or commit: CRHMC fixes merged to develop on 28 October 2026; last release v1.2.0 (4 April 2025) does not contain them
+  - licence: LGPL-3.0
+  - usable from python 312: Not by pip. C++17 headers built with CMake; needs its own pybind11 module or a command-line program. I did not build or run it.
+  - largest metabolic model shown: Recon3D (d = 5,335; also a short run on the 10,600-reaction BiGG version) and 16 unconnected copies of Recon1 (59,856 reactions, d = 14,896)
+  - verdict for this case: First choice for Recon3D / Human-GEM size, and the only method here with any evidence near whole-body size. Settings to use: unweighted barrier (set DynamicWeight = false on the problem options after building the problem and before building the walk, as the wrapper does), four chains per core, long burn-in, then disable_adaptive(). Time it and check marginals on the real model first.
+- **CRHMC in MATLAB (PolytopeSamplerMatlab; option RHMC of the COBRA Toolbox)**
+  - idea: Original implementation of the same method.
+  - target distribution: Uniform or log-concave, Metropolis-filtered; adaptation is not frozen by default
+  - implementation: https://github.com/ConstrainedSampler/PolytopeSamplerMatlab ; COBRA Toolbox sampleCbModel with samplerName 'RHMC'
+  - last release or commit: last push 5 October 2024
+  - licence: GPL-3.0
+  - usable from python 312: No. Needs MATLAB; Octave is not mentioned in the README or the COBRA documentation.
+  - largest metabolic model shown: Recon3 (13,543 variables, d = 5,335)
+  - verdict for this case: Not usable here. It serves only as the reference the C++ version was checked against.
+- **n-BHMC (barrier HMC with an added reversibility check)**
+  - idea: Like CRHMC, plus a step that verifies the numerical integrator is reversible before accepting.
+  - target distribution: Uniform or log-concave; the authors claim it removes CRHMC's asymptotic bias
+  - implementation: MATLAB code: https://github.com/maxencenoble/barrier-hamiltonian-monte-carlo
+  - last release or commit: not checked
+  - licence: not checked
+  - usable from python 312: No (MATLAB)
+  - largest metabolic model shown: Recon1 (3,742 columns)
+  - verdict for this case: Not usable here. Its value is the warning about CRHMC's bias and speed.
+- **MMCS, multiphase Monte Carlo sampling (dingo)**
+  - idea: Billiard walk run in phases; each phase re-rounds the polytope from its own samples and stops on effective sample size and R-hat.
+  - target distribution: Uniform on the full-dimensional polytope
+  - implementation: dingo: https://github.com/GeomScale/dingo ; PyPI package dingo-walk
+  - last release or commit: dingo-walk 0.1.6 (9 April 2025); repository updated 22 May 2026
+  - licence: LGPL-3.0
+  - usable from python 312: No wheel for 3.12. Use a separate Python 3.10 environment (cp310 wheel) or build dingo's Docker image.
+  - largest metabolic model shown: Recon3D (d = 5,335): 28.6 h in 2021, under 16 h in 2024, for an effective sample size of 1,000
+  - verdict for this case: Good for the reduced model and as the second sampler for cross-checks. Slower than CRHMC at Recon3D size. It works on dense matrices, which makes whole-body models impractical (my inference). Set opt_percentage to 0 first.
+- **Billiard walk after rounding (dingo 'BWR', or volestipy)**
+  - idea: Round once with PolyRound or by sampling, then run the reflecting billiard walk.
+  - target distribution: Uniform on the full-dimensional polytope
+  - implementation: dingo (method billiard_walk) with PolyRound; or volestipy, https://github.com/GeomScale/volestipy (source build, not on PyPI)
+  - last release or commit: volestipy 0.1.0, updated 3 July 2026
+  - licence: LGPL-3.0
+  - usable from python 312: dingo: Python 3.10 environment or Docker. volestipy: states Python 3.8 or later but must be compiled; not tested by me.
+  - largest metabolic model shown: Recon3D (d = 5,335)
+  - verdict for this case: Strongest candidate for the reduced model. In the Recon2 raw logs it cost 0.08-0.18 s per effective sample once rounded, against mostly 0.5-2.3 s for CRHMC. One rounding can serve both conditions, because a linear change of variables keeps a uniform distribution uniform (my inference).
+- **CHRR with tuned thinning (hopsy)**
+  - idea: Coordinate hit-and-run after maximum-volume-ellipsoid rounding, keeping one point every d squared / 6 steps.
+  - target distribution: Uniform on the full-dimensional polytope
+  - implementation: hopsy with PolyRound: https://pypi.org/project/hopsy/
+  - last release or commit: hopsy 1.7.0 (25 February 2026)
+  - licence: MIT
+  - usable from python 312: Yes, pip wheel for CPython 3.12 on Linux x86_64
+  - largest metabolic model shown: Recon3D, BiGG version (10,600 reactions, d = 4,861): effective sample size 726 in 27 h with four chains
+  - verdict for this case: Easiest pip-installable step up from OptGPSampler for the reduced model, if thinning follows d squared / 6 and the run stops on effective sample size and R-hat. Slow at Recon3D size.
+- **Sparse barrier walks (PolytopeWalk: Dikin, Vaidya, John, Lee-Sidford)**
+  - idea: Local ellipsoid proposals on the sparse Ax = b form, with a Metropolis test.
+  - target distribution: Uniform
+  - implementation: PolytopeWalk: https://pypi.org/project/polytopewalk/
+  - last release or commit: 1.1.0 (30 June 2025)
+  - licence: MIT
+  - usable from python 312: Yes, pip wheel for CPython 3.12 on Linux x86_64
+  - largest metabolic model shown: none (tested on linear-programming instances and synthetic polytopes)
+  - verdict for this case: Worth a trial at most: it installs directly and keeps matrices sparse, but no metabolic model and no CRHMC comparison has been published.
+- **Reflective HMC for truncated log-concave densities**
+  - idea: Hamiltonian walk that reflects at the polytope facets.
+  - target distribution: Log-concave; tested with a Gaussian, not the uniform distribution
+  - implementation: volesti C++: https://github.com/GeomScale/volesti
+  - last release or commit: same as volesti
+  - licence: LGPL-3.0
+  - usable from python 312: HMC variants are exposed in dingo (Python 3.10 wheel only)
+  - largest metabolic model shown: Recon1 (d = 931): 120 s per effective sample
+  - verdict for this case: Not competitive for uniform flux sampling.
+- **Billiard Shake-and-Bake**
+  - idea: Billiard trajectories that record points on the facets.
+  - target distribution: Uniform on the boundary of the polytope, not its interior
+  - implementation: volesti commit 27e0880c (C++), linked from arXiv 2612.10874
+  - last release or commit: December 2026
+  - licence: LGPL-3.0
+  - usable from python 312: No binding found
+  - largest metabolic model shown: Recon3D (d = 4,861): 0.137 effective samples per second of kernel time, PolyRound time excluded
+  - verdict for this case: Wrong target distribution for this use.
+- **Relative-volume estimation (relvol)**
+  - idea: Measures what fraction of a flux polytope remains when one bound is tightened, using the billiard walk or CRHMC.
+  - target distribution: Not a flux sampler: returns one volume ratio
+  - implementation: https://github.com/GeomScale/DynamicVolumeUpdates (C++17 command-line program)
+  - last release or commit: last push 16 December 2026
+  - licence: LGPL-3.0
+  - usable from python 312: Only as an external program
+  - largest metabolic model shown: Recon2 (d = 2,430) and 16 unconnected copies of Recon1 (d = 14,896)
+  - verdict for this case: A complement, not a replacement: it quantifies how much one changed bound cuts off. Related inference: if one condition only tightens a bound of the other, samples of the looser condition that satisfy the tighter bound are already uniform samples of the tighter one, so one run can serve both unless the cut is extreme.
+
+### Claims
+
+- **The corrected C++ CRHMC in volesti (develop branch, merged 28 October 2026) takes 14.3 s per effective sample on Recon3D, 1.22 s on Recon2 and 0.227 s on Recon1, on one thread with warm-up included. The MATLAB original takes 20.3, 1.72 and 0.399 s in the same test.**
+  - kind: speed
+  - value: 14.3 s per effective sample on Recon3D (one chain, one thread)
+  - criterion: Effective samples (definition of effective sample size not stated), 25,000 raw points, burn-in and warm-up included, median of 3 seeds
+  - hardware: CPU not stated; single thread, simdLen 1
+  - model and dimension: Recon1 d = 931; Recon2 d = 2,430; Recon3D d = 5,335
+  - source title: volesti pull request #513: CRHMC: match PolytopeSamplerMatlab in step-size control, weight update, implicit midpoint and factorization reuse
+  - source url: https://github.com/GeomScale/volesti/pull/513
+  - year: 2026
+  - source type: repo
+  - quote: Seconds per effective sample (uniform sampling, 25000 points, burn-in/warm-up included, simdLen 1, single thread, median of 3 seeds) -- table row: Recon3 | 5335 | 98.3 | 14.3 | 20.3 (columns: model, dim, develop, this PR, MATLAB)
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Measured by the volesti maintainer who wrote the fix, with no reviewer. Barrier setting not stated. My arithmetic: 1,000 effective samples cost about 4 h on one thread, or 20-30 min on 8-12 independent chains if warm-up scales. The earlier volesti code took 98.3 s and accepted steps that had not converged, so do not use older volesti copies for CRHMC, including the October 2024 copy inside dingo.
+- **In the only test I found that ran both samplers in one program, a rounded billiard walk finished a Recon2 task in 3,702-4,645 s (up to 6,439 s with extra rounding passes), while CRHMC needed 25,200-26,100 s. CRHMC's answer settled only when burn-in was raised from 100,000 to 400,000 steps.**
+  - kind: convergence
+  - value: billiard walk about 4 to 7 times faster than CRHMC in total time on Recon2
+  - criterion: Time to estimate one relative volume (cut at relative depth 10^-3, tolerance 0.1) with four chains, R-hat below 1.05 and a target effective sample size for one yes/no indicator, not the minimum over all fluxes. Rounding and burn-in included; model simplification (393-395 s) excluded.
+  - hardware: One performance core of an Intel i7-13700 per run
+  - model and dimension: Recon2, 7,440 reactions, d = 2,430 with 5,533 facets
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes
+  - source url: https://hal.science/hal-05894347/document
+  - year: 2026
+  - source type: preprint
+  - quote: CRHMC with 10^5 burn-in steps gives −4.49, −4.23; with 4 · 10^5 it gives −4.11, −4.10 in 25200–26100 s.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: The authors develop the billiard walk. Their billiard mean is -4.12 ± 0.18, a spread they say exceeds the requested tolerance. From their raw logs (https://github.com/GeomScale/DynamicVolumeUpdates/tree/main/results/scale) I computed 0.08-0.18 s per effective sample for the billiard walk once rounded and mostly 0.5-2.3 s for CRHMC once burnt in; rounding itself took about 920-3,900 s.
+- **CHRR with thinning tuned to about d squared / 6 reached an effective sample size of 726 on Recon3D in 27 h with four parallel chains. That is 0.0075 effective samples per second, or roughly 530 core-seconds each.**
+  - kind: speed
+  - value: 0.0075 effective samples per second with four chains (about 133 s of wall-clock time each)
+  - criterion: Minimum effective sample size over all fluxes and rank-normalised R-hat (about 1.01); rounding time excluded
+  - hardware: AMD Ryzen 9 5950X, four parallel chains
+  - model and dimension: Recon3D (BiGG), 10,600 reactions, d = 4,861, thinning about 3,938,220
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance
+  - source url: https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1011378
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: Using four parallel chains, this setup results in an ESS of 726
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: About 37 times the per-core cost of the C++ CRHMC figure, but that ratio joins two sources with different CPUs, dimensions (4,861 and 5,335) and estimators. The present baseline (20,000 draws at thinning 500 = 10^7 steps) would equal only two or three draws under this rule; OptGPSampler is a different algorithm, so take that as indicative.
+- **Without MATLAB, a correct CRHMC exists today only as C++ headers on volesti's develop branch. The last release (v1.2.0, April 2025) predates the fixes, I found no Python binding, and the maintainers describe one as future work.**
+  - kind: software_status
+  - source title: dingo pull request #144, maintainer comment of 16 December 2026
+  - source url: https://github.com/GeomScale/dingo/pull/144
+  - year: 2026
+  - source type: repo
+  - quote: needs no Matlab. I think I would be sensible to add it to volesti. Then we can write binding for dingo.
+  - read full text: True
+  - confidence: high
+  - caveat: The closest starting point for a binding is relvol/crhmc_chains.hpp in GeomScale/DynamicVolumeUpdates (LGPL-3.0): it runs four chains, freezes adaptation after burn-in and returns points in the original coordinates. I read it but did not build it. PolytopeSamplerMatlab and the COBRA Toolbox RHMC option need MATLAB, and neither mentions Octave. The Octave package ovolesti is in 'early development' and has no CRHMC. A 2023 volesti pull request (#281) already planned 'to later expose it in dingo'; that has not happened.
+- **On Python 3.12, pip can install hopsy 1.7.0 (CHRR and other walks) and PolytopeWalk 1.1.0 (sparse barrier walks), but neither contains CRHMC or a billiard walk. dingo-walk 0.1.6, which has the billiard walk and MMCS, ships one wheel, for Python 3.10.**
+  - kind: software_status
+  - value: hopsy 1.7.0 (25 Feb 2026), PolytopeWalk 1.1.0 (30 Jun 2025), dingo-walk 0.1.6 (9 Apr 2025)
+  - source title: PyPI file list of dingo-walk 0.1.6
+  - source url: https://pypi.org/pypi/dingo-walk/0.1.6/json
+  - year: 2025
+  - source type: docs
+  - quote: dingo_walk-0.1.6-cp310-cp310-manylinux_2_35_x86_64.whl
+  - read full text: True
+  - confidence: high
+  - caveat: Also read: hopsy-1.7.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (https://pypi.org/pypi/hopsy/1.7.0/json) and polytopewalk-1.1.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (https://pypi.org/pypi/polytopewalk/1.1.0/json). dingo's README still says 'Python version should be 3.8.x'; a source build needs Boost, lpsolve and SuiteSparse, and there is a Dockerfile. I installed nothing.
+- **Use CRHMC with the unweighted barrier. On e_coli_core the default weighted barrier overestimated a 0.28 % tail probability by about 13 % on the sparse form and 82 % on the dense form, while the unweighted barrier was 0.7 % off on the sparse form.**
+  - kind: recommendation
+  - value: +13 % (sparse) and +82 % (dense) with the weighted barrier; +0.7 % (sparse) unweighted
+  - criterion: Probability that one flux falls below a bound, against 2,000,000 direct samples (0.0028365)
+  - hardware: AMD Ryzen AI 7 PRO 350 laptop
+  - model and dimension: e_coli_core, d = 24
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes (Appendix B.1)
+  - source url: https://hal.science/hal-05894347/document
+  - year: 2026
+  - source type: preprint
+  - quote: Use the unweighted barrier for metabolic models.
+  - read full text: True
+  - confidence: medium
+  - caveat: The percentages are my averages of the authors' raw logs (e15_sucdi_direct.txt and e15_b27_bisect.txt in results/laptop of GeomScale/DynamicVolumeUpdates), 2 to 5 seeds per setting; the standard error on the sparse form is about 5 points. Shown for one tail of one small model; the size at Recon3D scale is unknown. Weighted is the default in volesti ('cweight: 1 = weighted barrier, volesti's default') and in the MATLAB package.
+- **A second research group that followed the original protocol measured CRHMC 38 to about 4,600 times slower than published across the ten models both papers timed: 170.5 s per effective sample on iAF1260 (published 4.44) and 3,280 s on Recon1 (published 0.72).**
+  - kind: pitfall
+  - value: 3,280 s against 0.7184 s per effective sample on Recon1
+  - criterion: Total sampling time divided by effective sample size, 1,000 uniform samples, one-day limit, initial step size 0.01
+  - hardware: Not stated
+  - model and dimension: iAF1260 (2,382 columns) and Recon1 (3,742 columns)
+  - source title: Unbiased constrained sampling with Self-Concordant Barrier Hamiltonian Monte Carlo (Table 1)
+  - source url: https://ar5iv.labs.arxiv.org/html/2210.11925
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: Table 1 row: Recon1 | 3742 | 8717 | 3.740 | 3280 (columns: model, variables, nonzeros, n-BHMC, CRHMC)
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: The authors propose the competing method and state that the times 'are not of interest in themselves'. The small initial step size may explain part of the gap. Pull request #513 later timed the MATLAB code at 0.399 s on Recon1, close to the original. Read this as proof that settings matter, not as CRHMC's true speed.
+- **The largest metabolic case sampled by any method here is 16 unconnected copies of Recon1 (59,856 reactions, d = 14,896), which volesti's CRHMC handled in about 7 h on one core. I found no study that samples a real whole-body model.**
+  - kind: scaling
+  - value: about 7 h (25,310 s) at d = 14,896
+  - criterion: One relative volume at tolerance 0.1, four chains, R-hat below 1.05; presolve and burn-in included. About 2 s per effective sample of one indicator after burn-in (my calculation from the log).
+  - hardware: One performance core of an Intel i7-13700
+  - model and dimension: 16 x Recon1: 59,856 reactions, 39,472 variables after presolve, d = 14,896
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes (Section 5.7)
+  - source url: https://hal.science/hal-05894347/document
+  - year: 2026
+  - source type: preprint
+  - quote: Sparse CRHMC gives −4.18, −4.06 at d = 1862, −4.03 at d = 3724, and −4.15 at d = 14,896, with runtimes of about 50 minutes, 1.7 hours and 7 hours.
+  - read full text: True
+  - authors own method: False
+  - confidence: medium
+  - caveat: Unconnected copies are easier for sparse factorisation than organs that share blood compartments, so expect a real whole-body model to be slower. In the raw logs the first runs with 4, 16 and 64 copies crashed (exit code -11, a segmentation fault); 4 and 16 copies ran later, and I found no later 64-copy run (239,424 reactions). The largest non-metabolic case in the CRHMC paper, ken_18 (154,699 variables, d = 49,896), took 1,616 s per effective sample.
+- **volesti's CRHMC can advance four chains on one core in one vectorised batch. One raw log shows 28,064 chain steps on the 10,600-reaction Recon3D in 477 s with the unweighted barrier, or 17 ms per chain step, against about 75 ms in the single-chain setting of pull request #513.**
+  - kind: speed
+  - value: 17 ms per chain step (raw steps, not effective samples)
+  - criterion: Raw chain steps including presolve, warm-up and burn-in; only 800 points were recorded
+  - hardware: One core; Intel i7-13700 according to the preprint, not named in the log
+  - model and dimension: Recon3D (BiGG), 10,600 reactions, 5,835 metabolites
+  - source title: DynamicVolumeUpdates raw results, results/scale/s1_scale.csv
+  - source url: https://raw.githubusercontent.com/GeomScale/DynamicVolumeUpdates/main/results/scale/s1_scale.csv
+  - year: 2026
+  - source type: repo
+  - quote: Recon3D_BIOMASS_maintenance_f0.001.sfcase,hybrid,eps=0.1;Np=500;kp=10;sampler=crhmc;box=0,1,10600,5835,-0.2943710606,1,476.8260956,28064,0,800,0,nan
+  - read full text: True
+  - confidence: medium
+  - caveat: A single run that is not in the preprint, and no proof of convergence. If the 190 steps per effective sample of pull request #513 also hold here, the cost would be about 3 s per effective sample per core. That count was measured with one chain and an unstated barrier setting, so it must be measured again.
+- **CRHMC is Metropolis-corrected in both the paper and the code. By default, however, the MATLAB package never freezes its adaptation, and volesti also keeps adapting until disable_adaptive() is called, so the default chain is not a fixed Markov chain.**
+  - kind: accuracy
+  - source title: PolytopeSamplerMatlab source, code/module/Sampler.m
+  - source url: https://raw.githubusercontent.com/ConstrainedSampler/PolytopeSamplerMatlab/master/code/module/Sampler.m
+  - year: 2024
+  - source type: repo
+  - quote: o.prob = min(1, exp(o.H1-o.H2)) .* o.feasible;
+  - read full text: True
+  - confidence: high
+  - caveat: The default is in code/default_options.m: 'opts.freezeMCMCAfterSamples = +Inf;'. In volesti I read crhmc_walk.hpp (metropolis_filter = true by default; step size, weights and regulariser updated at every step while update_modules is true). The paper says the filter exists 'to ensure the distribution is correct'.
+- **A NeurIPS 2023 paper argues that the Metropolis filter does not fully remove CRHMC's bias, because the numerically solved implicit step is not guaranteed to be reversible.**
+  - kind: accuracy
+  - criterion: Visual comparison of a truncated Gaussian with its known target
+  - model and dimension: Hypercube and simplex with d = 5 and 10 only
+  - source title: Unbiased constrained sampling with Self-Concordant Barrier Hamiltonian Monte Carlo
+  - source url: https://ar5iv.labs.arxiv.org/html/2210.11925
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: In their setting, the numerical integrator is not guaranteed to be involutive, which results in an asymptotic bias that the MH filter cannot solve.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Shown only on toy shapes, not on a metabolic model, by authors of a rival method. volesti now rejects steps whose solver did not converge, but adds no reversibility check. The December 2026 relative-volume preprint also notes that with partial velocity refresh 'CRHMC's positions need not form a Markov chain, let alone a reversible one'.
+- **CRHMC needs no rounding and no null-space basis: it runs directly on the sparse equalities and bounds after a light presolve. It should not be given the dense full-dimensional form.**
+  - kind: other
+  - model and dimension: Recon2: 7,440 reactions reduced to 5,318 variables by the presolve
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space
+  - source url: https://ar5iv.labs.arxiv.org/html/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: It works even if the resulting feasible region is poorly conditioned.
+  - read full text: True
+  - confidence: high
+  - caveat: Confirmed by volesti's developers: CRHMC 'works directly on the equality-and-bound representation and so avoids a dense null-space basis' (https://hal.science/hal-05894347). Their logs show about 4 s of presolve on Recon2, against 393-395 s of simplification plus 920-3,900 s of rounding for the billiard walk. On dense, ill-conditioned 100-dimensional bodies they report steps 29-100 times more expensive. Skipping rounding does not remove the need for long burn-in.
+- **By default dingo samples only fluxes at 100 % of the optimal objective, whereas cobrapy's samplers use the whole space allowed by the constraints. Set opt_percentage to 0 before comparing the two or replacing one with the other.**
+  - kind: pitfall
+  - value: opt_percentage = 100 by default
+  - source title: dingo source, dingo/PolytopeSampler.py (develop branch)
+  - source url: https://raw.githubusercontent.com/GeomScale/dingo/develop/dingo/PolytopeSampler.py
+  - year: 2026
+  - source type: repo
+  - quote: consider solutions that give you at least a certain percentage of the optimal solution (default is to consider optimal solutions only)
+  - read full text: True
+  - confidence: high
+  - caveat: Read in the code, not run. MetabolicNetwork.py sets opt_percentage to 100, and get_polytope() adds the objective as an extra inequality. cobrapy's hr_sampler.py builds its problem from the model constraints and sets the objective to zero for warm-up. With a biomass or ATP objective the default changes the target distribution, not only the speed.
+- **In the original paper, MATLAB CRHMC took 31.1 s per effective sample on Recon3, 2.61 s on Recon2, 0.72 s on Recon1 and 4.44 s on iAF1260. Its advertised 1,000-fold gain over CHRR on Recon3 rests on a CHRR run with an effective sample size below 10.**
+  - kind: speed
+  - value: 31.114 s per effective sample on Recon3 (CHRR: 29,211 s, unreliable)
+  - criterion: Sampling time divided by the minimum effective sample size over coordinates; preprocessing time ignored; one-day limit
+  - hardware: Intel Xeon Platinum 8171M, 2.1 GHz, one core (Azure DS12 v2, 28 GB)
+  - model and dimension: iAF1260 d = 572; Recon1 d = 932; Recon2 d = 2,430; Recon3 d = 5,335 (13,543 variables)
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space (Table 1)
+  - source url: https://ar5iv.labs.arxiv.org/html/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: We note that CRHMC is 1000 times faster than CHRR on the latest metabolic network (Recon3). Sampling time with asterisk (*) indicates that the effective sample size is less than 10.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: The comparison was made by CRHMC's authors, before the CHRR thinning rule was published. Against tuned CHRR (about 530 core-seconds per effective sample) the gain is nearer 17-fold, across different CPUs (my arithmetic). iML1515 was not tested.
+- **In its 2021 paper, MMCS (dingo's multiphase billiard walk) reached 1,000 effective samples in 1.03e5 s (28.6 h) on Recon3D, 2.48e4 s on Recon2D, 8.09e3 s on Recon1, 4.65e3 s on iML1515 and 6.84e3 s on iAF1260.**
+  - kind: speed
+  - value: about 103 s per effective sample on Recon3D, rounding included
+  - criterion: Sum over phases of the minimum marginal effective sample size = 1,000, and PSRF below 1.1 for every marginal
+  - hardware: Intel Core i7-6700, 3.40 GHz, 32 GB RAM, sequential
+  - model and dimension: iAF1260 d = 516; iML1515 d = 633; Recon1 d = 931; Recon2D d = 2,430; Recon3D d = 5,335
+  - source title: Geometric algorithms for sampling the flux space of metabolic networks (Table 1)
+  - source url: https://ar5iv.labs.arxiv.org/html/2012.05503
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: Table 1 row: Recon3D | 8399 | 13543 | 5335 | 1.03e+05 | 1.44e+05 (2) (columns: model, metabolites, reactions, d, MMCS time in s, samples x walk length with number of phases)
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Old CPU and first version of the code; the 2024 dingo paper is faster. The hit-and-run baseline in the same table (3.20e5 s on Recon1) used thinning 8 d squared, about 48 times the value later recommended, so the gain over hit-and-run is overstated.
+- **The 2024 dingo paper samples Recon3D in under 16 h for 1,000 effective samples, that is below 58 s each. It finds rounding plus billiard walk fastest up to d = 5,335, but it never tested CRHMC.**
+  - kind: speed
+  - value: under 16 h for 1,000 effective samples on Recon3D
+  - criterion: Effective sample size 1,000 and PSRF of at most 1.1
+  - hardware: 'modest hardware'; not specified in the main text
+  - model and dimension: Recon3D, d = 5,335; seven models in all, d = 122 to 5,335
+  - source title: dingo: a Python package for metabolic flux sampling
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10997433/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: dingo can sample the latest version of the human metabolic network, the Recon3D model (Brunk et al. 2018), in less than 16 h, using modest hardware; while after 10 days, hopsy did not converge.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Made by dingo's authors. Per-model times are in a supplement I could not open. The 10-day failure of hopsy conflicts with the 27 h reported by hopsy's developers with tuned thinning, so its thinning was probably unsuitable (my inference).
+- **In the only direct test I found against the present baseline sampler, on a small model, OptGPSampler took 90.5 s with four processes for 10,000 draws at thinning 100, and MMCS took 56.2 s to an effective sample size of about 3,000. The samplers did not return the same distributions.**
+  - kind: speed
+  - value: 90.48 s (OptGPSampler, GLPK) against 56.16 s (MMCS, HiGHS)
+  - criterion: Raw draws for OptGPSampler; effective sample size about 3,000 plus PSRF for MMCS
+  - hardware: Not found in the text I read
+  - model and dimension: Blautia hydrogenotrophica model, 1,068 reactions, d = 179
+  - source title: Sampling from the Solution Space and Metabolic Environments of Genome-Scale Metabolic Models (Table 2)
+  - source url: https://arxiv.org/pdf/2603.29546
+  - year: 2026
+  - source type: preprint
+  - quote: the distributions are not always the same, with OptGp returning a normal one, while BW produced a narrower one
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Written by a dingo co-author; I read the first 60,000 characters. Differing marginals on a 179-dimensional model mean that at least one sampler had not converged. The gap in favour of MMCS should widen with dimension, but no OptGPSampler timing on a human model was found in this angle.
+- **The only test I found of an MMCS-type sampler against tuned CHRR by people other than dingo's authors was split: the multiphase approach won on one E. coli model and CHRR on the other. No independent test covers CRHMC, billiard walk and CHRR together.**
+  - kind: speed
+  - model and dimension: 16-dimensional Birkhoff polytope and two E. coli models (sizes not given in the main text)
+  - source title: hopsy: a methods marketplace for convex polytope sampling in Python
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11245314/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: For the synthetic problem and one of the E. coli models the adaptive sampling approach were the most efficient, while for the other E. coli model CHRRT was found best
+  - read full text: True
+  - authors own method: False
+  - confidence: medium
+  - caveat: The authors develop hopsy and the tuned CHRR, so they are independent of dingo only. They re-implemented the multiphase rounding idea in hopsy rather than running dingo. The numbers are in Supplementary Fig. S3, which I did not open.
+
+### Disagreements
+
+- CRHMC on Recon1, seconds per effective sample: 0.72 (original paper, 2022), 0.40 (MATLAB code re-timed in volesti pull request #513, 2026) and 3,280 (barrier HMC paper, 2023). On iAF1260: 4.44 against 170.5. Unresolved; the 2023 paper used an initial step size of 0.01.
+- MATLAB CRHMC on Recon3D: 31.1 s per effective sample (2022, preprocessing ignored, 2.1 GHz Xeon) against 20.3 s (2026, warm-up included, CPU not stated).
+- Which method is fastest at Recon3D size: the dingo paper (2024) says rounding plus billiard walk up to d = 5,335 but did not test CRHMC, and a March 2026 chapter by a dingo co-author still lists MMCS and billiard walk 'among the fastest available methods'. A December 2026 preprint on boundary sampling (arXiv 2612.10874) calls CRHMC 'the current practical frontier'.
+- Recon2: pull request #513 gives CRHMC 1.22 s per effective sample with short warm-up included, while the relative-volume study needed 400,000 burn-in steps before CRHMC agreed with the billiard walk. The effective sample sizes are not the same quantity: the pull request does not define its own, and the study uses one yes/no indicator.
+- Whether CRHMC is exact: its authors say the Metropolis filter ensures the correct distribution; the barrier HMC authors say an asymptotic bias remains and that a related theoretical statement is not correct.
+- CHRR on Recon3D: 'after 10 days, hopsy did not converge' (dingo paper) against 27 h to an effective sample size of 726 with tuned thinning (hopsy's developers).
+- The same model gets different dimensions from different preprocessing: Recon3D 5,335 or 4,861; Recon2 2,430 or 2,764. Comparisons across papers are therefore approximate.
+
+### Open questions
+
+- No sampling of any whole-body model (about 80,000 reactions) and no timing on Human-GEM was found for any method in this angle.
+- Seconds per effective sample for CRHMC on Recon3D with the unweighted barrier are unknown; only a per-step cost was found.
+- The size of CRHMC's bias at Recon3D scale is unknown, for both the weighted and the unweighted barrier.
+- Pull request #513 does not state its CPU, its definition of effective sample size or its barrier setting.
+- No GPU or JAX version of CRHMC was found, so I have no evidence that the 12 GB GPU helps with these methods.
+- Why the run with 64 copies of Recon1 (239,424 reactions) crashed is not explained; this matters before trying a whole-body model.
+- One raw log of the relative-volume study shows volesti's own billiard walk with 0 hits in 2,000,000 points where direct sampling gives 0.28 %. The cause is not explained; check any billiard result against a second sampler.
+- PolytopeWalk (sparse walks, Python 3.12 wheel) has not been tested on a metabolic model.
+- I installed, built and ran nothing: whether volesti's develop branch builds cleanly on the target machine is untested.
+
+### Sources failed
+
+- Oxford University Press pages of the dingo and hopsy papers: HTTP 403; the PubMed Central versions were read instead.
+- Supplement of the dingo paper (per-model times): only a download page was reachable. Supplement of the hopsy paper (Figs. S3 and S5) and the S1 appendix of the CHRR thinning paper: not opened.
+- ACM TOMS version of the reflective HMC paper: not opened; the arXiv version was read.
+- arXiv HTML of 2603.29546 (flux-sampling chapter): 404; the first 60,000 characters of the PDF text were read.
+- PyPI page for volestipy: 404, so the package is not on PyPI.
+- Commit history page of GeomScale/DynamicVolumeUpdates: HTTP 429 (rate limit).
+- arXiv search tool returned empty lists, SearXNG search was blocked by a CAPTCHA and Exa hit its rate limit; web search, Europe PMC and citing-paper lists were used instead.
+
+## find:new-theory
+
+### Summary
+
+For flux polytopes, the 2023-2026 algorithm papers change theory more than practice. New mixing proofs for Lee-Sidford and regularised Dikin walks, In-and-Out and proximal samplers come with no code tested on metabolic models. Their asymptotic gain also vanishes when bounds are only a few times more numerous than dimensions. PolytopeWalk is the one pip-installable Python 3.12 package with sparse equality-form Dikin, Vaidya and John walks. It was tested only on NETLIB and synthetic polytopes and needs about 10,000 steps per effective sample at dimension 1,000.
+
+Two methods win in practice. The billiard walk on a pruned, rounded polytope is fastest up to somewhere between 1,000 and 3,000 dimensions; the reduced Recon3D model probably falls there. Above that it is constrained Riemannian HMC (CRHMC), which works on sparse S v = 0 without rounding. On Recon3D (dimension 5,335), volesti's CRHMC, repaired in October 2026, needs 14.3 s per effective sample on one thread; CHRR needed about 29,000 s in the 2022 comparison. The billiard route also reached 1,000 effective samples on Recon3D in under 16 h, apparently most of it one-off rounding that a second condition can reuse.
+
+The catches: the repaired CRHMC is C++ only, its default weighted barrier biased a rare tail, and it can need hundreds of thousands of burn-in steps. I found no Human-GEM or whole-body run. The nearest are 16 stacked copies of Recon1 (dimension 14,896) and one linear-programming polytope with 154,699 variables at 1,616 s per effective sample. I found no 2025-2026 GPU polytope sampler.
+
+### Methods
+
+- **CRHMC in volesti (constrained Riemannian HMC, C++)**
+  - idea: Hamiltonian trajectories that bend away from the bounds, run directly on the sparse form {A x = b, l <= x <= u}. A step costs about two sparse Cholesky factorisations. No dense null-space basis and no global rounding are needed.
+  - target distribution: Uniform or log-concave on the interior. The numerical integrator and the default weighted barrier can leave a small bias.
+  - implementation: volesti C++ headers, https://github.com/GeomScale/volesti (example: examples/crhmc_sampling). MATLAB-free driver for sparse metabolic files: relvol, https://github.com/GeomScale/DynamicVolumeUpdates
+  - last release or commit: Fixes merged 2026-10-28 (PR #513); develop branch last commit 2026-12-18. The latest tagged release (1.2.x, April 2025) predates the fixes.
+  - licence: LGPL-3.0 as declared. Open issue #495 says its solver files were copied from the GPL-licensed MATLAB package; this matters only if you redistribute.
+  - usable from python 312: Not by pip. You would compile the develop branch and write a small pybind11 or subprocess wrapper.
+  - largest metabolic model shown: Recon3D (13,543 variables, d = 5,335); also 16 stacked copies of Recon1 (d = 14,896)
+  - verdict for this case: First choice for Recon3D and Human-GEM size, and the only method here with a plausible route beyond it. Use the develop branch after 28 October 2026, the unweighted barrier, a burn-in checked by lengthening it, and several independent chains on separate cores.
+- **Billiard walk with rounding, and multiphase sampling (MMCS), in dingo and volesti**
+  - idea: Move in a straight line for a random length and reflect off the bounds; each reflection costs time proportional to the number of bounds. One version rounds first with PolyRound; MMCS re-rounds from its own samples.
+  - target distribution: Uniform on the interior
+  - implementation: dingo, https://github.com/GeomScale/dingo (PyPI: dingo-walk 0.1.6); volestipy, https://github.com/GeomScale/volestipy (billiard walk but no MMCS)
+  - last release or commit: dingo-walk 0.1.6 (2025-04-09), dingo develop 2026-05-22; volestipy 0.1.0 alpha, last commit 2026-07-03
+  - licence: LGPL
+  - usable from python 312: Unverified. The only dingo-walk wheel is for Python 3.10 and the README asks for 3.8, so 3.12 means building from source.
+  - largest metabolic model shown: Recon3D, d = 5,335
+  - verdict for this case: Strong choice for the reduced Recon3D model. At full Recon3D it pays off when several conditions share one rounding.
+- **Billiard walk, multiphase sampling and CHRR in hopsy, with PolyRound**
+  - idea: The same billiard walk and multiphase rounding behind a maintained Python package; also coordinate hit-and-run on a rounded polytope (CHRR).
+  - target distribution: Uniform; other densities with other proposals
+  - implementation: hopsy 1.7.0, https://github.com/modsim/hopsy; PolyRound 0.5.0 for pruning and rounding
+  - last release or commit: hopsy 1.7.0 (2026-02-25); PolyRound 0.5.0 (2026-08-24)
+  - licence: MIT (both)
+  - usable from python 312: Yes. hopsy has wheels for CPython 3.10 to 3.14; PolyRound supports 3.8 to 3.12.
+  - largest metabolic model shown: Multiphase billiard walk: e_coli_core, d = 24, in the docs. CHRR: Recon3D attempted, not converged after 10 days (run by dingo's authors with an old hopsy version).
+  - verdict for this case: Easiest starting point on Python 3.12 for the reduced model. Prefer the billiard proposal over coordinate hit-and-run, and check the minimum effective sample size and R-hat yourself. Unproven at Recon3D size.
+- **PolytopeWalk: Dikin, Vaidya, John and Lee-Sidford walks, dense and sparse**
+  - idea: Propose a point from an ellipsoid shaped by the barrier at the current point, then accept or reject. The sparse versions factorise a matrix built from A on the equality form, so S v = 0 is used directly.
+  - target distribution: Uniform. The sparse walks look consistent in the source; the dense ones do not (see claims).
+  - implementation: polytopewalk 1.1.0 (PyPI), https://github.com/ethz-randomwalk/polytopewalk
+  - last release or commit: 1.1.0 (2025-06-30); last source change 2025-06-27
+  - licence: MIT
+  - usable from python 312: Yes, a CPython 3.12 Linux wheel exists.
+  - largest metabolic model shown: None. NETLIB and synthetic polytopes only.
+  - verdict for this case: Not as the main sampler. It installs easily, but it needs far more steps per effective sample than CRHMC or the billiard walk.
+- **PolytopeSamplers.jl (independent Julia re-implementation)**
+  - idea: Billiard walk, CHRR, CRHMC, Dikin, Vaidya and hit-and-run in one package, with a sparse warm-up that skips pruning and rounds with the barrier ellipsoid at the analytic centre.
+  - target distribution: Uniform and log-concave
+  - implementation: https://github.com/gabrielgellner/PolytopeSamplers.jl
+  - last release or commit: 0.11.0 (2026-12-13)
+  - licence: GPL-3.0-or-later
+  - usable from python 312: Only through a Julia bridge such as juliacall (not tested). Needs Julia 1.13 or later.
+  - largest metabolic model shown: None. Food webs up to 12,341 variables.
+  - verdict for this case: Good for an independent cross-check, and for one idea worth copying: at 3,077 variables, barrier rounding took 29 s against 384 s for the usual ellipsoid rounding. Too new, and by a single author, to rely on alone.
+- **Original CRHMC code and n-BHMC (MATLAB)**
+  - idea: PolytopeSamplerMatlab is the reference CRHMC. n-BHMC adds a reversibility check after each integration step, which in theory removes the integrator's bias.
+  - target distribution: Uniform or log-concave
+  - implementation: https://github.com/ConstrainedSampler/PolytopeSamplerMatlab and https://github.com/maxencenoble/barrier-hamiltonian-monte-carlo
+  - last release or commit: PolytopeSamplerMatlab: 2024-10-05
+  - licence: GPL for PolytopeSamplerMatlab (per volesti issue #495); n-BHMC not checked
+  - usable from python 312: No, both need MATLAB.
+  - largest metabolic model shown: CRHMC: Recon3D. n-BHMC: Recon1 (3,742 variables).
+  - verdict for this case: Ruled out without MATLAB. volesti's repaired port is also faster in its maintainer's test.
+- **Billiard Shake-and-Bake**
+  - idea: A billiard trajectory that records only where it hits the boundary.
+  - target distribution: Uniform on the boundary of the rounded polytope, not on the interior
+  - implementation: volesti, https://github.com/GeomScale/volesti; the dingo pull request (#119) is still open
+  - last release or commit: Preprint of 2026-12-07 (arXiv 2612.10874)
+  - licence: LGPL-3.0
+  - usable from python 312: Not yet
+  - largest metabolic model shown: Recon3D, d = 4,861: 7,423 s of sampling for 1,000 effective samples, rounding excluded
+  - verdict for this case: Wrong target for ordinary flux means and distributions. It answers which reactions sit at a bound.
+- **Regularised, soft-threshold, Lewis-weight and Lee-Sidford Dikin walks (theory)**
+  - idea: Change the ellipsoid so that redundant bounds count less, or add a multiple of the identity when the density varies.
+  - target distribution: Uniform, exponential or Lipschitz log-concave
+  - implementation: none found beyond the Lee-Sidford walk in polytopewalk
+  - usable from python 312: No
+  - largest metabolic model shown: None
+  - verdict for this case: No practical use here. For a uniform target the added identity term is zero, so the regularised versions reduce to the plain ones (my reading of the definitions).
+- **In-and-Out and other proximal samplers**
+  - idea: Add Gaussian noise, then draw a nearby point inside the body by rejection sampling.
+  - target distribution: Uniform on convex bodies
+  - implementation: none found as a package; one paper reports MATLAB experiments
+  - usable from python 312: No
+  - largest metabolic model shown: None
+  - verdict for this case: Not usable. The runs I found stop at d = 40 on small dense bodies.
+- **Dikin-Langevin, Mirror Langevin and higher-order hit-and-run**
+  - idea: Use the gradient or curvature of a non-uniform density to steer proposals inside the polytope.
+  - target distribution: Non-uniform densities
+  - implementation: Dikin-Langevin: https://github.com/infamoussoap/ConstrainedLangevin
+  - usable from python 312: Research code; not tested
+  - largest metabolic model shown: None found at genome scale; the Dikin-Langevin paper uses a 10-dimensional box
+  - verdict for this case: Irrelevant for uniform flux sampling. Worth a look only if fluxes are later weighted by measured data.
+- **relvol (multilevel splitting for one changed bound)**
+  - idea: Treats a tightened bound as a cut through the wider polytope and estimates what share of the flux space survives, reusing samples and rounding between nested cuts.
+  - target distribution: Estimates a volume ratio, using uniform samples from the billiard walk or CRHMC
+  - implementation: https://github.com/GeomScale/DynamicVolumeUpdates (C++17)
+  - last release or commit: 2026-12-16
+  - licence: LGPL-3.0
+  - usable from python 312: Through a subprocess call; it prints one CSV line
+  - largest metabolic model shown: Recon2 (d = 2,430) and 16 stacked copies of Recon1 (d = 14,896)
+  - verdict for this case: Not a flux sampler. It directly answers how much of the flux space one tighter bound removes: six minutes on Recon1.
+
+### Claims
+
+- **On Recon3D, volesti's CRHMC needs 14.3 s per effective sample on one thread since the fixes merged on 28 October 2026. The same test gives 20.3 s for the original MATLAB code and 98.3 s for volesti before the fixes.**
+  - kind: speed
+  - value: 14.3 s per effective sample on Recon3D (1.22 s on Recon2, 0.227 s on Recon1)
+  - criterion: Seconds per effective sample; burn-in and warm-up included; 25,000 points; presolve time not mentioned
+  - hardware: One thread; CPU not stated
+  - model and dimension: Recon3D, d = 5,335 after preprocessing
+  - source title: volesti pull request #513: CRHMC: match PolytopeSamplerMatlab in step-size control, weight update, implicit midpoint and factorization reuse
+  - source url: https://github.com/GeomScale/volesti/pull/513
+  - year: 2026
+  - source type: repo
+  - quote: Seconds per effective sample (uniform sampling, 25000 points, burn-in/warm-up included, simdLen 1, single thread, median of 3 seeds) [table row: Recon3 | 5335 | develop 98.3 | this PR 14.3 | MATLAB 20.3]
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Measured by volesti's maintainer. At this rate 1,000 effective samples take about 4 h on one thread (my arithmetic), plus whatever longer burn-in the model needs. The run seems to use the default weighted barrier, which has a known tail bias.
+- **The original CRHMC paper reports 31 s per effective sample on Recon3D against about 29,000 s for CHRR. The advantage only appears at scale: on a 95-variable E. coli model, plain coordinate hit-and-run was faster than CRHMC.**
+  - kind: speed
+  - value: 31.1 s vs 29,211 s per effective sample (Recon3D)
+  - criterion: Seconds per effective sample, minimum over coordinates; up to 1 day per run; preprocessing excluded
+  - hardware: One core of a 2.1 GHz Intel Xeon Platinum 8171M (Azure DS12 v2)
+  - model and dimension: Recon3D: 13,543 variables, full dimension 5,335
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space
+  - source url: https://arxiv.org/html/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Table 1, row Recon3: 13543 | 48187 | CRHMC 31.114 | CHRR 29211* | -. 'Sampling time with asterisk (*) indicates that the effective sample size is less than 10.'
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: The comparison is by CRHMC's authors, and the CHRR figure rests on fewer than 10 effective samples. A second group's 2026 timing of the same MATLAB code (20.3 s) is in line with the CRHMC figure.
+- **CRHMC's burn-in can cost more than its sampling. On Recon2 the estimated probability of a rare flux range kept moving until burn-in reached 400,000 steps. That run took about 7 h, against 1 to 1.3 h for the billiard walk on the same cut.**
+  - kind: convergence
+  - value: 25,200-26,100 s (CRHMC) vs 3,702-4,645 s (billiard walk)
+  - criterion: Relative-volume estimate at 10% requested error, 4 chains, R-hat below 1.05. Billiard time includes rounding but not about 394 s of input preparation.
+  - hardware: Intel i7-13700, one job per performance core (stated for the headline timings)
+  - model and dimension: Recon2, d = 2,430, 5,533 facets
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes
+  - source url: https://hal.science/hal-05894347v1/document
+  - year: 2026
+  - source type: preprint
+  - quote: CRHMC with 10^5 burn-in steps gives −4.49, −4.23; with 4 · 10^5 it gives −4.11, −4.10 in 25200–26100 s.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: This estimator restarts CRHMC at every nested cut, so it pays burn-in several times; plain sampling pays once per chain. The billiard reference is -4.12 ± 0.18. From the pull request #513 figures a Recon3D step costs about 0.075 s, so 400,000 steps would be about 8 h per chain (my arithmetic). Means and standard deviations may need less.
+- **I found no Python binding for CRHMC. dingo's list of sampling methods does not include it, nor do volestipy's bindings, and PyPI has no package for it.**
+  - kind: software_status
+  - source title: dingo, develop branch: dingo/PolytopeSampler.py
+  - source url: https://raw.githubusercontent.com/GeomScale/dingo/develop/dingo/PolytopeSampler.py
+  - year: 2026
+  - source type: repo
+  - quote: method -- An MCMC method to sample, i.e. {'billiard_walk', 'cdhr', 'rdhr', 'ball_walk', 'dikin_walk', 'john_walk', 'vaidya_walk', 'gaussian_hmc_walk', 'exponential_hmc_walk', 'hmc_leapfrog_gaussian', 'hmc_leapfrog_exponential'}
+  - read full text: True
+  - authors own method: False
+  - confidence: high
+  - caveat: Two C++ starting points exist: volesti's examples/crhmc_sampling, and the relvol driver, which reads sparse metabolic files without MATLAB but prints a volume ratio, not samples. On 16 December 2026 volesti's maintainer said a dingo binding for the relvol code could follow (dingo pull request #144).
+- **The billiard walk on a PolyRound-rounded polytope gave 1,000 effective samples of Recon3D in under 16 h, while hopsy's coordinate hit-and-run had not converged after 10 days. Most of the 16 h appears to be rounding, which is done once.**
+  - kind: speed
+  - value: under 16 h in total; rounding alone 55,525 s (15.4 h) in the authors' 2023 run
+  - criterion: 1,000 effective samples and PSRF at most 1.1; rounding included
+  - hardware: 'Modest hardware'; a university server is acknowledged
+  - model and dimension: Recon3D, d = 5,335
+  - source title: dingo: a Python package for metabolic flux sampling
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10997433/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: dingo can sample the latest version of the human metabolic network, the Recon3D model (Brunk et al. 2018), in less than 16 h, using modest hardware; while after 10 days, hopsy did not converge.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: CRHMC was not compared. The rounding time is from Table 2 of the 2023 bioRxiv supplement; the published supplement would not open. If both figures describe the same setup, sampling costs about 2 s per effective sample or less once rounded, and this route passes CRHMC at roughly 4,500 effective samples per rounding (my arithmetic, different machines).
+- **If the second condition only tightens one bound, do not start it from scratch. Uniform samples of the wider polytope that satisfy the tighter bound are already uniform on the narrower one, and the rounding carries over after a moderate cut.**
+  - kind: recommendation
+  - value: 6 minutes on Recon1 (d = 931) to estimate the share of flux space left after one tightened bound
+  - criterion: Volume ratio at 10% requested error; rounding included, about 107 s of input preparation excluded
+  - hardware: Intel i7-13700, one job per performance core (stated for the headline timings)
+  - model and dimension: Recon1, d = 931
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes
+  - source url: https://hal.science/hal-05894347v1/document
+  - year: 2026
+  - source type: preprint
+  - quote: Moderate cuts cannot arbitrarily distort the covariance of a body, so rounding each new body with the covariance of the previous one keeps it well conditioned.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: This needs nested conditions and a cut that keeps a usable share of the volume. If the change fixes the flux at zero (a full knock-out), the second polytope has at least one dimension less, no sample of the first lies in it, and it must be preprocessed and sampled on its own. That last point is my inference.
+- **hopsy 1.7.0 is the easiest route on Python 3.12 today. It has wheels for that version and a built-in multiphase sampler that rounds as it goes, with the billiard walk as its default.**
+  - kind: software_status
+  - value: 1,312 vs 1,219 effective samples per second, billiard vs coordinate hit-and-run, on e_coli_core
+  - criterion: Effective samples per second, 4 chains in one process, target 1,000; rounding included, PolyRound pruning excluded
+  - hardware: Not stated
+  - model and dimension: e_coli_core, d = 24
+  - source title: hopsy 1.7.0 documentation: hopsy.run_multiphase_sampling
+  - source url: https://modsim.github.io/hopsy/generated/hopsy.run_multiphase_sampling.html
+  - year: 2026
+  - source type: docs
+  - quote: runs multiphase sampling as suggested in https://drops.dagstuhl.de/opus/volltexte/2021/13820/pdf/LIPIcs-SoCG-2021-21.pdf [...] Beware this algorithm works well for uniform sampling, BUT it is not officially supported for non-uniform targets!
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: The timing comes from the benchmark notebook in the same documentation. I found no run of this function above d = 24, so its behaviour on a reduced Recon3D model is unknown. It works on a dense full-dimensional polytope, which PolyRound produces.
+- **volesti's default CRHMC setting, the weighted barrier, gives a biased rare tail on e_coli_core. The authors of the December 2026 preprint advise the unweighted barrier for metabolic models.**
+  - kind: pitfall
+  - value: tail probability about 4.8e-3 to 5.5e-3 against a reference of 2.84e-3 (dense form); 2.9e-3 to 3.7e-3 on the sparse form
+  - criterion: Probability of one rare flux range, compared with a long reference run
+  - model and dimension: e_coli_core, d = 24
+  - source title: DynamicVolumeUpdates repository: relvol/README.md
+  - source url: https://raw.githubusercontent.com/GeomScale/DynamicVolumeUpdates/main/relvol/README.md
+  - year: 2026
+  - source type: repo
+  - quote: `cweight`: 1 = weighted barrier, volesti's default; 0 = unweighted. This is the B27 switch: the weighted barrier biases a tail of e_coli_core.
+  - read full text: True
+  - authors own method: False
+  - confidence: medium
+  - caveat: One rare tail on one small model; the effect on means or on Recon-size models is not reported. The numbers are my reading of the raw logs in the repository. That volesti version already contains the October 2026 fixes. Separately, a NeurIPS 2023 paper (arXiv 2210.11925) argues that CRHMC's integrator is biased without an extra reversibility check, shown at d = 5 and 10.
+- **Avoid any volesti version from before 28 October 2026 for CRHMC. It accepted steps whose integrator had not converged and needed about nine times more steps per effective sample on Recon3D.**
+  - kind: pitfall
+  - value: 1,671 steps per effective sample before, 190 after (Recon3D)
+  - criterion: Raw steps per effective sample, burn-in included
+  - model and dimension: Recon3D, d = 5,335
+  - source title: volesti commit 5670e8d: CRHMC: match PolytopeSamplerMatlab in step-size control, weight update and implicit midpoint
+  - source url: https://github.com/GeomScale/volesti/commit/5670e8dec3b5006337b3b80dbd66f0d4966a9cc0
+  - year: 2026
+  - source type: repo
+  - quote: With these fixes, steps per effective sample (burn-in included) drop from 248 to 109 (iATx8), 361 to 138 (Recon2) and 1671 to 190 (Recon3); MATLAB needs 132, 153 and 209. [Also:] Before, a non-converged step was accepted.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: How far the old samples were off was not reported. The latest tagged release (April 2025) is affected, so install from the develop branch. The billiard walk does not use this code.
+- **An independent Julia re-implementation finds that the billiard walk and CRHMC tie at about 3,000 variables. At 12,341 variables CRHMC was about four times faster.**
+  - kind: speed
+  - value: 0.33 vs 0.085 effective samples per second at 12,341 variables
+  - criterion: Effective samples per second, 4 chains of up to 10 minutes; R-hat 1.04 (CRHMC) and 1.02 (billiard); 9.7 s warm-up reported separately
+  - hardware: One thread of a 10-core Apple machine
+  - model and dimension: Food-web polytopes in equality form, 12,341 variables, dimension 12,141
+  - source title: PolytopeSamplers.jl documentation: Choosing a sampler
+  - source url: https://gabrielgellner.github.io/PolytopeSamplers.jl/dev/samplers/
+  - year: 2026
+  - source type: docs
+  - quote: The two tie at 100 species, and at 200 species CRHMC gives about 4 times the effective samples per second
+  - read full text: True
+  - authors own method: False
+  - confidence: medium
+  - caveat: These are food webs with only about 200 equality rows. A human metabolic model has thousands, so CRHMC's step cost will differ. The package is new (0.11.0, 13 December 2026), by one author, written with AI help.
+- **The largest metabolic-type polytope I found sampled is 16 stacked copies of Recon1 (d = 14,896), handled by sparse CRHMC in about 7 h.**
+  - kind: scaling
+  - value: 25,310 s at d = 14,896
+  - criterion: Relative-volume estimate at 10% requested error, 4 chains; about 1,900 s of the run was an optional rank check
+  - hardware: Intel i7-13700, one job per performance core (stated for the headline timings)
+  - model and dimension: 16 copies of Recon1 in sparse equality form, d = 14,896
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes
+  - source url: https://hal.science/hal-05894347v1/document
+  - year: 2026
+  - source type: preprint
+  - quote: Sparse CRHMC gives −4.18, −4.06 at d = 1862, −4.03 at d = 3724, and −4.15 at d = 14,896, with runtimes of about 50 minutes, 1.7 hours and 7 hours.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Stacked copies are independent blocks, so this is easier than a connected human model of that size. The run stopped on the accuracy of one rare event, not on the minimum effective sample size over all fluxes.
+- **The published result closest to whole-body size is a linear-programming polytope, not a metabolic one. CRHMC needed 1,616 s per effective sample at 154,699 variables.**
+  - kind: scaling
+  - value: 1,616 s per effective sample
+  - criterion: Seconds per effective sample, minimum over coordinates; 3-day limit; preprocessing excluded
+  - hardware: One core of a 2.1 GHz Intel Xeon Platinum 8171M (Azure DS12 v2)
+  - model and dimension: NETLIB ken_18: 154,699 variables, full dimension 49,896
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space
+  - source url: https://arxiv.org/html/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Table 1, row ken_18: 154699 | 295946 | CRHMC 1616.3 | - | -
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: At that rate 1,000 effective samples take about 19 core-days (my arithmetic). Whole-body models have fewer variables but may be worse scaled, so the cost could go either way. I found no run on an 80,000-reaction model.
+- **PolytopeWalk, the main new Python package for sparse polytopes, has no published test on a metabolic model. Its 100,000-dimension figure is time per step only; mixing was tested up to 1,000 dimensions.**
+  - kind: software_status
+  - value: sparse Dikin walk: 0.58 to 14.5 ms per step on five NETLIB polytopes
+  - criterion: Milliseconds per raw step, not effective samples
+  - model and dimension: Five NETLIB polytopes and three synthetic families
+  - source title: PolytopeWalk: Sparse MCMC Sampling over Polytopes
+  - source url: https://arxiv.org/html/2412.06629v1
+  - year: 2024
+  - source type: preprint
+  - quote: We sample upwards of 10^5 dimensions for the per iteration cost and 10^3 for the mixing cost for the structured polytopes.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Recon3D's 13,543-dimensional sparse form appears in the paper only as motivation. A peer-reviewed software note followed in JOSS in 2025.
+- **Dikin-type walks need far more steps than CRHMC. PolytopeWalk's authors report about 10,000 steps per effective sample on a 1,000-dimensional simplex; volesti's CRHMC needs about 190 on Recon3D.**
+  - kind: convergence
+  - value: about 10,000 steps per effective sample at d = 1,000
+  - criterion: Raw steps per effective sample, not time
+  - model and dimension: Simplex, d = 1,000
+  - source title: polytopewalk issue #24: Suggestions for sampling high-dimensional polytopes
+  - source url: https://github.com/ethz-randomwalk/polytopewalk/issues/24
+  - year: 2025
+  - source type: issue
+  - quote: Additionally, in our experiments, we noticed that it takes around 10^4 steps in the sampler for 1 effective sample for a 10^3 dimensional simplex.
+  - read full text: True
+  - authors own method: False
+  - confidence: medium
+  - caveat: Different polytopes, so read it as an order of magnitude. In the same thread a user's 10,000-dimensional run had not converged after about 2 h per chain, but with a step radius of 0.9 where the authors advise 0.01 to 0.1. The Julia benchmark also found the Dikin walk slowest: 4 effective samples per second against 10,597 for the billiard walk on a 65-dimensional food web.
+- **PolytopeWalk's dense Dikin-type walks appear to sample the wrong distribution. The code draws its proposal with the lower Cholesky factor where the transpose is needed, so the accept-reject step does not match the proposal.**
+  - kind: accuracy
+  - value: means 9 to 13 standard errors off on a pentagon
+  - criterion: Sample means against exact values, in Monte Carlo standard errors
+  - model and dimension: Pentagon, d = 2
+  - source title: PolytopeSamplers.jl documentation: How the samplers are tested
+  - source url: https://gabrielgellner.github.io/PolytopeSamplers.jl/dev/testing/
+  - year: 2026
+  - source type: docs
+  - quote: polytopewalk draws its Dikin and Vaidya proposals with the lower Cholesky factor, which has the wrong covariance for its Metropolis ratio; on a pentagon that version put means 9 to 13 standard errors from the truth.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: Reported by the author of a competing package. I read the dense source (src/dense/BarrierWalk.cpp, main branch) and the mismatch is there, but I did not run it. The sparse walks, the relevant ones for S v = 0, look consistent in the source.
+- **The newest Dikin-walk speed-ups bring nothing for flux polytopes even on paper. They help only when constraints greatly outnumber dimensions, and reduced metabolic models have about two to four constraints per dimension.**
+  - kind: other
+  - source title: A General Framework for Metropolis-Adjusted Dikin Walks: Dimension-Square Mixing on Polytopes and Log-Det Walks on Spectrahedra
+  - source url: https://arxiv.org/html/2608.25273
+  - year: 2026
+  - source type: preprint
+  - quote: This gain is real when n exceeds max{d, L^2R^2} by more than polylogarithmic factors, and there is no gain when n=Õ(d) or L^2R^2 ≳ n.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Here n is the number of constraints. The two-to-four ratio is from other sources: 2,151 facets for d = 931 (Recon1) and 5,533 to 9,269 for d = 2,430 (Recon2). I read the introduction, not the proofs. The paper is unreviewed.
+- **The best proven bounds for Dikin walks are worst-case and far from practice. They give about d^2.25 steps with the Lee-Sidford metric, or m times d steps with the plain log barrier, where each step costs about m times d operations.**
+  - kind: other
+  - value: d^2.25 steps is about 2.4e8 for d = 5,335
+  - criterion: Proven mixing bound from a warm start, not a measurement
+  - source title: Beyond the d^2.5-mixing bound for Dikin walks on polytopes
+  - source url: https://arxiv.org/html/2607.13943
+  - year: 2026
+  - source type: preprint
+  - quote: we prove that the Dikin walk with a scaled Lee–Sidford metric mixes from a warm start in d^{2.25} iterations [and] each step of the log-barrier Dikin walk can be implemented in amortized Õ(md) time
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Here m is the number of bounds. Three August 2026 manuscripts claim to improve this to d^2 (arXiv 2608.25273, 2608.28566, 2610.22374). Other bounds quoted in recent papers: In-and-Out d^2 membership checks, Riemannian HMC m^(1/3) d^(4/3) steps, coordinate hit-and-run d^9 R^2/r^2. None predicts speed: CRHMC needs about 190 steps per effective sample on Recon3D. I read the introduction and results, not the proofs.
+- **In-and-Out and other proximal samplers are not usable for flux models yet. I found no package, and the one set of experiments I found stops at 40 dimensions in MATLAB.**
+  - kind: software_status
+  - value: largest test found: d = 40
+  - model and dimension: Dense zonotopes, d = 40
+  - source title: Oracle-based Uniform Sampling from Convex Bodies
+  - source url: https://arxiv.org/html/2510.02983
+  - year: 2025
+  - source type: preprint
+  - quote: We set d=40 and m=80 [...] All experiments are done in Matlab with the Optimization Toolbox.
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: The paper says these methods need a small step size of 1/d^2 to stay efficient, which would be punishing at thousands of dimensions. The original In-and-Out paper is theory.
+
+### Disagreements
+
+- Which sampler leads at Recon3D size. The 2024 dingo paper calls the billiard walk with rounding the fastest up to d = 5,335, without testing CRHMC. A December 2026 preprint from an overlapping group (arXiv 2612.10874) calls CRHMC 'the current practical frontier'. Both can hold: the billiard walk is cheap per sample once the polytope is rounded, and CRHMC skips the rounding.
+- Where CRHMC overtakes the billiard walk. The Julia benchmark puts the tie near 3,000 variables. On Recon2 (d = 2,430) volesti's pull request gives CRHMC 1.22 s per effective sample, yet the December 2026 HAL preprint needed about 7 h for CRHMC and about 1 h for the billiard walk on the same cut. The difference is probably how much burn-in is paid.
+- Which barrier to use. volesti's pull request seems to have timed the default weighted barrier, while the HAL preprint, from the same maintainer's group, advises the unweighted one for metabolic models. I found no published timing of the unweighted barrier on Recon3D.
+- How far PolytopeWalk scales. The paper advertises 100,000 dimensions, but that is time per step. A user could not reach convergence at 10,000 dimensions (issue #24, with a step radius larger than the authors advise).
+- CRHMC timings on Recon1 differ wildly between papers: 0.72 s per effective sample in the 2022 paper and 0.40 s in the 2026 pull request, but 3,280 s in the 2023 barrier-HMC paper (arXiv 2210.11925, Table 1). That paper says its times 'are not of interest in themselves', so I gave the table no weight.
+- Recon3D's dimension is 5,335 in most papers and 4,861 in the Billiard Shake-and-Bake paper, so preprocessing changes the problem being timed.
+- Whether d^2 mixing is proven for Dikin walks. Earlier proofs had a gap that a July 2026 paper points out. Three August 2026 manuscripts claim to close it, one with a proof credited to an AI model. None is peer reviewed.
+
+### Open questions
+
+- What does any sampler cost on Human-GEM or on an 80,000-reaction whole-body model? I found no published run. On volesti's own figures, time per effective sample grows about as d^3.1 from Recon2 to Recon3D (my arithmetic from two points).
+- How much burn-in does CRHMC need on Recon3D for means and standard deviations, as opposed to rare tails? This decides whether it beats the billiard route in wall-clock time.
+- Does the weighted-barrier bias shift flux means or spreads at Recon size, and how fast is the unweighted barrier there?
+- Which CPU produced the pull request #513 timings?
+- How long does the billiard walk alone take on an already rounded Recon3D polytope? The 2 s per effective sample used here is inferred from two documents.
+- Do volesti's new pruning tools (pull request #520: Recon2 in 16 minutes on one efficiency core) scale to Recon3D and Human-GEM, and how long does rounding take after them?
+- Does the uninitialised 'facet' variable in volesti's billiard-walk code (issue #456, open since February 2026) ever trigger on flux polytopes?
+- Is the second condition a tightened bound or a full knock-out? The sample-reuse shortcut works only for the first.
+
+### Sources failed
+
+- dingo's published supplement (PMC and Europe PMC): blocked by a browser check or truncated, so the billiard-walk timing table was not read. I used the 2023 bioRxiv supplement and the Zenodo record instead.
+- Exa search: free-tier rate limit; not used.
+- arXiv API: intermittent 'rate limit' errors; abstract and HTML pages used instead.
+- GitHub REST API and some GitHub pages: rate limited; raw files, commit feeds and pull request pages used instead.
+- You.com search and some searxng engines: partly rate limited or blocked.
+- Regularised and soft-threshold Dikin walks (Jiang and Chen, COLT 2025): seen only in a search snippet and as cited in arXiv 2608.25273.
+- arXiv 2608.28566 and 2610.22374: abstracts only.
+
+## find:ml-and-analytic
+
+### Summary
+
+Nothing in this angle should replace a rounded Markov-chain sampler for any of the three model sizes.
+
+Learned samplers: I found no generative model that emits valid flux samples at genome scale. The one paper with normalizing flows for flux polytopes stops at 20 dimensions, where 12.5 % of the samples leave the polytope; Recon3D reaches 4,861. A December 2026 review puts the practical limit of such samplers at a hundred to a few thousand dimensions. The flows also need hit-and-run samples first, as training data or as the starting distribution. Reuse across conditions did not pay in the only timing I found: with 2,207 conditions of one 13C network, CPU Monte Carlo took 12.1 ms per condition and GPU flow matching 15.7 ms. Two conditions cannot repay training.
+
+Expectation propagation (EP) is the only serious alternative. It returns means, variances and an approximate covariance in minutes to an hour. But it does not return samples, its covariance was never validated at scale, and in a published two-condition study it failed to converge when the changed bound was tight. Its well-known gain (20 days to 1 hour) is against optGpSampler without rounding, the user's present kind of sampler, so it should shrink against a rounded one. Code exists only in Julia and MATLAB. At most, use EP as a quick check of means and variances on model (a).
+
+My own derivation, without a source: if condition B only tightens one bound of condition A, the samples of A that respect B's bound are already uniform on B. One chain may then serve both conditions, except for a complete knock-out.
+
+### Methods
+
+- **Expectation propagation, EP (Metabolic-EP; newer Julia code MetXEP.jl)**
+  - idea: Replace each flux bound by a Gaussian factor and iterate until the moments agree. The result is one multivariate Gaussian with truncated-Gaussian marginals. No Markov chain. The Julia code accepts an earlier result as a warm start, which fits a second condition with one changed bound.
+  - target distribution: Approximation of the uniform distribution on the flux polytope. Steady state is soft at finite beta and exact with beta = Inf (zero-temperature version). Gives moments, not samples.
+  - implementation: Metabolic-EP (Julia and MATLAB) https://github.com/anna-pa-m/Metabolic-EP ; MetXEP.jl https://github.com/MetabolicXploration/MetXEP.jl ; generic GaussianEP (Julia) https://github.com/abraunst/GaussianEP . No Python implementation found.
+  - last release or commit: Metabolic-EP 2022-02-18 (v0.1.0); MetXEP.jl 2025-08-22; GaussianEP 2025-04-27
+  - licence: Metabolic-EP GPL v3 or later; MetXEP.jl MIT; GaussianEP GPL-type
+  - usable from python 312: Only by calling Julia from Python (not tested)
+  - largest metabolic model shown: Human adipocyte model, 4,067 reactions and 1,608 dimensions after preprocessing (ComMet, 2021). The original paper reached RECON1 (2,469 fluxes). No run on Recon3D, Human-GEM or a whole-body model found.
+  - verdict for this case: Not a replacement for sampling. Possible quick screen of means and variances for (a), unproven for (b), not practical for (c) with the standard code. Check it against a converged chain before trusting variances or correlations.
+- **Normalizing flows and Riemannian flow matching on polytopes (sbmfi)**
+  - idea: Map the rounded polytope to a ball and learn an invertible map from a simple distribution to the target.
+  - target distribution: Any density on the polytope, learned from samples of it. Shown for a mixture of three Gaussians, not for the uniform distribution.
+  - implementation: sbmfi: https://github.com/Patrickens/sbmfi (active) and https://github.com/Patrickens/sbmfi_public (code of the paper)
+  - last release or commit: 2026-06-04 (sbmfi); 2025-03-07 (sbmfi_public)
+  - licence: MIT
+  - usable from python 312: Python and PyTorch research code. No package named sbmfi on PyPI. Not tested.
+  - largest metabolic model shown: Toy 13C-like network with 4 free dimensions; the 20-dimensional case is a plain hypercube
+  - verdict for this case: No. Accuracy already falls sharply at 20 dimensions, and it needs hit-and-run samples before it can start.
+- **Amortized neural inference for 13C flux analysis (FLUXXY; simulation-based inference)**
+  - idea: Train a flow-matching or coupling-flow posterior on simulated labelling data, then reuse it for every new measurement.
+  - target distribution: 13C-based posterior on a small fixed polytope. It is reused over measurements, not over changed flux bounds.
+  - implementation: FLUXXY (binary distribution) https://github.com/zamboni-lab/fluxxy-dist
+  - last release or commit: 2026-12-24 (v1.0.9)
+  - licence: FLUXXY Noncommercial License 1.0; the neural engines need a licence file
+  - usable from python 312: Not on Linux: only a Windows wheel is distributed (cp39-abi3-win_amd64)
+  - largest metabolic model shown: 188 reactions (lipid network); up to 81 free dimensions (E. coli)
+  - verdict for this case: No. Different problem and wrong platform. Useful only as evidence that amortization did not beat classical Monte Carlo.
+- **Gauge Flow Matching**
+  - idea: Map the convex set to a unit ball with a closed-form gauge map, run flow matching in the ball and map back, so every sample is feasible.
+  - target distribution: Density learned from data samples
+  - implementation: https://github.com/icyLee0274/GFM
+  - last release or commit: 2026-06-17
+  - licence: none stated
+  - usable from python 312: Python research code without a licence. Not tested.
+  - largest metabolic model shown: None. Largest case is a 100 x 100 matrix problem (10,000 variables). Polytope configurations in the repository have 2, 6 and 10 dimensions.
+  - verdict for this case: No. It solves feasibility, not fidelity to the target distribution.
+- **PolyFlow (projection-free flow matching in polytopes)**
+  - idea: The network reads the constraint matrix as input and moves each point by ray shooting towards the boundary, so every step stays feasible. Appendix K describes a null-space treatment of equality constraints.
+  - target distribution: Density learned from data. The starting distribution must already lie inside the polytope.
+  - implementation: none found
+  - last release or commit: paper of 11 June 2026 (arXiv 2606.13400)
+  - licence: not applicable
+  - usable from python 312: No public code found
+  - largest metabolic model shown: None (robotics tasks only)
+  - verdict for this case: Not usable today. It is the only design I saw that takes the bounds themselves as input, so it is the one to watch for many-condition work.
+- **Reflected and Metropolis constrained diffusion**
+  - idea: Diffusion model whose noise process is kept inside the constraint set by reflection or by rejecting steps that leave it.
+  - target distribution: Density learned from data
+  - implementation: https://github.com/oxcsml/geomstats/tree/polytope (link given in the paper; not opened)
+  - last release or commit: not checked
+  - licence: not checked
+  - usable from python 312: Research code, not tested
+  - largest metabolic model shown: None. Trained models go up to 10 dimensions (hypercube and simplex), with 0.7 to 10.5 hours of training on a GTX 1080.
+  - verdict for this case: No. Hundreds of times below the needed dimension.
+- **Variational autoencoder on flux samples (met2vec)**
+  - idea: Compress OptGpSampler output of 40 human cancer models into 32 numbers per sample for clustering and classification.
+  - target distribution: None. It is an embedding; S v = 0 and the bounds are not checked for decoded vectors.
+  - implementation: Code archive https://zenodo.org/records/11471995
+  - last release or commit: 2024
+  - licence: not checked
+  - usable from python 312: Based on cobrapy; not tested
+  - largest metabolic model shown: 40 human cancer models, 1,675 shared reactions, trained on 800,000 OptGpSampler samples
+  - verdict for this case: Not a sampler. It needed 20,000 Markov-chain samples per model first.
+- **Generative adversarial network on flux vectors**
+  - idea: Train a generator on 2,000 optimal flux vectors of the yeast model.
+  - target distribution: Not uniform; imitates optimal flux vectors
+  - implementation: none found
+  - usable from python 312: No public code found
+  - largest metabolic model shown: Yeast9, 4,131 reactions, with 0 of 100 generated vectors feasible
+  - verdict for this case: No. A warning against generators without hard constraints.
+- **Message passing (belief propagation, weighted belief propagation)**
+  - idea: Pass one-flux distributions between metabolites and reactions as if the network had no short loops. Cost grows linearly with network size.
+  - target distribution: Approximate uniform marginals, valid only for tree-like networks
+  - implementation: none found (C++ source offered 'from the authors upon request')
+  - usable from python 312: No
+  - largest metabolic model shown: E. coli iJO1366 cut to 1,417 reactions and 950 metabolites, after deleting oxygen, water, ammonium, phosphate, protons and carbon dioxide (https://arxiv.org/abs/1602.08412)
+  - verdict for this case: No. It fails on dense networks, and removing water, protons and phosphate changes the polytope.
+- **Maximum-entropy models solved with EP (MetaME)**
+  - idea: Find the flux distribution of highest entropy that matches measured growth or exchange fluxes, using EP in place of sampling.
+  - target distribution: Not uniform: weighted towards measured averages
+  - implementation: MetaME (MATLAB) https://github.com/infernet-h2020/MetaME
+  - last release or commit: 2022-04-27
+  - licence: Apache-2.0
+  - usable from python 312: No (MATLAB)
+  - largest metabolic model shown: E. coli models
+  - verdict for this case: Different question. Relevant only if measured fluxes must shape the distribution.
+
+### Claims
+
+- **The only paper that builds normalizing flows for flux polytopes tests 4 and 20 dimensions. At 20 dimensions the plain (Euclidean) flow loses most of its accuracy and 12.5 % of its samples break the bounds. I found no learned model that emits valid genome-scale flux samples.**
+  - kind: accuracy
+  - value: effective sample size 80.2 % at 4 dimensions and 19.8 % at 20; samples outside the polytope 5.9 % and 12.5 %
+  - source title: Flows on convex polytopes (v2)
+  - source url: https://arxiv.org/html/2503.10232v2
+  - year: 2025
+  - source type: preprint
+  - quote: Table 1, Euclidean flow (columns dim, KL, ESS (%), outside (%)): '4 | 8.440e-01 | 80.2 | 5.9' and '20 | 8.236e-02 | 19.8 | 12.5'
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - criterion: Importance-weight effective sample size and KL divergence to a known target (mixture of three Gaussians, not uniform), 20,000 raw samples. Not the same effective sample size as for a Markov chain.
+  - model and dimension: Toy 13C-like network with 4 free dimensions; 20-dimensional hypercube
+  - hardware: Laptop, Intel i7-7700HQ, NVIDIA GTX 1060 6 GB
+  - caveat: S v = 0 holds exactly by construction, and the ball and Riemannian versions stay inside the bounds, but those were tested only at 4 dimensions. For the uniform target on the 4-dimensional polytope the paper's own hit-and-run chain already reached 58.6-80.6 % ESS (Table 2). 'None found' rests on searches of arXiv, Europe PMC, GitHub, OpenAlex citing papers and the general web up to 25 December 2026.
+- **A December 2026 review puts the practical ceiling of flow-based independent samplers at roughly a hundred to a few thousand dimensions. Recon3D reaches 4,861 dimensions, so model sizes (b) and (c) sit at or beyond that ceiling.**
+  - kind: scaling
+  - value: a hundred to a few thousand dimensions, against 4,861 for Recon3D
+  - source title: Leveraging generative models to assist Monte Carlo sampling (v2, 18 December 2026)
+  - source url: https://arxiv.org/pdf/2608.07648v2
+  - year: 2026
+  - source type: preprint
+  - quote: To provide an order of magnitude, the highest dimension admissible for independent proposals lies somewhere between a hundred to a few thousands depending on the regularity of the target distribution.
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: Acceptance rate and effective sample size of independent proposals
+  - model and dimension: General statement about physics and Bayesian targets, not about flux polytopes
+  - caveat: I read selected passages, not the whole review. The 4,861 comes from the abstract of https://arxiv.org/abs/2612.10874 ('Recon1, Recon2 and Recon3D (up to d = 4861)'). The review adds that flows used to precondition a local Markov chain tolerate high dimension better.
+- **Training once and reusing the model did not beat classical Monte Carlo even with 2,207 conditions of the same network: 12.1 ms per condition for sequential Monte Carlo on CPU, 15.7 ms for flow matching on GPU. On a 4-dimensional test model the neural engines were about 40 to 60 times slower than MCMC and fitted worse.**
+  - kind: speed
+  - value: 12.1 ms (CPU Monte Carlo) vs 15.7 ms (GPU flow matching) per condition; 25.5 ms (MCMC) vs 1,044 ms and 1,522 ms (neural engines) on the 4-dimensional model
+  - source title: FLUXXY documentation: Spatial Tissue Fluxomics
+  - source url: https://zamboni-lab.github.io/fluxxy-dist/spatial.html
+  - year: 2026
+  - source type: docs
+  - quote: For the 2,207-pixel kidney atlas, both measured pure-Rust CPU SMC ( 12.1 ms/px ) and measured GPU FMPE ( 15.7 ms/px , trained in 1.34 s ) run >160× faster than classical per-pixel nonlinear least squares (~1.53 hr).
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Wall-clock time per pixel; no effective sample size given. Second result, from the engine table at https://zamboni-lab.github.io/fluxxy-dist/instationary.html : total time and fit error (sum of squared residuals) MCMC 25.5 ms and 10.45; flow matching 1044.2 ms and 1449.74; coupling flow 1522.0 ms and 23.31.
+  - model and dimension: Kidney 13C network, size not stated on the page; linea_inst with 3 reactions and 4 free dimensions
+  - hardware: not stated on the pages
+  - caveat: Vendor documentation, not peer reviewed; the same group wrote all engines. A 'condition' here is a new measurement on a fixed polytope, not a changed flux bound. A changed bound moves the polytope itself and would need a model conditioned on bounds; none was found for metabolic networks.
+- **The flows do not remove the Markov chain. They are trained on hit-and-run samples, and the Euclidean flow even starts from the uniform distribution on the polytope, which is exactly what the user wants to obtain.**
+  - kind: pitfall
+  - value: about 105,000 hit-and-run samples for training; 200 to 1,504 s of training per model
+  - source title: Flows on convex polytopes (v2)
+  - source url: https://arxiv.org/html/2503.10232v2
+  - year: 2025
+  - source type: preprint
+  - quote: These samples serve as the training data for all models of this target density. In contrast, Figure 2 C displays samples from the uniform distribution [p_F^U], which is used as the base distribution for the Euclidean flow.
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - criterion: Training times from Table 3. Hit-and-run time is not included, and no wall-clock comparison with MCMC is given.
+  - model and dimension: 4 and 20 dimensions
+  - hardware: Laptop, Intel i7-7700HQ, NVIDIA GTX 1060 6 GB
+  - caveat: The ball version starts from a uniform ball instead, but it still learned from hit-and-run samples. Training without samples is possible in principle for a known density; no flux example was found.
+- **On the human model RECON1, expectation propagation (EP) needed less than 1 hour for means and variances that took optGpSampler about 20 days.**
+  - kind: speed
+  - value: less than 1 h vs about 20 days
+  - source title: An analytic approximation of the feasible space of metabolic networks
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5384209/
+  - year: 2017
+  - source type: peer_reviewed
+  - quote: This is particularly strinking in the case of the RECON1 model, for which we needed to run HR for about 20 days in order to reach results similar to the outcomes of EP, that converges in less than 1 h on the same machine.
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Pearson correlation of per-reaction means and variances between EP and hit-and-run, as explored configurations grow from 10^4 to about 10^9 (10^4 saved points). No ESS or R-hat.
+  - model and dimension: RECON1, 2,469 fluxes and 1,587 metabolites before preprocessing
+  - hardware: Dell server, 48 AMD Opteron cores at 1.9 GHz, 128 GB RAM; EP used 2-3 cores, hit-and-run about 6-7
+  - caveat: Comparison made by the EP authors. Their baseline does no rounding and is the same family as the user's cobrapy sampler. Rounding alone gave 'a 40–3500 fold speedup' over the parent algorithm of that baseline (https://pmc.ncbi.nlm.nih.gov/articles/PMC5447232/), so the gain over a rounded sampler is probably much smaller; no such test was found. Both methods ran on the preprocessed model; the text does not say that preprocessing time is counted.
+- **In a published comparison of two conditions that differ in one uptake bound, EP did not converge when that bound was tight, so the authors had to use a looser one. The network had only 282-289 reactions.**
+  - kind: convergence
+  - value: no convergence for water uptake bounds of 0-11 mmol/gDW/day; 12 was used instead
+  - source title: Unveiling metabolic pathways involved in the extreme desiccation tolerance of an Atacama cyanobacterium (Scientific Reports, PMC10516996)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10516996/fullTextXML
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: Lower bounds for water uptake (e.g., 0–11 mmol gDW −1 day −1 ) prevented the expectation propagation algorithm from converging.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - criterion: Convergence of the EP iteration as run by ComMet v1.0 with default settings
+  - model and dimension: iGd895, 1,251 reactions, reduced to 289 and 282 after preprocessing
+  - hardware: not stated; MATLAB R2022b
+  - caveat: The paper does not analyse the cause. It matters here because the user's two conditions also differ in one reaction's bounds, and a severe loss of function is a tight bound.
+- **EP returns means, variances and a Gaussian covariance, not flux vectors. Drawing valid vectors needs a new EP run for every reaction of every sample. A user gave this up as too expensive, and the EP author agreed that EP is not made for sampling.**
+  - kind: pitfall
+  - value: N extra EP runs per sample, where N is the number of reactions
+  - source title: Metabolic-EP issue #19: Sampling feasible flux vectors from metabolic-EP results
+  - source url: https://github.com/anna-pa-m/Metabolic-EP/issues/19
+  - year: 2022
+  - source type: issue
+  - quote: Of course this adds a factor N (number of fluxes) to the whole process to produce *each* sample [...] Yes I can see that, it's not really devised for sampling.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - caveat: A shortcut is to draw from the fitted Gaussian, but untruncated draws break the bounds, and at finite beta they satisfy S v = 0 only approximately.
+- **Independent users ran EP on a human fat-cell model of 4,067 reactions and 1,608 dimensions, close to the user's size (a), in about 12 minutes plus about 30 minutes of preprocessing on a 6-core desktop. This is the largest human EP run I found.**
+  - kind: speed
+  - value: about 12 min for EP, plus about 30 min of preprocessing
+  - source title: Comparison of metabolic states using genome-scale metabolic models (ComMet)
+  - source url: https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1009522
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: S6 Table: 'Preprocessing | ~30 minutes', 'EP sampling | ~12 minutes'. Main text: 'These reactions formed a 1608-dimensional flux space.'
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: EP stopping precision 1e-5, beta 1e8, at most 1,000 iterations. Moments only, so this is not a sampling rate. No MCMC check on this model.
+  - model and dimension: iAdipocytes1809, 6,110 reactions; 4,067 and 4,064 reactions after preprocessing in two conditions that differ in 3 uptake bounds
+  - hardware: Intel E5-1650, 6 cores, 3.5 GHz, 32 GB RAM, MATLAB R2017b
+  - caveat: It is unclear whether the 12 minutes cover one condition or both. S6 Table file: https://journals.plos.org/ploscompbiol/article/file?type=supplementary&id=10.1371/journal.pcbi.1009522.s011
+- **An independent check on a 70-reaction yeast model found that EP means match hit-and-run means, while the variances agreed only after 10 million hit-and-run samples.**
+  - kind: accuracy
+  - value: 10^6 samples: r = 0.98 for means and 0.4 for variances; 10^7 samples: r = 1 and 0.93
+  - source title: Data integration uncovers the metabolic bases of phenotypic variation in yeast (PLOS Computational Biology, PMC8315545)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8315545/fullTextXML
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: for 106 samples were well correlated with the means estimated with the EP algorithm (rmean = 0.98), with moderate correlations between the variances (rvar = 0.4). The correlation between means and variances increased when considering 107 samples (rmean = 1, rvar = 0.93) [106 and 107 mean 10^6 and [...]
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: Pearson correlation of per-reaction means and variances; raw samples; no R-hat
+  - model and dimension: DynamoYeast, 70 reactions and 60 metabolites
+  - caveat: Small model. EP forces every marginal to be a truncated Gaussian; the EP paper says 'the Gaussian profile itself is surely a limitation of the approximation as true marginals can have in principle arbitrary profiles'.
+- **Flux correlations from EP have not been validated at scale. The EP paper compared only means and variances, and a direct question about the covariance has had no answer since 2019.**
+  - kind: accuracy
+  - source title: Metabolic-EP issue #10: Covariance matrix from EP sampling
+  - source url: https://github.com/anna-pa-m/Metabolic-EP/issues/10
+  - year: 2019
+  - source type: issue
+  - quote: did you also check if the covariance matrices converge between the two sampling approaches (MC and EP) that you compare in your study?
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - caveat: The 70-reaction yeast study says EP predicts the covariance well, but its figure shows only eight flux pairs. ComMet used the 4,067 x 4,067 EP covariance for principal components without an MCMC check.
+- **The standard EP code enforces steady state only softly. The strength parameter beta must be tuned, and EP becomes unstable when it is set high. RECON1 needed a lower value than the other models.**
+  - kind: pitfall
+  - value: beta 10^10 for most models, 10^9 for RECON1; unstable at about 10^11-10^12
+  - source title: An analytic approximation of the feasible space of metabolic networks
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5384209/
+  - year: 2017
+  - source type: peer_reviewed
+  - quote: EP performances are sensitive to the parameter β and equations become numerically unstable for too large β (for example, 1011–1012). On the other hand, β can be seen as the inverse-variance of a Gaussian noise affecting the conservation laws. [1011–1012 means 10^11-10^12]
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - caveat: The code also has a zero-temperature version (beta = Inf) that enforces S v = b exactly and that an author calls more stable (repository issue #15). I found no published timing of it on a human genome-scale model.
+- **Each EP iteration costs the cube of the number of reactions. That is affordable at 10,000-13,000 reactions, but not practical at 80,000 with the standard code.**
+  - kind: scaling
+  - value: my estimate: 10,600 reactions, 0.9 GB matrix and seconds per iteration; 80,000 reactions, 51 GB matrix and roughly 15-30 min per iteration
+  - source title: An analytic approximation of the feasible space of metabolic networks
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5384209/
+  - year: 2017
+  - source type: peer_reviewed
+  - quote: The method is iterative, and the number of operations in each iteration scales as Θ(N3)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Theoretical operation count, not a measurement
+  - hardware: Estimate assumes about 500 GFLOPS in 64-bit arithmetic on a 12-core CPU
+  - caveat: The numbers under 'value' are my arithmetic, not from the paper. The zero-temperature version works with a matrix the size of the null space, which is smaller, but I found no run above 4,067 reactions. A 51 GB matrix does not fit a 12 GB GPU.
+- **No Python EP code for metabolic models was found. The authors' package is Julia and MATLAB and was last changed in February 2022. The newest Julia alternative, MetXEP.jl, was last changed in August 2025.**
+  - kind: software_status
+  - value: last push: Metabolic-EP 2022-02-18; MetXEP.jl 2025-08-22
+  - source title: Metabolic-EP repository (README and GitHub API record)
+  - source url: https://github.com/anna-pa-m/Metabolic-EP
+  - year: 2022
+  - source type: repo
+  - quote: README: 'The main outputs of the m-function are the means and the variances of truncated Gaussian distributions that approximate the marginal probability density of observing a flux'. GitHub API: pushed_at 2022-02-18T16:25:35Z
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - caveat: Python would have to call Julia; I did not test this. The README says COBRA compatibility 'has been temporarily removed'. Licence is GPL v3 or later; three issues are open.
+- **Splitting reversible reactions into forward and backward halves made EP extremely slow or non-convergent on a hamster-cell model (CHO-K1). It worked only after the network was cut to 401 reactions.**
+  - kind: convergence
+  - value: network cut to 380 metabolites and 401 reactions before EP 'converges robustly and fast'
+  - source title: Maximum entropy and population heterogeneity in continuous cell cultures
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC6411232/
+  - year: 2019
+  - source type: peer_reviewed
+  - quote: almost doubles the number of reactions in the CHO-K1 model, which makes Expectation Propagation extremely slow to converge or in some cases it even fails to do so.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - criterion: Convergence of the EP iteration; no timings given
+  - model and dimension: CHO-K1 genome-scale model with split reversible reactions
+  - caveat: The split was needed for an enzyme-cost constraint. A model without split reactions avoids the doubling.
+- **Keeping every sample inside the constraints is solved even at 10,000 variables (Gauge Flow Matching), but learning the right distribution is not shown. The distribution error grows with dimension and equals that of models whose samples are all infeasible.**
+  - kind: scaling
+  - value: distribution error (MMD x 10^-2) 9.70 at 100 variables, 43.5 at 2,500 and 85.8 at 10,000; feasibility 100 % throughout
+  - source title: Gauge Flow Matching: Efficient Constrained Generative Modeling over General Convex Set and Beyond (ICLR 2026)
+  - source url: https://proceedings.iclr.cc/paper_files/paper/2026/file/9304fe9848ca4db73c79ac0bac414aef-Paper-Conference.pdf
+  - year: 2026
+  - source type: peer_reviewed
+  - quote: Table 7 (DDPM, FM, GFM at n = 10x10, 50x50, 100x100): 'Feasibility (%) 47.2 0 100 0 0 100 0 0 100'; 'MMD (×10−2) 5.35 9.71 9.70 43.4 43.4 43.5 85.8 85.8 85.8'
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Maximum mean discrepancy (MMD) between generated and data samples. At 10,000 variables: 29.12 s for 1,000 samples, and 0.87 s per training epoch for 1,000 epochs.
+  - model and dimension: Positive semidefinite matrices with linear inequalities, up to 100 x 100; not a flux polytope
+  - hardware: not noted
+  - caveat: I read selected sections and tables. The training data came from hit-and-run with 1,000 burn-in steps. MMD depends on its kernel, so comparison across dimensions is only indicative.
+- **The only generative model I found that was trained on genome-scale fluxes to emit new flux vectors, a generative adversarial network on the yeast model Yeast9, produced no feasible vector.**
+  - kind: pitfall
+  - value: 0 of 100 generated vectors feasible
+  - source title: An Integrative Genome-Scale Metabolic Modeling and Machine Learning Framework for Predicting and Optimizing Single-Cell Protein Production in Saccharomyces cerevisiae
+  - source url: https://arxiv.org/html/2603.25561
+  - year: 2026
+  - source type: preprint
+  - quote: Stoichiometric feasibility verification confirmed 0/100 (0%) of generated profiles satisfied FBA constraints, attributable to incomplete generator convergence
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: Feasibility tested with a tolerance of 0.1 mmol/gDW/h per reaction bound
+  - model and dimension: Yeast9, 4,131 reactions
+  - caveat: Trained on only 2,000 optimal flux vectors, not on uniform samples, and poorly converged. It shows what happens without hard constraints, not the best that is possible.
+- **If the samples are training data for a machine-learning model, far fewer than 20,000 per condition may be enough. Flux Cone Learning trained accurate models with about 100 samples per condition.**
+  - kind: recommendation
+  - value: as few as 100 samples per condition
+  - source title: Accurate prediction of gene deletion phenotypes with Flux Cone Learning
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12475001/
+  - year: 2025
+  - source type: peer_reviewed
+  - quote: we consistently found that accurate FCL models could be trained from shallow sampling with as few as 100 samples per deletion
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Accuracy of gene-deletion phenotype prediction; raw OptGpSampler samples with thinning 5,000
+  - caveat: Thinning was ten times the user's, so the samples were less correlated. The task was phenotype prediction, mainly in E. coli. It does not show that 100 samples give correct marginals or correlations.
+- **Outside this angle, but directly about the user's baseline: an open-source drop-in replacement for cobrapy's OptGPSampler, published on 20 December 2026, reports bit-identical samples 22.6 times faster on a small model.**
+  - kind: speed
+  - value: 112.69 s to 4.98 s for 500,000 raw samples (22.62 times)
+  - source title: st0r0zhuk/optgp: OptGP for COBRApy (FastOptGPSampler)
+  - source url: https://github.com/st0r0zhuk/optgp
+  - year: 2026
+  - source type: repo
+  - quote: For 500,000 requested samples on the E. coli core model, median total elapsed time fell from 112.69 s with COBRApy 0.32.1’s OptGP to 4.98 s with FastOptGPSampler, a 22.62× speedup. All 47,500,570 flux values matched bit for bit.
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Raw samples, thinning 100, 13 workers. Time includes warm-up, worker start, sampling and return of the table; it excludes compilation and model loading.
+  - model and dimension: E. coli core, 95 reactions
+  - hardware: Apple silicon, macOS, CPython 3.12.14, CPLEX 22.2
+  - caveat: Author's own benchmark, five days old, with no outside use seen. It is the same chain, so convergence per sample does not improve. I expect a smaller gain on models with thousands of reactions, where time goes into long vector operations. It needs finite bounds, no extra inequality constraints and no variable fixed at a nonzero value; otherwise it falls back to cobrapy. It supports Linux with CPython 3.10-3.12.
+
+### Disagreements
+
+- Accuracy of EP. Its authors claim results 'as accurate as the HR sampling technique', and ComMet repeats this. Independent users report variance agreement of only r = 0.4 at 10^6 samples (0.93 at 10^7), and failures to converge on CHO-K1 and on the cyanobacterium model iGd895. Nobody has checked the covariance at scale.
+- Speed of EP. The gain of 20 days to 1 hour is against optGpSampler without rounding. The rounding paper (CHRR, https://pmc.ncbi.nlm.nih.gov/articles/PMC5447232/) reports 40 to 3,500 times over the same kind of baseline. Whether EP still wins against a rounded sampler is untested.
+- Value of amortization. The polytope-flow paper argues for learned models because sampling methods 'are not amortized and require careful monitoring of convergence diagnostics'. Later documentation from the same laboratory shows its classical Monte Carlo engines at least as fast as its neural ones.
+- Yeast GAN. The full text of the arXiv paper reports 0 of 100 feasible vectors. An earlier abstract, seen only in a search snippet, described feasibility-consistent outputs.
+- Message passing. Its authors report agreement with hit-and-run and linear scaling. The EP authors say such methods 'suffer from all kind of convergence and accuracy problems' on real metabolic networks, and the largest test first deleted water, protons, phosphate and other hub metabolites.
+
+### Open questions
+
+- How does EP compare with a converged, rounded sampler on Recon3D or Human-GEM for means, variances and correlations? A Europe PMC full-text search for EP together with Recon3D or Human-GEM returned no paper.
+- How fast and stable is zero-temperature EP (beta = Inf) above 10,000 reactions? If the whole-body models carry coupling constraints, EP would need slack variables for them (my inference).
+- Would a ball or gauge flow reach a uniform target at 1,000-5,000 dimensions? No test was found. No GFlowNet or diffusion sampler for flux polytopes was found either.
+- Can a generative model be conditioned on the flux bounds themselves? PolyFlow reads the constraints as input but was tested only in robotics.
+- To test, my own derivation without a source: if condition B only tightens one bound of condition A, keep the samples of A that satisfy B. They are uniform on B. This fails for a complete knock-out, which has zero volume, and is wasteful if few samples survive.
+- To test, my own idea without a source: use the EP covariance as the rounding matrix of a hit-and-run sampler.
+- Leads for the sampler angles, not evaluated: Rashevsky, a Rust engine with CHRR and OptGP sampling, Python bindings and an MIT licence, last push 2026-12-12 (https://github.com/draconitic-labs/rashevsky); CuFluxSampler.jl, GPU hit-and-run in Julia, last push 2024-06-19 (https://github.com/LCSB-BioCore/CuFluxSampler.jl).
+
+### Sources failed
+
+- Exa search: free rate limit on every query.
+- Semantic Scholar: HTTP 429. The paper-search wrappers for arXiv and OpenAlex mostly returned empty lists; the arXiv and Europe PMC interfaces were used directly instead.
+- ETH Research Collection thesis on neural spline flows for 13C flux inference (handle 20.500.11850/655552): the page did not load. Only a search snippet was seen, so it supports no claim.
+- nature.com page of s41540-026-00738-8 (graph neural network on flux samples): HTTP 503. Read through Europe PMC; it uses optGpSampler, not a learned sampler, so it was left out.
+- Edinburgh Research Explorer copy of the autoencoder paper: HTTP 403. The bioRxiv full text was read instead.
+- arXiv HTML of the March 2026 flux-sampling review (2603.29546): 404. A keyword search of its PDF text found no discussion of learned samplers or EP.
+- mFLIP (PMC13474969): partly read and left out, because it predicts pathway-level flux intervals, not samples.
+- Not opened: the geomstats 'polytope' branch cited by the constrained-diffusion paper.
+- Disclosure: early in this task I saved two article texts and one empty folder in the session scratchpad, against the rule not to create files: (scratch folder) (scratch folder) and (scratch folder) They are still there. No repository file was touched.
+
+## find:gpu-parallel
+
+### Summary
+
+Do not plan around the GPU for sampling. I found three GPU samplers (ACHR.cu, CuFluxSampler.jl, MHAR), and none reports effective samples per second on a genome-scale model. ACHR.cu's 12.5x speed-up counts raw samples against single-chain MATLAB ACHR. The arithmetic is also unfavourable: tuned coordinate hit-and-run needs about 2x10^7 steps per effective sample on Recon3D, each dense GPU step costs O(m d), and a 12 GB consumer card runs double precision at 1/64 of its single-precision rate. Thousands of short chains do not help, because every chain must still warm up. Memory is not the limit at Recon3D size (about 0.4 GB per dense double-precision matrix); it probably is for whole-body models.
+
+The largest measured gain is algorithmic and on the CPU. CRHMC on the sparse model takes 14.3 s per effective sample on Recon3D (d = 5,335) on one thread in volesti's October 2026 code, against about 133 s for tuned CHRR on four threads (different papers, CPUs and model versions). I found no Python binding, so it needs a small C++ driver, the unweighted barrier, and a long burn-in checked across chains.
+
+What installs today on Python 3.12 is cobrapy 0.32.1 or later with hopsy (CHRR, one chain per process). It suits the reduced model. On Recon3D, expect about 12 h for 1,000 effective samples on 12 cores after rounding, if scaling is linear.
+
+GPU LP solvers help with single whole-body LPs, not with the thousands of warm-started LPs behind FVA and warm-up points. I found no published sampling of an ~80,000-reaction model by any method.
+
+### Methods
+
+- **CRHMC on the sparse model (volesti C++; MATLAB original PolytopeSamplerMatlab)**
+  - idea: Hamiltonian Monte Carlo with a barrier metric that works directly on S v = 0, lb <= v <= ub. Each step uses sparse Cholesky factorisations, so no dense null-space basis is needed.
+  - target distribution: Uniform (log-concave also possible). volesti's default weighted barrier showed a small bias in a tail of e_coli_core; the unweighted barrier did not.
+  - implementation: volesti, develop branch at or after commit 064e18c: https://github.com/GeomScale/volesti ; C++ driver that reads metabolic models in .sf form: https://github.com/GeomScale/DynamicVolumeUpdates (relvol) ; MATLAB original: https://github.com/ConstrainedSampler/PolytopeSamplerMatlab
+  - licence: LGPL-3.0 (volesti, relvol); GPL-3.0 (MATLAB original)
+  - last release or commit: volesti v1.2.0 (2025-04-04) predates the October 2026 CRHMC fixes; develop last changed 2026-12-18. MATLAB original last changed 2024-10-05.
+  - usable from python 312: Not directly. I found no Python binding with CRHMC. Compile a C++ driver and call it from Python, or write a small pybind11 wrapper.
+  - largest metabolic model shown: Recon3, d = 5,335 (time per effective sample). A block product of 16 copies of Recon1, d = 14,896 (volume-ratio test, 25,310 s).
+  - verdict for this case: Fastest measured option for (b). Pilot it on your own model with DynamicWeight = false, a burn-in of at least 1e5 steps, and several independent chains compared by R-hat. It keeps S sparse, so it is also the leading candidate for (c), where nobody has published a test.
+- **CHRR / CHRRT (hopsy, also through cobrapy method 'chrr')**
+  - idea: Remove redundant constraints, round the polytope once, then run coordinate hit-and-run on the rounded polytope. A step costs O(m); mapping a sample back to fluxes costs O(m d), so thin heavily (about d^2/6).
+  - target distribution: Uniform
+  - implementation: cobrapy >= 0.32.1 https://github.com/opencobra/cobrapy with hopsy https://github.com/modsim/hopsy and PolyRound
+  - licence: MIT (hopsy)
+  - last release or commit: hopsy 1.7.0 (2026-02-25); cobrapy 0.32.1 (2026-08-11); PolyRound 0.5.0 (2026-08-24)
+  - usable from python 312: Yes. hopsy has a cp312 Linux wheel; install with pip install 'cobra[chrr]'.
+  - largest metabolic model shown: Recon3D, 10,600 reactions, d = 4,861 (HOPS authors)
+  - verdict for this case: The one to install now, and a good fit for (a). Workable but slow for (b): about 12 h for ESS 1,000 on 12 cores after rounding, if scaling is linear. Unlikely to be practical for (c), because the rounded polytope is dense.
+- **MMCS and billiard walk with rounding (dingo)**
+  - idea: Billiard trajectories that reflect off the facets. MMCS rounds and samples in one pass; BWR rounds with PolyRound first.
+  - target distribution: Uniform
+  - implementation: dingo https://github.com/GeomScale/dingo (PyPI: dingo-walk)
+  - licence: LGPL-3.0
+  - last release or commit: PyPI 0.1.6 (2025-04-09); develop branch 2026-05-22
+  - usable from python 312: Not supported. The README asks for Python 3.8.x, and PyPI has only a source package that pins networkx==3.1 and cobra<0.30.0. Plan on a separate environment.
+  - largest metabolic model shown: Recon3D, d = 5,335
+  - verdict for this case: Second choice for (b) if a separate old-Python environment is acceptable. MMCS can run in parallel threads. Its authors report it faster than hopsy on every model they tested.
+- **OptGP / ACHR (cobrapy, the present baseline)**
+  - idea: Artificially centred hit-and-run that takes its directions from warm-up points, obtained by minimising and maximising each reaction.
+  - target distribution: Intended to be uniform, but the directions adapt to past samples, so uniformity is not guaranteed
+  - implementation: cobrapy https://github.com/opencobra/cobrapy
+  - last release or commit: 0.32.1 (2026-08-11)
+  - usable from python 312: Yes
+  - largest metabolic model shown: No Recon3D run with ESS or R-hat found in this search
+  - verdict for this case: Replace it with CHRR for (a) and (b). Memory grows as (2 x reactions)^2, about 210 GB at 81,094 reactions, so it cannot run (c) on this machine.
+- **ACHR.cu**
+  - idea: CUDA version of ACHR that starts one chain per stored point on a GPU thread.
+  - target distribution: Same as ACHR: intended to be uniform, not guaranteed
+  - implementation: https://github.com/marouenbg/ACHR.cu
+  - licence: MIT
+  - last release or commit: No releases; paper from 2019
+  - usable from python 312: No. C/CUDA program that needs GSL and IBM CPLEX.
+  - largest metabolic model shown: Recon2, 7,324 reactions x 4,036 metabolites
+  - verdict for this case: Do not use. Its speed-up is in raw samples against serial MATLAB, and it reports no convergence diagnostics.
+- **CuFluxSampler.jl**
+  - idea: Affine hit-and-run and ACHR on many points at once with CUDA.jl.
+  - target distribution: Intended to be uniform; the README suggests loosening the mass-balance bounds slightly so that runs succeed
+  - implementation: https://github.com/LCSB-BioCore/CuFluxSampler.jl
+  - licence: Apache-2.0
+  - last release or commit: Last push 2024-06-19
+  - usable from python 312: No. Julia package.
+  - largest metabolic model shown: None reported; no benchmark published
+  - verdict for this case: Do not use without your own convergence tests. There is no evidence on speed or accuracy.
+- **MHAR (Matrix hit-and-run, PyTorch)**
+  - idea: Runs many random-direction hit-and-run chains as one matrix product on the GPU. Each chain mixes as slowly as ordinary hit-and-run.
+  - target distribution: Uniform, without rounding
+  - implementation: PyPI mhar; https://github.com/uumami/mhar
+  - licence: Apache
+  - last release or commit: 1.0.4 (2024-02-15)
+  - usable from python 312: Probably: it is a pure Python package on top of PyTorch. Not tested.
+  - largest metabolic model shown: None. Largest test found: hypercube and simplex with 5,000 dimensions.
+  - verdict for this case: Not suitable for (b) or (c). At 5,000 dimensions each chain makes about 16 steps per second on a P100, and a 12 GB consumer card has about a tenth of that card's double-precision rate.
+- **PolytopeWalk (sparse Dikin, Vaidya and John walks)**
+  - idea: Barrier-based random walks with a version that works on the sparse equality form.
+  - target distribution: Uniform
+  - implementation: https://pypi.org/project/polytopewalk/
+  - last release or commit: 1.1.0 (2025-06-30)
+  - usable from python 312: Yes. cp312 Linux wheel.
+  - largest metabolic model shown: None. Recon3D is named only as motivation; tests used Netlib and structured polytopes.
+  - verdict for this case: The only sparse-form sampler found with a Python 3.12 wheel, but unproven here. Its step count grows roughly with the square of the polytope dimension. Worth a small trial, not a plan.
+- **GPU first-order LP solvers (gpuGEM on cuOpt; cuPDLPx; MPAX)**
+  - idea: Primal-dual gradient methods for one very large LP. They support sampling through FBA, FVA and warm-up points; they do not sample.
+  - target distribution: Not a sampler
+  - implementation: gpuGEM https://github.com/Digital-Metabolic-Twin-Centre/gpuGEM ; PyPI cuopt-cu12, cupdlpx, mpax
+  - licence: MIT (gpuGEM); Apache-2.0 (cuPDLPx)
+  - last release or commit: gpugem 0.1.3 (2026-10-16); cuopt-cu12 26.10.1 (2026-11-12); cuPDLPx 0.4.1 (2026-12-01); MPAX 0.2.4 (2025-05-14)
+  - usable from python 312: Yes, on a CUDA-capable GPU
+  - largest metabolic model shown: gpuGEM: LPs of up to about 690,000 variables, including the Harvey whole-body model (81,094 reactions)
+  - verdict for this case: Useful for single FBA solves on (c). Not useful for FVA or warm-up points on (a) or (b). Always check mass-balance residuals afterwards.
+- **Fast CPU FVA (fasterfva, VFFVA)**
+  - idea: Reuse the simplex basis between LPs, skip bounds that are already attained, and balance the LPs over CPU threads.
+  - target distribution: Not a sampler
+  - implementation: fasterfva https://github.com/DKenefake/fasterfva ; VFFVA https://github.com/marouenbg/VFFVA
+  - licence: MIT (fasterfva)
+  - usable from python 312: fasterfva is Python and was timed with Gurobi on Python 3.7; 3.12 not tested. VFFVA is a C/MPI/OpenMP program. Neither FVA tool was found on PyPI.
+  - largest metabolic model shown: fasterfva: Recon3D (10,600 reactions). VFFVA: a whole-body model with 80,016 reactions.
+  - verdict for this case: FVA and warm-up points are not the bottleneck on (b): one to four minutes on one core with Gurobi. For (c), a many-core CPU run is still the measured best.
+- **Rashevsky (Rust, with CHRR and OptGP samplers)**
+  - idea: New Rust toolkit for metabolic models with Python wheels.
+  - target distribution: Uniform (CHRR)
+  - implementation: https://github.com/draconitic-labs/rashevsky
+  - licence: MIT
+  - last release or commit: v0.1.0 (2026-11-05)
+  - usable from python 312: Yes, through a Python wheel. Not tested.
+  - largest metabolic model shown: Sampling: iCH360, d = 45. FBA and FVA: Recon3D and Human-GEM.
+  - verdict for this case: Too new, and its sampler is unproven at this size. Useful as an independent check on small models.
+
+### Claims
+
+- **I found no GPU flux sampler with published effective samples per second, or any convergence diagnostic, on a genome-scale model. The October 2026 gpuGEM paper names only the 2019 ACHR.cu work as prior GPU flux sampling.**
+  - kind: software_status
+  - source title: gpuGEM (arXiv 2610.24106)
+  - source url: https://arxiv.org/pdf/2610.24106
+  - year: 2026
+  - source type: preprint
+  - quote: Prior GPU work in constraint-based modelling has addressed flux sampling [Ben Guebila, 2019] and parallel pathway analysis [Arabzadeh et al., 2020], rather than GPU solving of GEM-derived linear programmes.
+  - read full text: True
+  - confidence: medium
+  - caveat: This is absence of evidence. I searched GitHub, arXiv, Europe PMC and the papers citing ACHR.cu, MHAR, hopsy, CHRRT, dingo, MMCS, CRHMC and CHRR. A very new or unindexed repository could be missed.
+- **CRHMC on the sparse model, in volesti after its October 2026 fixes, needs 14.3 s per effective sample on Recon3 on one CPU thread. That is the lowest figure I found at this size.**
+  - kind: speed
+  - value: 14.3 s per effective sample (before the fixes 98.3 s; MATLAB original 20.3 s)
+  - source title: volesti pull request 513: CRHMC, match PolytopeSamplerMatlab
+  - source url: https://github.com/GeomScale/volesti/pull/513
+  - year: 2026
+  - source type: repo
+  - quote: Seconds per effective sample (uniform sampling, 25000 points, burn-in/warm-up included, simdLen 1, single thread, median of 3 seeds) [...] | Recon3 | 5335 | 98.3 | 14.3 | 20.3 |
+  - read full text: True
+  - authors own method: True
+  - criterion: Effective samples. Burn-in included; presolve time and the exact ESS definition are not stated.
+  - hardware: Single thread, no SIMD chains; CPU model not stated
+  - model and dimension: Recon3, d = 5,335, sparse equality-and-bound form
+  - confidence: medium
+  - caveat: The commit message gives 190 steps per effective sample, so 25,000 points amount to only about 130 effective samples (my arithmetic, assuming one step per point). That is a short run. The code is on the develop branch (merge commit 064e18c, 28 Oct 2026); the last release, v1.2.0, predates it.
+- **Tuned coordinate hit-and-run with rounding (CHRRT, the hopsy/HOPS family) reaches 0.0075 effective samples per second on Recon3D with four parallel chains.**
+  - kind: speed
+  - value: 0.0075 ESS/s, about 133 s per effective sample on 4 threads
+  - source title: CHRRT thinning study (bioRxiv 2022.11.17.516802; journal version in PLoS Computational Biology 2023)
+  - source url: https://www.biorxiv.org/content/10.1101/2022.11.17.516802v1.full
+  - year: 2022
+  - source type: preprint
+  - quote: it takes 27 h to generate 1,000 samples per chain. [...] this setup results in an ESS of 726
+  - read full text: True
+  - authors own method: True
+  - criterion: Effective samples: ESS 726 from 4 x 1,000 stored samples in 27 h, thinning about 3,938,220. Rounding time excluded.
+  - hardware: AMD Ryzen 9 5950X, 4 parallel chains
+  - model and dimension: Recon3D (BiGG, 10,600 reactions): 11,195 inequalities, d = 4,861 after preprocessing
+  - confidence: high
+  - caveat: This works out at about 2.2x10^7 coordinate steps per effective sample, and 37 h for ESS 1,000 on four threads (my arithmetic). The journal text I opened does not repeat the Recon3D timing. Not a head-to-head with CRHMC: the CPU, model version and dimension differ.
+- **On Recon2, CRHMC needed several hundred thousand burn-in steps before its answers settled, so the benchmark seconds per effective sample can be too optimistic. In the same study the billiard walk with rounding was faster.**
+  - kind: convergence
+  - value: Log volume ratio -4.49 and -4.23 after 1e5 burn-in steps; -4.11 and -4.10 after 4e5 (billiard walk: -4.12 +/- 0.18). Time: 25,200-26,100 s for CRHMC with 4e5 steps against 3,702-4,645 s for the billiard walk.
+  - source title: How Much Does a Halfspace Cut Off? Estimating Relative Volumes of Polytopes (HAL hal-05894347)
+  - source url: https://hal.science/hal-05894347/file/main.pdf
+  - year: 2026
+  - source type: preprint
+  - quote: CRHMC with 10^5 burn-in steps gives -4.49, -4.23; with 4 · 10^5 it gives -4.11, -4.10 in 25200-26100 s.
+  - read full text: True
+  - authors own method: True
+  - criterion: Agreement of a volume ratio between two samplers; not time per effective sample
+  - hardware: Intel i7-13700, one job per performance core, 4 chains per job
+  - model and dimension: Recon2, d = 2,430 (5,533 facets in the reduced form)
+  - confidence: high
+  - caveat: The task was a volume ratio, where CRHMC must burn in again at every level. Plain sampling pays for burn-in once per chain. The billiard time excludes about 16 minutes of preprocessing for Recon2. The authors include volesti's developers, so this is a limitation they report about their own code.
+- **Use the unweighted barrier when you run CRHMC on metabolic models. volesti's default weighted barrier overstates a tail probability in e_coli_core.**
+  - kind: pitfall
+  - value: P(v_SUCDi <= 10): reference 2.86e-3; weighted barrier on the sparse form 3.1e-3 to 3.4e-3, on the dense reduced form 4.8e-3 to 5.5e-3; unweighted about 3.06e-3
+  - source title: relvol README and raw results (GeomScale/DynamicVolumeUpdates)
+  - source url: https://raw.githubusercontent.com/GeomScale/DynamicVolumeUpdates/main/relvol/README.md
+  - year: 2026
+  - source type: repo
+  - quote: This is the B27 switch: the weighted barrier biases a tail of e_coli_core.
+  - read full text: True
+  - authors own method: True
+  - criterion: Tail probability of one flux compared with billiard, random-direction and coordinate hit-and-run
+  - model and dimension: e_coli_core, d = 24
+  - confidence: medium
+  - caveat: Shown for one tail of one small model. No bias appeared on a cube, and the effect on flux means in Recon3D is unknown. The matching paper says: 'Use the unweighted barrier for metabolic models.' In volesti the setting is DynamicWeight = false.
+- **CRHMC cannot be called from Python today. The official volesti binding (volestipy) lists eight uniform walks and CRHMC is not among them; dingo's documented method list does not include it either.**
+  - kind: software_status
+  - source title: volestipy README
+  - source url: https://raw.githubusercontent.com/GeomScale/volestipy/master/README.md
+  - year: 2026
+  - source type: repo
+  - quote: **Uniform sampling** | CDHR * RDHR * Ball Walk * Billiard Walk * Accelerated Billiard Walk * Dikin Walk * John Walk * Vaidya Walk
+  - read full text: True
+  - confidence: high
+  - caveat: Checked on 2026-12-25, including the binding source file, which contains no CRHMC code. An unofficial wrapper could exist. The route is a compiled C++ driver called from Python.
+- **The best sampler that installs directly on Python 3.12 is CHRR through cobrapy with hopsy. It gives uniform samples and runs one chain per process.**
+  - kind: recommendation
+  - value: cobrapy >= 0.32.1 with hopsy 1.7.0 (cp312 Linux wheel)
+  - source title: cobrapy 0.32.0 release notes
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/devel/release-notes/0.32.0.md
+  - year: 2026
+  - source type: docs
+  - quote: Added `chrr` sampler for flux polytope sampling, which is guaranteed to yield uniformly distributed samples. Uses the optional dependency `hopsy`, installable with `pip install cobra[chrr]`.
+  - read full text: True
+  - confidence: high
+  - caveat: Use 0.32.1 or later: 0.32.0 fails to import when hopsy is missing. The author of the cobrapy change (PR 1453) says rounding is the main cost, used Gurobi for it, and benchmarked only e_coli_core. I found no rounding time for Recon3D with a free LP solver.
+- **dingo's authors report sampling Recon3D to ESS 1,000 and PSRF at most 1.1 in under 16 hours, while hopsy had not converged after 10 days.**
+  - kind: speed
+  - value: < 16 h to ESS 1,000 and PSRF <= 1.1
+  - source title: dingo: a Python package for metabolic flux sampling (Bioinformatics Advances)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10997433/fullTextXML
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: dingo can sample the latest version of the human metabolic network, the Recon3D model (Brunk et al. 2018), in less than 16 h, using modest hardware; while after 10 days, hopsy did not converge.
+  - read full text: True
+  - authors own method: True
+  - criterion: Effective samples: ESS 1,000 and PSRF <= 1.1. MMCS time includes rounding.
+  - hardware: 'Modest hardware'; CPU and thread count are not in the main text
+  - model and dimension: Recon3D, d = 5,335
+  - confidence: medium
+  - caveat: The text does not say which dingo variant the 16 h refers to. The hopsy result conflicts with claim 3 and probably depends on thinning. dingo's README asks for Python 3.8.x, so it needs its own environment.
+- **The only published GPU speed-up for flux sampling, ACHR.cu, is 12.5x on Recon2. It counts raw samples against single-chain serial MATLAB ACHR on a 2013-class GPU.**
+  - kind: speed
+  - value: 28,026 s against 2,240 s, 12.5x
+  - source title: ACHR.cu: GPU-accelerated sampling of metabolic networks (JOSS 4(37):1363), Table 1
+  - source url: https://joss.theoj.org/papers/10.21105/joss.01363.pdf
+  - year: 2019
+  - source type: peer_reviewed
+  - quote: The sampling in MATLAB was performed using the ACHR serial function using one sampling chain, and each point was saved after 1000 steps. [Table 1: Recon2 4036/7324 10000 1000 28026 2240 (QR)]
+  - read full text: True
+  - authors own method: True
+  - criterion: Raw samples: 10,000 points with 1,000 steps each. No ESS or R-hat; warm-up point generation excluded.
+  - hardware: Tesla K40 GPU against a 3.5 GHz Intel Xeon, serial
+  - model and dimension: Recon2, 7,324 reactions x 4,036 metabolites; polytope dimension not given
+  - confidence: high
+  - caveat: The fair comparison would be a multi-core coordinate walk, which nobody has published. The program needs IBM CPLEX and has no releases.
+- **Batching dense hit-and-run on a GPU does not close the gap. MHAR makes about 16,000 raw steps per second in total at 5,000 dimensions on a P100, while tuned CHRR on four CPU threads makes about 162,000 coordinate steps per second at a similar dimension.**
+  - kind: speed
+  - value: 16,161.69 raw steps/s over 1,000 chains, about 16 steps/s per chain
+  - source title: Matrix hit-and-run (MHAR), arXiv 2104.07097, Table B.5
+  - source url: https://arxiv.org/pdf/2104.07097
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: Each independent walk has the same mixing-time as with HAR, but a lower cost per iteration. [Table B.5: Hypercube 5,000 1,000 10,000,000 16,161.69]
+  - read full text: True
+  - authors own method: True
+  - criterion: Raw steps per second before thinning; not effective samples
+  - hardware: NVIDIA P100 in a Colab notebook, 64-bit precision
+  - model and dimension: 5,000-dimensional hypercube with 10,000 inequalities; no metabolic model
+  - confidence: medium
+  - caveat: The CPU rate is my arithmetic from claim 3. Random-direction and coordinate steps are not the same unit, although both walks need on the order of d^2 steps or more on a rounded polytope.
+- **Running many short chains does not avoid the warm-up. Even in the method designed for that regime (nested R-hat), every chain must first forget its starting point, and warm-up dominates the cost.**
+  - kind: convergence
+  - source title: Nested R-hat: assessing convergence when running many short chains (arXiv 2110.13017)
+  - source url: https://arxiv.org/html/2110.13017
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: While each chain still needs to forget its initial point during a warmup phase, the subsequent sampling phase can be shorter than in classical settings, where we run only a few chains.
+  - read full text: True
+  - confidence: high
+  - caveat: General MCMC result, not tested on flux polytopes. My arithmetic: at 16 steps per second per chain, the 3.9 million steps CHRRT uses between two stored Recon3D samples would take about 2.8 days for each chain.
+- **A 12 GB consumer NVIDIA card is weak in the precision this problem needs. Double precision runs at 1/64 of the single-precision rate, and MHAR's authors recommend 64-bit for polytopes with equality constraints.**
+  - kind: pitfall
+  - value: About 0.48 TFLOPS double precision (RTX 5070 12 GB) against 4.7 TFLOPS on the P100 used in the MHAR paper
+  - source title: NVIDIA RTX Blackwell GPU Architecture whitepaper
+  - source url: https://images.nvidia.com/aem-dam/Solutions/geforce/blackwell/nvidia-rtx-blackwell-gpu-architecture.pdf
+  - year: 2025
+  - source type: docs
+  - quote: The FP64 TFLOP rate is 1/64th the TFLOP rate of FP32 operations.
+  - read full text: True
+  - hardware: GeForce RTX; the Ada and Ampere GA102 whitepapers contain the same sentence
+  - confidence: high
+  - caveat: The exact card in the desktop is not known. The 0.48 TFLOPS figure comes from a StorageReview benchmark and the P100 figure from NVIDIA's datasheet. I found no measurement of float32 feasibility drift on a flux polytope.
+- **GPU memory is not the obstacle at Recon3D size, although the reduced constraint matrix is dense. It would be for a whole-body model.**
+  - kind: scaling
+  - value: 11,195 x 4,861 matrix: 0.44 GB in float64, 0.22 GB in float32. Mapping back to fluxes needs another 0.41 GB.
+  - source title: Billiard Shake-and-Bake (arXiv 2612.10874)
+  - source url: https://arxiv.org/pdf/2612.10874
+  - year: 2026
+  - source type: preprint
+  - quote: Although S is very sparse, a basis of its null space is not, so A is dense
+  - read full text: True
+  - model and dimension: Recon3D: 11,195 inequalities, d = 4,861 (sizes from the CHRRT paper)
+  - confidence: high
+  - caveat: The sizes in GB are my arithmetic. I found no published null-space dimension for a whole-body model; if it were 25,000 (an assumption), the 81,094-row basis alone would take about 16 GB.
+- **The present baseline cannot scale to whole-body models. OptGP's warm-up and null-space matrices grow with the square of twice the number of reactions.**
+  - kind: scaling
+  - value: About 3.6 GB at 10,600 reactions, 5.2 GB at 12,748 and 210 GB at 81,094
+  - source title: cobrapy OptGPSampler source and docstring
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/devel/src/cobra/sampling/optgp.py
+  - year: 2026
+  - source type: docs
+  - quote: Memory usage is roughly in the order of (2 * number of reactions)^2 due to the required nullspace matrices and warmup points.
+  - read full text: True
+  - confidence: high
+  - caveat: The GB figures are my arithmetic at 8 bytes per entry. The warm-up LPs also run one after another. Separately, the Rashevsky developers report that OptGP's default pruning of warm-up points held one iCH360 flux (ASNS1) at 0 in all 1,500 samples, where CHRR gave a mean of 0.091. Compare OptGP with CHRR on the reduced model before trusting old results.
+- **FVA and warm-up points on Recon3D are already cheap on one CPU core, so a GPU LP solver has little to save there.**
+  - kind: speed
+  - value: 74.86 s against 204.82 s for cobrapy; 6,082 LPs against 21,201
+  - source title: Improved flux variability analysis algorithm (BMC Bioinformatics, 10.1186/s12859-022-05089-9), Tables 2 and 3
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9761963/fullTextXML
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Table 3: Recon3D | 74.86 | 204.82 | 2.73. Table 2: Recon3D | 6082 | 21201 | 0.29
+  - read full text: True
+  - authors own method: True
+  - criterion: Wall time for a complete FVA
+  - hardware: Intel i7-12700K, serial, Gurobi 9.5.2, Python 3.7
+  - model and dimension: Recon3D, 10,600 reactions x 5,835 metabolites, no dimension reduction
+  - confidence: high
+  - caveat: Needs a Gurobi licence; free solvers will be slower. That is about 10 ms per warm-started LP, against about 4 s for one GPU solve of the smaller iML1515 in the gpuGEM README.
+- **GPU LP solving pays off for one very large LP. gpuGEM solved the Harvey whole-body FBA 8.0x faster than the better HiGHS method and 19.7x faster than HiGHS's default, but below about 80,000 variables the CPU won.**
+  - kind: speed
+  - value: 8.0x to 19.7x on Harvey (33 s with HiGHS); useful window about 8x10^4 to 6.9x10^5 variables
+  - source title: gpuGEM (arXiv 2610.24106)
+  - source url: https://arxiv.org/pdf/2610.24106
+  - year: 2026
+  - source type: preprint
+  - quote: On Harvey the speed-up was 19.7× against HiGHS's default dual simplex and 8.0× against whichever of its dual simplex and interior-point methods is faster on that model
+  - read full text: True
+  - authors own method: True
+  - criterion: Cold-start time of a single FBA solve, median of three
+  - hardware: RTX A4500 20 GB with cuOpt 26.6.0, against an Intel i9-10900X with HiGHS 1.14.0
+  - model and dimension: Harvey whole-body model, 81,094 reactions and 103,600 coupling constraints
+  - confidence: medium
+  - caveat: Tested on a 20 GB card, not 12 GB. Accuracy needs checking: with per-constraint residual checks switched off, one microbiome-scale solve returned 372,156 mass-balance violations. Against Gurobi the gain on Harvey was only 1.7x.
+- **For whole-body FVA, a many-core CPU run is still the best measured route: 806 minutes on 16 threads. Solving the same 160,000 LPs one at a time on a GPU would take about 75 hours.**
+  - kind: speed
+  - value: 806 min (VFFVA) against 1,611 min (fastFVA)
+  - source title: VFFVA: dynamic load balancing for flux variability analysis (BMC Bioinformatics, 10.1186/s12859-020-03711-2)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7523073/fullTextXML
+  - year: 2020
+  - source type: peer_reviewed
+  - quote: had a twofold speedup with 16 threads using a chunk size of 50 (806 mn) compared to FFVA (1611mn)
+  - read full text: True
+  - authors own method: True
+  - criterion: Wall time for a complete FVA
+  - hardware: 72-core Intel Xeon E5 2.3 GHz, 768 GB RAM, CPLEX 12.6.3, 16 threads
+  - model and dimension: Whole-body model, 157,056 x 80,016
+  - confidence: medium
+  - caveat: The 75 h is my estimate from gpuGEM's Harvey time (about 1.7 s per cold solve); it falls to 34 h with the 0.76 s in the gpuGEM README. The desktop has 12 cores and 123 GB of RAM, so expect it to be slower than the published CPU run.
+- **Batches of genome-scale LPs are a poor fit for general GPU LP solvers. In a 2026 benchmark, cuOpt and MPAX finished only 1-8% of the batch in 15 minutes, and NVIDIA is now removing cuOpt's batch interface.**
+  - kind: pitfall
+  - value: Under 1-8% of the workload in 15 minutes
+  - source title: manylp (arXiv 2610.14566)
+  - source url: https://arxiv.org/pdf/2610.14566
+  - year: 2026
+  - source type: preprint
+  - quote: First-order GPU competitors (NVIDIA cuOpt, MPAX) were orders of magnitude slower, completing under 1-8% of the workload within a 15-minute budget.
+  - read full text: True
+  - authors own method: True
+  - criterion: Share of a batch of FBA problems completed within a fixed time
+  - hardware: NVIDIA A100
+  - confidence: medium
+  - caveat: The author of the winning solver ran the comparison. manylp itself needs LPs that share one objective and differ only in bounds, so it cannot do FVA or warm-up points, where the objective changes. The removal notice is in the cuOpt 26.10 documentation: 'BatchSolve is deprecated and will be removed in a future release.'
+
+### Disagreements
+
+- CHRR on Recon3D: its developers report 0.0075 ESS/s with tuned thinning on four chains (ESS 726 in 27 h). The dingo authors say hopsy did not converge in 10 days. The CRHMC authors list 29,211 s per effective sample for CHRR on one core, marked as resting on fewer than 10 effective samples. Thinning, hardware and model versions differ, so none of these is a neutral comparison.
+- CRHMC against the billiard walk on Recon2: volesti PR 513 reports 1.22 s per effective sample for CRHMC from 25,000-point runs. The December 2026 HAL paper found 1e5 burn-in steps too few on the same model, and its billiard-walk runs finished about six times sooner than its CRHMC runs. The tasks differ, because the paper estimates volume ratios with fresh chains at each level.
+- CRHMC on Recon3D in MATLAB: 31.1 s per effective sample in the 2022 paper (2.1 GHz Xeon, preprocessing excluded) and 20.3 s in the 2026 volesti comparison (CPU not stated).
+- Polytope dimension of Recon3D: 4,861 for the BiGG version with 10,600 reactions, and 5,335 for the version with 13,543 reactions. Times from the two are not directly comparable.
+- gpuGEM paper and README disagree. The paper says both regimes solve in double precision, while the README sets mixed precision and says double precision diverges on these models. For Harvey the README gives 0.76 s, while the paper's figures imply about 1.7 s.
+- GPU LP solvers look good in gpuGEM (one very large LP) and poor in manylp (many small LPs). The workloads differ, and each paper favours its own tool.
+- The cobrapy release notes call CHRR 'guaranteed' uniform, but the author of the change was unsure how to explain one flux (GLNabc) where OptGP mixed badly.
+
+### Open questions
+
+- Can any method sample a whole-body model of about 80,000 reactions? I found no published attempt. The largest CRHMC evidence is 16 copies of Recon1 (d = 14,896, volume ratio) and a non-metabolic LP polytope with 154,699 variables at about 1,616 s per effective sample.
+- How long must CRHMC burn in on Recon3D or Human-GEM? The only burn-in study found is on Recon2, where 1e5 steps were too few and 4e5 gave consistent answers.
+- How well does CRHMC scale to 12 independent processes or to SIMD chains? Linear scaling would give about 1.2 s per effective sample on Recon3D, but I found no measurement, and each chain pays its own burn-in.
+- Does the weighted-barrier bias matter for flux means, or only for rare tails? It has been shown only on e_coli_core.
+- Can one sample set serve both conditions? If the tighter bound lies inside the looser one, the looser samples that satisfy it are uniform samples of the tighter condition. This works only if a reasonable share survives, and it fails when the flux is fixed to a single value. A short pilot would show it.
+- Would a batched GPU coordinate hit-and-run on the rounded polytope beat 12 CPU cores? Its cost per chain step is O(m) instead of O(m d), so it is the GPU design most likely to compete. I found no implementation.
+- Do cuOpt and gpuGEM fit a whole-body LP on a 12 GB card? The published tests used 20 GB.
+- How long does PolyRound take on Recon3D or Human-GEM with a free LP solver instead of Gurobi? I found no figure.
+
+### Sources failed
+
+- Exa and You.com searches hit their free-tier rate limits. I used WebSearch, SearXNG, OpenAlex, Europe PMC and GitHub instead.
+- The GitHub REST API limit was exhausted. I used raw files, Atom feeds and pull-request pages.
+- The arXiv and Semantic Scholar searches in the paper-search tool returned nothing, and its citing-paper lookup failed for CHRRT. OpenAlex replaced it.
+- The Oxford University Press page of the hopsy paper returned 403. I read the PMC version (PMC11245314).
+- The full text of a 2026 review of flux sampling in Trends in Biotechnology (PMC13395249) was not available, so it is not used.
+- The dingo supplementary file was not opened, so the CPU model, thread count and per-variant times for Recon3D are unknown.
+- HAL hal-05894347: a direct PDF download failed, but a reader tool returned the text. I read the main text and most of appendices B to D, not the proofs in appendix A.
+- Rule deviation: earlier in this task I saved one copy of the arXiv HTML of 2202.01908 at (scratch folder) although the task was read-only. I created or changed no other files.
+
+## find:hit-and-run
+
+### Summary
+
+Replace OptGP, but do not expect plain CHRR to be the fastest option. I found no paper showing that OptGP converges on a human model. Its own authors saw about 60% of Recon1 fluxes pass, and it still failed independent checks on plant models at thinning 10,000. CHRR converged 40-3,500 times faster than ACHR in its developers' test. Nobody has printed an effective-sample ratio of CHRR over OptGP.
+
+The present baseline is 20,000 x 500 = 1e7 steps. Published Recon3D runs needed 2-4e7 CHRR steps per effective sample, so the baseline is almost certainly not converged at that size.
+
+Cost follows the polytope dimension d, not the reaction count (Recon3D: d = 4,861). Rounding took 6 min at d = 931, 1.6 h at 2,430 and 14 h at 5,335. Scaling published per-core rates to 12 chains, ESS 1,000 would then take about 23 min, 5 h and 12-47 h of sampling (my projection). Gurobi is the reliable solver for rounding; GLPK handled Recon3D but timed out on RECON1.
+
+On the same rounded polytopes, dingo's billiard walk was 11-37 times faster than hopsy's CHRR (measured by dingo's authors), so test both.
+
+On Python 3.12, call hopsy 1.7.0 and PolyRound 0.5.0 directly on S, lb and ub, with arviz pinned below 1. cobrapy 0.32.1 has a CHRR option, but by my reading of its code all its samplers, OptGP included, work on split forward and reverse variables. That doubles the dimension for Recon3D and is not uniform in net flux.
+
+Whole-body models are out of reach for this family on 123 GB of RAM.
+
+### Methods
+
+- **CHRR / CHRRT in hopsy (C++ core HOPS)**
+  - idea: Round the polytope once so that it is roughly ball-shaped, then move along one random coordinate at a time. Steps are very cheap, so many are taken between stored samples.
+  - target distribution: uniform on the net-flux polytope; other densities are also supported
+  - implementation: hopsy, https://github.com/modsim/hopsy (rounding is done by PolyRound)
+  - last release or commit: 1.7.0, 2026-02-25; last commit seen 2026-05-17
+  - licence: MIT
+  - usable from python 312: Yes, wheels for 3.10-3.14. Pin arviz<1 (see the hopsy claim).
+  - largest metabolic model shown: Recon3D from BiGG: 10,600 reactions, d = 4,861
+  - verdict for this case: The safe replacement for OptGP. Reduced model: good fit. Recon3D or Human-GEM: feasible but slow, roughly 14 h of rounding plus 12-47 h of sampling per condition for ESS 1,000 on 12 chains (my projection). Whole-body: no. Its built-in BilliardWalkProposal is worth trying on the same rounded polytope.
+- **PolyRound (rounding step, not a sampler)**
+  - idea: Remove redundant constraints with linear programs, project onto the null space, then rescale to the maximum-volume ellipsoid.
+  - target distribution: not a sampler; an affine map, which keeps a uniform target uniform
+  - implementation: PolyRound, https://gitlab.com/csb.ethz/PolyRound
+  - last release or commit: 0.5.0, 2026-08-24 (relicensed to MIT); I saw no algorithmic speed-up since 2023
+  - licence: MIT
+  - usable from python 312: Yes, the README lists Python 3.8 to 3.12
+  - largest metabolic model shown: Recon3D (d = 4,861 from BiGG; d = 5,335 in dingo's benchmark)
+  - verdict for this case: Needed by hopsy and by dingo's fastest mode. Use a full Gurobi licence if available and set the backend to glpk explicitly if not. Save the rounded polytope to disk, because this is the most expensive one-off step.
+- **OptGP and ACHR in cobrapy (present baseline)**
+  - idea: Hit-and-run whose directions come from warm-up points and a running centre.
+  - target distribution: approximate; no convergence guarantee; defined on split forward/reverse variables
+  - implementation: cobra, https://github.com/opencobra/cobrapy
+  - last release or commit: 0.32.1, 2026-08-11
+  - licence: LGPL-2.0-or-later or GPL-2.0-or-later
+  - usable from python 312: Yes
+  - largest metabolic model shown: Recon 2 and Human1 (SAMBA paper), without any ESS
+  - verdict for this case: Replace it. 1e7 steps are far too few at thousands of dimensions, and longer runs still carry no guarantee.
+- **cobrapy method='chrr' (HopsySampler)**
+  - idea: Calls hopsy's CHRR from cobrapy, one chain per process, with one batched back-transform at the end.
+  - target distribution: uniform on the split forward/reverse polytope, so not uniform in net flux (my reading of the code)
+  - implementation: cobra[chrr], https://github.com/opencobra/cobrapy
+  - last release or commit: added in 0.32.0 (2026-08-10), import bug fixed in 0.32.1 (2026-08-11)
+  - licence: LGPL-2.0-or-later or GPL-2.0-or-later
+  - usable from python 312: Yes, pip install cobra[chrr]
+  - largest metabolic model shown: e_coli_core (95 reactions)
+  - verdict for this case: Convenient for small models. For human models call PolyRound and hopsy directly, because this route doubles the dimension on Recon3D. If used, set thinning yourself; the default of 100 is far too low.
+- **COBRA Toolbox sampleCbModel (CHRR, ACHR, RHMC)**
+  - idea: The MATLAB originals of CHRR and of constrained Riemannian Hamiltonian Monte Carlo.
+  - target distribution: uniform (CHRR, RHMC); exponential and Gaussian variants exist
+  - implementation: https://github.com/opencobra/cobratoolbox
+  - last release or commit: highest tag seen: v3.33
+  - usable from python 312: No, it needs MATLAB
+  - largest metabolic model shown: Recon3 (d = 5,335) with RHMC; CHRR collected fewer than 10 effective samples there
+  - verdict for this case: Not usable here. Its defaults (200 steps per point, 2,000 points) are also far too short for human models.
+- **COBREXA.jl flux_sample and CuFluxSampler.jl**
+  - idea: ACHR in Julia spread over many workers; CuFluxSampler runs ACHR and affine hit-and-run on an NVIDIA GPU.
+  - target distribution: approximate; no rounding and no convergence guarantee
+  - implementation: https://github.com/COBREXA/COBREXA.jl and https://github.com/LCSB-BioCore/CuFluxSampler.jl
+  - last release or commit: COBREXA.jl tag v2.9.1; CuFluxSampler.jl tag v0.1.0 (documentation built May 2023)
+  - licence: Apache-2.0 (COBREXA.jl)
+  - usable from python 312: Only through Julia
+  - largest metabolic model shown: none found with convergence figures
+  - verdict for this case: Skip. It parallelises ACHR, which did not converge on Recon 2 in 1e9 steps in the CHRR paper.
+- **dingo billiard walk and MMCS (comparator that beats CHRR here)**
+  - idea: Trajectories bounce off the constraints, so each step travels further; MMCS rounds while it samples.
+  - target distribution: uniform
+  - implementation: dingo-walk, https://pypi.org/project/dingo-walk/
+  - last release or commit: 0.1.6, 2025-04-09
+  - usable from python 312: Not directly: PyPI has only a Python 3.10 Linux wheel plus source, and it requires cobra<0.30
+  - largest metabolic model shown: Recon3D, 13,543 reactions, d = 5,335
+  - verdict for this case: Fastest in this angle's head-to-heads with CHRR, all run by its own authors. Worth a separate Python 3.10 environment and a side-by-side test against hopsy on one rounded polytope.
+
+### Claims
+
+- **On the same PolyRound-rounded polytopes, hopsy's CHRR took 11 to 37 times longer than dingo's billiard walk to reach ESS 1,000 with rounding counted, and 31 to 196 times longer for sampling alone. On Recon3D hopsy had reached only ESS 430 after 10 days, while dingo finished in 55,961 s including rounding.**
+  - kind: speed
+  - value: Recon1 (d=931): CHRR 16,892 s, billiard 454 s, MMCS 2,817 s. Recon2D (d=2,430): 236,453 / 6,991 / 18,855 s. Recon3D (d=5,335): stopped at 10 days / 55,961 / 98,620 s
+  - source title: dingo: a Python package for metabolic flux sampling, supplementary material (Table 2)
+  - source url: https://pmc-oa-opendata.s3.amazonaws.com/PMC10997433.1/vbae037_supplementary_data.pdf
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: Table 2 (d, PolyRound rounding, CHR, CHRR, BW, BWR, MMCS): 'recon3d 5335 50119 NA NA 5842 55961 98620'; 'NA means that after 10 days, hopsy was not able to converge and the process stopped at ESS=430, PSRF=1.024.'
+  - read full text: True
+  - confidence: high
+  - caveat: Run by dingo's developers with old versions (dingo 0.1.0, PolyRound 0.2.0, hopsy 0.2.0) and hopsy thinning of 100d, or 200d for Recon3D. The ratios are my division of Table 2; the paper's text says 11-33. The archived billiard script draws a fixed 20,000 points and computes no ESS itself. hopsy's ESS grows with the number of chains, so 10 days is a one-core figure.
+  - authors own method: True
+  - criterion: Effective samples: time to ESS 1,000 and PSRF <= 1.1. Rounding is included in CHRR and BWR; MMCS rounds itself.
+  - hardware: University server, CPU not stated. Archived scripts measure CPU seconds; one hopsy chain split into five for diagnostics; MMCS with parallel_mmcs=False.
+  - model and dimension: Seven models, d = 122 to 5,335 after preprocessing
+- **Rounding is the dominant one-off cost at human scale. Obtaining and rounding the polytope with PolyRound took 357 s for Recon1, 5,817 s (1.6 h) for Recon2D and 50,119 s (13.9 h) for Recon3D.**
+  - kind: scaling
+  - value: 357 s at d=931; 5,817 s at d=2,430; 50,119 s at d=5,335; roughly d^2.8
+  - source title: dingo: a Python package for metabolic flux sampling, supplementary material (Table 2)
+  - source url: https://pmc-oa-opendata.s3.amazonaws.com/PMC10997433.1/vbae037_supplementary_data.pdf
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: Table 2, column 'PolyRound rounding': iJN746 2, iAT PLT 636 15, iSDY 1059 37, iAF1260 37, recon1 357, recon2d 5817, recon3d 50119 (seconds)
+  - read full text: True
+  - confidence: high
+  - caveat: The exponent is my estimate from Recon1 and Recon3D. The version was PolyRound 0.2.0 and the LP solver is not stated; I found no timing for 0.5.0. The cost is paid once per polytope. By my reasoning, one transform can also serve a second condition with one changed bound, because an affine map keeps the uniform target, but I found no published test of that.
+  - authors own method: False
+  - criterion: Preprocessing time only, no samples
+  - hardware: University server, CPU not stated
+  - model and dimension: Recon1 d=931, Recon2D d=2,430, Recon3D d=5,335
+- **hopsy's own desktop benchmark on Recon3D needed 16.1 h on four cores for an ESS of about 185, so well-converged CHRR sampling of Recon3D takes days, not minutes.**
+  - kind: speed
+  - value: ESS 184.84 in 16.1 h with R-hat 1.04 (4 chains); ESS 13,150.81 in 10.89 h with R-hat 1.02 (256 chains)
+  - source title: hopsy - a methods marketplace for convex polytope sampling in Python, supplementary information (S.3.3, Figure S.5)
+  - source url: https://pmc-oa-opendata.s3.amazonaws.com/PMC11245314.1/btae430_supplementary_data.pdf
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: Figure S.5 (labels 16.1h, 184.84, 1.04): 'Run times for producing 40, 000 samples per chain in the preprocessed space with a thinning constant of 10 * dim(Recon3D) = 10 * 4, 861. The back-transform to the full flux space was done by a one shot transformation, taking up only a fraction of the time [...]
+  - read full text: True
+  - confidence: high
+  - caveat: Self-reported by hopsy's developers. The desktop run misses the stricter rule (R-hat < 1.01, ESS > 400) that the same group uses elsewhere. Scaled linearly to 12 cores, ESS 1,000 would take about 29 h (my projection).
+  - authors own method: True
+  - criterion: Effective samples and rank-normalized R-hat; starts from an already preprocessed model, so rounding is not included
+  - hardware: Intel i7-6700, 4 cores, 4 chains; and two nodes with two AMD EPYC 7742 each, 256 chains
+  - model and dimension: Recon3D, d = 4,861
+- **With thinning tuned to d squared over 6, CHRR reached ESS 726 and an R-hat of about 1.01 on Recon3D in 27 h with four chains.**
+  - kind: convergence
+  - value: 0.0075 effective samples per second with 4 chains, about 133 s per effective sample
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance
+  - source url: https://europepmc.org/articles/PMC10446239
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: it takes 27 h to generate 1, 000 samples per chain. Using four parallel chains, this setup results in an ESS of 726 with an R^ of ≈ 1.01.
+  - read full text: True
+  - confidence: high
+  - caveat: Own method, compared only with the older thinning rule, which was 7.5 times less efficient. The run equals about 2e7 CHRR steps per effective sample. The present baseline of 20,000 x 500 = 1e7 steps would therefore be worth less than one effective sample for the slowest flux, if OptGP mixes no better per step (my arithmetic).
+  - authors own method: True
+  - criterion: Effective samples: minimum ESS over all fluxes; target R-hat < 1.01 and ESS > 400. Rounding is explicitly left out as a one-time cost.
+  - hardware: AMD Ryzen 9 5950X, 4 chains; PolyRound 0.1.8, HOPS 3.0.0
+  - model and dimension: BiGG Recon3D: 10,600 reactions, d = 4,861, 11,195 inequalities
+- **cobrapy's samplers, including the new chrr option, work on the solver's split forward and reverse variables, so every reversible reaction adds a dimension. For BiGG Recon3D that gives 10,095 dimensions instead of 4,861, and the target is uniform over split fluxes, not over net fluxes.**
+  - kind: pitfall
+  - value: 10,095 vs 4,861 dimensions (Recon3D, 5,234 reversible reactions); 2,480 vs 931 (RECON1, 1,549 reversible reactions)
+  - source title: cobrapy 0.32.1 source code, src/cobra/sampling/hopsy.py
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/0.32.1/src/cobra/sampling/hopsy.py
+  - year: 2026
+  - source type: repo
+  - quote: samples[:, self.fwd_idx] - samples[:, self.rev_idx]
+  - read full text: True
+  - confidence: medium
+  - caveat: This is my reading of the code (hopsy.py, hr_sampler.py, constraint_matrices and update_variable_bounds) plus a count from the public BiGG files. I did not run it and found no issue or paper that mentions it. With bounds of -1000 and 1000, the net-flux density is weighted by 1000 - |v| for each reversible reaction. Quick check: compare HopsySampler(model)._problem.A.shape[1] with the dimension PolyRound reports for the same model.
+  - model and dimension: BiGG Recon3D and RECON1
+- **In an independent test with several diagnostics, OptGP still failed on plant models at thinning 10,000 while CHRR passed most checks. On the 645-degree-of-freedom Poolman model, 40% of fluxes had a Raftery-Lewis dependence factor above 5 with OptGP and 0% with CHRR.**
+  - kind: convergence
+  - value: Poolman, thinning 10,000 (Nmax / % I>5 / % |Z|>1.28 / % IPSRF out of range): OptGP 1,717,480 / 40 / 17 / 6; CHRR 4,636 / 0 / 10 / 0
+  - source title: Flux sampling is a powerful tool to study metabolism under changing environmental conditions
+  - source url: https://europepmc.org/articles/PMC6718391
+  - year: 2019
+  - source type: peer_reviewed
+  - quote: CHRR shows little dependence between consecutive samples even with a thinning of T = 100, whereas OPTGP and ACHR show low levels of autocorrelation only when T = 10,000.
+  - read full text: True
+  - confidence: high
+  - caveat: Plant models with 270 to 645 degrees of freedom, not human ones; COBRApy 0.10.1 and MATLAB CHRR. In raw time for 50 million steps, CHRR was only 2.5 to 3.3 times faster than OptGP. On the third model CHRR also kept some failures (3% of fluxes above 5).
+  - authors own method: False
+  - criterion: Raftery-Lewis, Geweke and IPSRF on 3 chains of 5,000 stored samples; no ESS
+  - hardware: Laptop, i5-6200U, 7.2 GB RAM; OptGP and CHRR with 2 processes
+  - model and dimension: Poolman model: 1,406 reactions, 645 degrees of freedom
+- **OptGP's own authors reported that only about 60% of Recon1's fluxes passed their convergence test, and that OptGP has no asymptotic convergence guarantee.**
+  - kind: convergence
+  - value: about 60% of fluxes passed
+  - source title: optGpSampler: An Improved Tool for Uniformly Sampling the Solution-Space of Genome-Scale Metabolic Networks
+  - source url: https://europepmc.org/articles/PMC3925089
+  - year: 2014
+  - source type: peer_reviewed
+  - quote: a HW test result that indicates that around 60% of the sampled flux distributions converged
+  - read full text: True
+  - confidence: high
+  - caveat: A limitation stated by the method's own authors, so there is no bias in its favour. The paper's speed-up of 6 to 40 times over gpSampler counts raw samples. I found no paper that shows OptGP passing an ESS or R-hat criterion on Recon2, Recon3D or Human-GEM.
+  - authors own method: True
+  - criterion: HW convergence test per flux on raw samples; not ESS
+  - hardware: AMD Phenom desktop, 4 cores, 16 GB RAM
+  - model and dimension: Recon1: 2,469 reactions, null space 932
+- **The recommended CHRR thinning for genome-scale models is d squared over 6, where d is the polytope dimension and not the number of reactions. It replaces the older rule of 8 times d squared.**
+  - kind: recommendation
+  - value: about 144,000 at d=931 and 3,938,220 at d=4,861 (the present baseline uses 500)
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance
+  - source url: https://europepmc.org/articles/PMC10446239
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: our GEM guideline advocates thinning constants that are a factor of 48 smaller
+  - read full text: True
+  - confidence: high
+  - caveat: The optimum assumes that each stored sample is transformed back one at a time. hopsy's 2024 Recon3D run used thinning of only 10d with one batched back-transform that took 28 s. With batching, thinning is mainly a storage choice, and the total number of steps still decides the ESS.
+  - authors own method: True
+  - criterion: Thinning that maximises effective samples per second
+  - hardware: AMD Ryzen 9 5950X
+  - model and dimension: Genome-scale models up to Recon3D, d = 4,861
+- **PolyRound rounded all 108 BiGG models with Gurobi. With the free GLPK solver 94% succeeded: Recon3D worked, but RECON1 hit the 10-minute limit for a single linear program.**
+  - kind: accuracy
+  - value: 108 of 108 with Gurobi 9; 94% with GLPK; three linear programs per inequality constraint, repeated until nothing changes
+  - source title: PolyRound: polytope rounding for random sampling in metabolic networks, supplementary information (S.5 and Supplementary Table 1)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8723145/supplementaryFiles?includeInlineImage=false
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Rerunning the BiGG database with GLPK as LP backend, 94% of the models were rounded successfully. Seven models failed because they violated the PolyRound default timeout (see Supplementary Table 1), which does not allow a single LP to run for longer than 10 minutes.
+  - read full text: True
+  - confidence: high
+  - caveat: Authors' own method, and no run times are given. PolyRound picks Gurobi whenever gurobipy can be imported, and the licence bundled with pip covers only 2,000 variables and 2,000 constraints, so set the backend to glpk if there is no full licence (inferred from its settings code). In the same test the COBRA Toolbox rounded about half of the models, Recon3D among them.
+  - authors own method: True
+  - criterion: Success or failure of rounding, not speed
+  - hardware: not stated
+  - model and dimension: 108 BiGG models; Recon3D to d=4,861 with 11,195 constraints; RECON1 to d=931
+- **cobrapy has shipped a hopsy-based CHRR sampler since version 0.32.0 (10 August 2026). sample() now defaults to method='auto', which picks CHRR when hopsy is installed, but the default thinning is still 100.**
+  - kind: software_status
+  - value: cobra 0.32.1, 2026-08-11; pip install cobra[chrr]
+  - source title: cobrapy release notes, 0.32.0
+  - source url: https://github.com/opencobra/cobrapy/releases/tag/0.32.0
+  - year: 2026
+  - source type: repo
+  - quote: Added `chrr` sampler for flux polytope sampling, which is guaranteed to yield uniformly distributed samples. Uses the optional dependency `hopsy`, installable with `pip install cobra[chrr]`.
+  - read full text: True
+  - confidence: high
+  - caveat: The only benchmark in its pull request is e_coli_core, with results shown as images. The user guide still says that thinning 100 'creates roughly uncorrelated samples', which the plant-model tests contradict for OptGP. Avoid 0.32.0 itself: it fails to import when hopsy is missing.
+- **hopsy 1.7.0 installs on Python 3.12, but its ESS and R-hat functions appear to break with the arviz version that pip now selects, so pin arviz below 1.**
+  - kind: software_status
+  - value: hopsy 1.7.0, 2026-02-25, MIT, wheels for Python 3.10-3.14; current arviz is 1.4.0
+  - source title: hopsy v1.7.0 source code, src/hopsy/misc.py
+  - source url: https://raw.githubusercontent.com/modsim/hopsy/v1.7.0/src/hopsy/misc.py
+  - year: 2026
+  - source type: repo
+  - quote: _s.arviz.convert_to_inference_data(data), *args, **kwargs
+  - read full text: True
+  - confidence: medium
+  - caveat: Read from source code, not run. arviz 1.x exports convert_to_datatree and no longer convert_to_inference_data, and hopsy does not pin arviz. The fix is in hopsy's changelog as unreleased. Two more traps: hopsy fails when optlang uses symengine (open issue 10), and since 1.7.0 compute_chebyshev_center returns one value instead of two.
+- **The authors of constrained Riemannian HMC measured MATLAB CHRR at 208.5 s per effective sample on Recon1 against 0.72 s for their own sampler. On Recon2 and Recon3, CHRR collected fewer than 10 effective samples within a day.**
+  - kind: speed
+  - value: Seconds per effective sample, CHRR vs CRHMC: iJO1366 70.5 vs 4.1608; Recon1 208.5 vs 0.7184; Recon3 29,211* vs 31.114
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space (NeurIPS 2022)
+  - source url: https://arxiv.org/pdf/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Table 1: 'Recon1 3742 8717 0.7184 208.5 -' and 'Recon3 13543 48187 31.114 29211* -'; 'Sampling time with asterisk (*) indicates that the effective sample size is less than 10.'
+  - read full text: True
+  - confidence: high
+  - caveat: Made by the authors of the winning method, in MATLAB. Part of the gap is implementation: hopsy's C++ version needed about 16.5 s per effective sample on Recon1 in dingo's test, on other hardware. I read the main text and Appendix A.
+  - authors own method: True
+  - criterion: Seconds per effective sample (minimum ESS over coordinates); preprocessing excluded; limits of 1 day and 6 GB; CHRR stored one sample every n squared steps
+  - hardware: Azure DS12 v2, 2.1 GHz Xeon Platinum 8171M, single core
+  - model and dimension: iJO1366 d=590, Recon1 d=932, Recon2 d=2,430, Recon3 d=5,335
+- **No Python sampler in this family can process a whole-body model of about 81,000 reactions on 123 GB of RAM, because both cobrapy and PolyRound build dense matrices of that size.**
+  - kind: scaling
+  - value: About 210 GB for cobrapy's null-space matrix (162,188 split variables); about 53 GB for PolyRound's, then about 210 GB when it is copied to a Python list
+  - source title: PolyRound source code, constraint_removal_reduction.py
+  - source url: https://gitlab.com/csb.ethz/PolyRound/-/raw/master/PolyRound/static_classes/constraint_removal_reduction.py
+  - year: 2026
+  - source type: repo
+  - quote: u, s, vh = np.linalg.svd(S) s = np.array(s.tolist()) vh = np.array(vh.tolist())
+  - read full text: True
+  - confidence: medium
+  - caveat: My arithmetic from the source code, for a model with 81,094 reactions (Harvey); not run. PolyRound's ellipsoid step also holds dense constraint-by-constraint matrices. I found no published hit-and-run sampling of a whole-body model.
+  - criterion: Peak memory of single dense matrices in double precision
+  - hardware: Compared with the 123 GB of RAM available
+  - model and dimension: Harvey whole-body model, 81,094 reactions; its polytope dimension is not published in anything I read
+- **CHRR reached convergence 40 to 3,500 times faster than ACHR on 15 models, and ACHR did not converge on Recon 2 within a billion steps.**
+  - kind: speed
+  - value: 40-3,500 times faster (up to 730 times fewer steps, each up to 10 times faster)
+  - source title: CHRR: coordinate hit-and-run with rounding for uniform sampling of constraint-based models
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC5447232/
+  - year: 2017
+  - source type: peer_reviewed
+  - quote: These factors combined to give a 40–3500 fold speedup that tended to increase with model dimension.
+  - read full text: True
+  - confidence: high
+  - caveat: Made by CHRR's developers, in MATLAB; OptGP was not tested. ACHR also failed on a model with only 91 dimensions, so size is not its only problem. CHRR itself needed 1.57e8 steps on Recon 2.
+  - authors own method: True
+  - criterion: Time until PSRF of all fluxes stays below 1.1; not ESS. I saw no statement that rounding time is included.
+  - hardware: not noted
+  - model and dimension: 15 models, d = 24 to 2,430 (Recon 2)
+- **An independent comparison that included Recon1 found CHRR the fastest sampler in raw time and the one with the fewest convergence problems; OptGP took 1.4 times as long.**
+  - kind: speed
+  - value: Recon1, 20,000 samples at thinning 1,000: CHRR 36.20 min, OptGP 51.71 min, ACHR 308.97 min, Gibbs 22,268 min
+  - source title: Comparison of Monte Carlo sampling methods for metabolic network models (Fallahi, Skaug and Alendal, PLoS ONE)
+  - source url: https://europepmc.org/articles/PMC7329079
+  - year: 2020
+  - source type: peer_reviewed
+  - quote: In the majority of the models, CHRR was the algorithm with the least convergence problems. All four diagnostics agree on this
+  - read full text: True
+  - confidence: high
+  - caveat: These are raw samples, not effective ones; ESS per time appears only in figures. CHRR ran on the reduced Recon1 (2,467 reactions) and OptGP on the full one (3,741), so the raw ratio favours CHRR. The paper ranks ACHR above OptGP in sampling efficiency.
+  - authors own method: False
+  - criterion: Raw samples; run times from Table 2
+  - hardware: Intel Core i7 2.5 GHz; OptGP and CHRR on 4 threads, ACHR and Gibbs on 1
+  - model and dimension: Recon1: 3,741 reactions, 2,467 after reduction
+- **The closest published analogue of this design, knock-out against wild type with cobrapy's OptGP on Human1, used 100,000 samples and checked convergence on only three exchange reactions.**
+  - kind: convergence
+  - value: 100,000 samples at thinning 100 = 1e7 steps, the same total as the present baseline (20,000 x 500)
+  - source title: SAMBA: genome-scale flux sampling to predict metabolic profiles (Cooke et al., PLoS Computational Biology)
+  - source url: https://europepmc.org/articles/PMC10914266
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: a large number (at least 100 000) of samples must be used for larger networks such as Recon 2 or Human 1
+  - read full text: True
+  - confidence: high
+  - caveat: I read the sampling and convergence passages, not the whole paper. No ESS is reported. If OptGP mixed as well as CHRR does on Recon3D, 1e7 steps would give less than one effective sample for the slowest flux (my inference).
+  - authors own method: False
+  - criterion: Running means, trace plots and PSRF for 3 random exchange reactions, 3 runs each
+  - hardware: not noted
+  - model and dimension: Recon 2 and Human1
+- **The most recent head-to-head that includes OptGP is small: on a 179-dimensional gut-bacterium model, dingo's MMCS took 55-56 s against 80-90 s for OptGP on four processes.**
+  - kind: speed
+  - value: MMCS 56.16 s (HiGHS) / 54.55 s (Gurobi); OptGP 90.48 s (GLPK) / 80.42 s (Gurobi); ACHR 235.16 / 181.53 s
+  - source title: Sampling from the Solution Space and Metabolic Environments of Genome-Scale Metabolic Models
+  - source url: https://arxiv.org/pdf/2603.29546
+  - year: 2026
+  - source type: preprint
+  - quote: Table 2: OptGP 90.48 (GLPK) / 80.42 (Gurobi); ACHR 235.16 / 181.53; MMCS 56.16 (HiGHS) / 54.55 (Gurobi)
+  - read full text: True
+  - confidence: medium
+  - caveat: Written by a dingo co-author. CHRR was not included, and 179 dimensions says little about human models. I read it only up to the section on environment sampling.
+  - authors own method: True
+  - criterion: 10,000 raw samples at thinning 100 for OptGP and ACHR; MMCS was asked for the highest ESS the others reached, about 3,000
+  - hardware: not noted; OptGP with 4 processes
+  - model and dimension: Blautia AGORA model: 1,068 reactions, d = 179 after rounding
+- **An earlier test by dingo's authors put the COBRA Toolbox CHRR workflow at 3.2e5 s on Recon1 against 8.1e3 s for MMCS, and at an estimated 140 days on Recon2D.**
+  - kind: speed
+  - value: Recon1: 3.20e5 vs 8.09e3 s; Recon2D: about 140 days (estimated) vs 2.48e4 s; Recon3D: no CHRR result vs 1.03e5 s
+  - source title: Geometric algorithms for sampling the flux space of metabolic networks (SoCG 2021)
+  - source url: https://arxiv.org/pdf/2012.05503
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: Table 1 (m, n, d, MMCS time, N, cobra time, N): 'Recon1 2766 3741 931 8.09e+03 1.94e+04 (2) 3.20e+05 6.93e+09'; 'the runtime of cobra for Recon2D is an estimation of the sequential time'
+  - read full text: True
+  - confidence: high
+  - caveat: Authors of the winning method. CHRR used the old thinning of 8 times d squared, which is 48 times more steps per stored sample than the current rule. The 2024 test above supersedes it. I read the experiments section, not the whole paper.
+  - authors own method: True
+  - criterion: MMCS: ESS 1,000 and PSRF < 1.1. CHRR: at least 1,000 stored samples until PSRF < 1.1, so not matched on ESS. Rounding is part of both workflows.
+  - hardware: Intel Core i7-6700 3.40 GHz, 32 GB RAM, sequential
+  - model and dimension: Recon1 d=931, Recon2D d=2,430, Recon3D d=5,335
+
+### Disagreements
+
+- CHRR on Recon3D: dingo's paper says hopsy did not converge in 10 days, while the CHRR group reports ESS 726 in 27 h. In core-seconds per effective sample the gap is smaller: about 2,000 (dingo's test), 1,250 (hopsy supplement) and 530 (2023 thinning paper). One chain instead of four, a larger polytope (5,335 vs 4,861 dimensions), older hardware and a target of ESS 1,000 plausibly explain it. The stopped run had ESS 430, which passes the CHRR group's ESS > 400 rule, but its PSRF of 1.024 misses their R-hat < 1.01.
+- Thinning advice ranges widely: 8 times d squared (2017), d squared over 6 (2023), 100d to 200d (dingo's benchmark), 10d with one batched back-transform (hopsy 2024), and cobrapy's default of 100.
+- cobrapy's guide says thinning 100 gives roughly uncorrelated samples. Herrmann 2019 found low autocorrelation for OptGP only at 10,000, on models far smaller than human ones.
+- ACHR against OptGP: Fallahi 2020 ranks ACHR above OptGP in sampling efficiency, but also calls ACHR the slowest to produce 100 independent samples. Herrmann 2019 finds both poor and OptGP faster in raw samples.
+- dingo's text says the billiard walk is 11-33 times faster than CHRR, but its own Table 2 gives 37 times for Recon1.
+- The 2023 thinning paper prints 0.32 s for Recon1 to reach ESS 4,954. dingo's test needed 16,535 CPU seconds for ESS 1,000 on a model of the same dimension. The unit is probably wrong, so I did not use that figure.
+
+### Open questions
+
+- What is the polytope dimension d of the reduced Recon3D model and of Human-GEM? It sets rounding time, thinning and run time, and PolyRound's simplify and transform steps return it.
+- How many effective samples per second does OptGP give on a human model? No paper or pull request prints a number.
+- How long does rounding take with PolyRound 0.5.0 and a current Gurobi? The only timings I found use version 0.2.0.
+- Does hopsy's built-in BilliardWalkProposal match dingo's speed on the same rounded polytope? Its published test covers only 16 to 24 dimensions.
+- Can one rounding transform serve both conditions? It should when only one bound changes. If the change forces a flux to zero, the dimension drops and the null space must be recomputed. I found no published test.
+- How much does cobrapy's split-variable sampling shift results already obtained with OptGP? I found nothing that quantifies it.
+- The 12-core run times in the summary are linear projections from published per-core rates. They need a short pilot run on the real model.
+
+### Sources failed
+
+- HOPS 2021 (Bioinformatics, btaa872): not open access. I read only the abstract, which claims substantial performance gains without numbers.
+- Moyer et al. review of flux sampling, Trends in Biotechnology 2026: abstract only.
+- cobrapy pull request 1453: its CHRR against OptGP benchmark is shown only as images, so I could not read numbers.
+- Fallahi 2020, Figures 6-7 (sampling efficiency and ESS per time): values exist only as plots.
+- academic.oup.com and nature.com blocked automated reading. I used the PMC, Europe PMC and arXiv copies instead.
+- bioRxiv preprint of the thinning paper: rate-limited. I read the published version.
+- hopsy's genome-scale example named in its changelog: I could not locate the file (GitHub API rate limit).
+- Exa search hit its free limit, the arXiv API search was rate-limited or empty, and two late OpenAlex citation lookups timed out (one succeeded on retry). Some 2026 papers may be missing.
+
+## find:large-models-practice
+
+### Summary
+
+Above 10,000 reactions, one sampler now has repeated evidence of converging and also runs on Python 3.12: constrained Riemannian Hamiltonian Monte Carlo (CRHMC), in raven-toolbox 3.0.0, released on 23 December 2026. On Human-GEM 2.2.0 (12,677 reactions) it drew 134-207 effective samples per hour on 3-4 cores, so 1,000 per condition should take roughly 5-8 hours and 20,000 about 100-150. Models of 2,700-4,100 reactions reached 1,000 within an hour. These figures come from the toolbox's own authors, the release is two days old, and fully converged Human-GEM runs (4 hours) were shown only in MATLAB.
+
+In the same study cobrapy's ACHR, given the baseline's 10 million steps, left more than half of Human-GEM's reactions unconverged, so the OptGP baseline is probably not converged either. The fallback and independent check is coordinate hit-and-run with rounding (CHRR) through PolyRound and hopsy, with thinning near d²/6 (d = polytope dimension): 27 hours for 726 effective samples on Recon3D. Avoid cobrapy's new `chrr` shortcut: it samples forward and reverse fluxes separately and thins far too little by default.
+
+Cost follows d, so a smaller context-specific model is much cheaper, but extracting it changes the flux ranges. I found no study that sampled an ~80,000-reaction whole-body model and no Python sampler ready for one. Corner sampling (one linear program per random objective) is the only route there with a published cost per solve, and it is not uniform.
+
+For machine learning, studies used 10-127 samples for each of 900-1,800 gene deletions, 20,000 for each of 40 cell models, or only mean fluxes. None tested whether uniformity matters. With two conditions, train and test on separate chains, and first check that two runs of one condition cannot be told apart.
+
+### Methods
+
+- **CRHMC (constrained Riemannian Hamiltonian Monte Carlo)**
+  - idea: Simulates a moving particle whose step adapts to the local distance to the bounds. It works on the sparse stoichiometric matrix, so it needs no rounding, null-space basis or thinning rule.
+  - target distribution: Uniform over net fluxes; a small bias from inexact steps has not been ruled out at human scale
+  - implementation: Python: raven-toolbox, https://github.com/CompMetEng/raven-toolbox. MATLAB original: https://github.com/ConstrainedSampler/PolytopeSamplerMatlab. C++: volesti, https://github.com/GeomScale/volesti
+  - usable from python 312: Yes: pip install raven-toolbox (Python 3.11 or newer; a compiled solver is downloaded on the first call). I read the code but did not run it.
+  - largest metabolic model shown: Recon3D, 13,543 reactions (MATLAB); Human-GEM 2.2.0, 12,677 reactions (Python and MATLAB)
+  - last release or commit: raven-toolbox 3.0.0, 23 December 2026
+  - licence: GPL-3.0
+  - verdict for this case: First choice for (a) and (b). Call random_sampling(model, 1000, method="crhmc", seed=...) for several seeds per condition, in an environment separate from the baseline. Accept a result only if info.rhat_max is below 1.01 and info.terminate_reason is "samples". Cross-check the reduced model with PolyRound and hopsy. Not ready for (c): untested there, and coupling constraints are dropped.
+- **CHRR via PolyRound + hopsy (coordinate hit-and-run with rounding)**
+  - idea: Remove redundant constraints, transform the polytope so it is roughly round, then change one coordinate at a time.
+  - target distribution: Uniform on the polytope passed in; with PolyRound's cobrapy loader that is the net-flux polytope
+  - implementation: hopsy, https://github.com/modsim/hopsy ; PolyRound, https://gitlab.com/csb.ethz/PolyRound
+  - usable from python 312: Yes, both support Python 3.12. PolyRound works with GLPK, but its authors say it is more reliable with Gurobi.
+  - largest metabolic model shown: Recon3D, 10,600 reactions, d = 4,861
+  - last release or commit: hopsy 1.7.0 (February 2026); PolyRound 0.5.0 (August 2026)
+  - licence: MIT (both)
+  - verdict for this case: Fallback and independent check. Feasible for (a), about a day per condition for (b), not for (c) because its tables are dense. Use PolyRoundApi.cobra_model_to_polytope, a thinning near d²/6, and at least four chains from different starting points.
+- **OptGP, ACHR and `chrr` in cobrapy**
+  - idea: Hit-and-run walks that take directions from earlier points (OptGP, ACHR), or hopsy's CHRR wrapped by cobrapy (`chrr`, since 0.32).
+  - target distribution: Intended to be uniform, but over separate forward and reverse variables that are subtracted afterwards; OptGP and ACHR also have no strict convergence guarantee
+  - implementation: cobrapy, https://github.com/opencobra/cobrapy
+  - usable from python 312: Yes
+  - largest metabolic model shown: Human1, 13,024 reactions (OptGP, SAMBA 2024)
+  - last release or commit: 0.32.1, August 2026
+  - verdict for this case: Keep only as the baseline to compare against. One published wall time near size (a): 3 h for three Human-GEM-derived models of 6,054-6,232 reactions, 10,000 ACHR samples each at thinning 100, with no convergence check (https://pmc.ncbi.nlm.nih.gov/articles/PMC11404131/). The new `chrr` option is not an easy upgrade (claim 9).
+- **dingo (multiphase Monte Carlo sampling with a billiard walk)**
+  - idea: Alternates sampling and rounding phases until the polytope is round, then samples with a billiard walk.
+  - target distribution: Uniform
+  - implementation: dingo, https://github.com/GeomScale/dingo
+  - usable from python 312: Not directly: the only wheel is for Python 3.10, cobra is pinned below 0.30 and the README asks for Python 3.8, so it needs a separate environment or Docker. hopsy's run_multiphase_sampling follows the same idea on 3.12, but its full SVD would need about 1.2 TB at d of about 4,900 (my arithmetic).
+  - largest metabolic model shown: Recon3D, 13,543 reactions, d = 5,335
+  - last release or commit: 0.1.6, April 2025
+  - licence: LGPL-3.0
+  - verdict for this case: Second alternative for (b) if CRHMC fails: its authors report an ESS of 1,000 on Recon3D in under 16 h. Call set_opt_percentage(0), because the default samples only the optimal face.
+- **Billiard Shake-and-Bake**
+  - idea: A billiard walk that keeps only points on the boundary of the rounded polytope.
+  - target distribution: Uniform on the boundary, not in the interior
+  - implementation: C++ example in volesti (examples/bsb_sampling), https://github.com/GeomScale/volesti
+  - usable from python 312: No Python package found
+  - largest metabolic model shown: Recon3D, d = 4,861: 0.137 effective samples/s in 7,423 s, rounding not counted, single runs (preprint, https://arxiv.org/html/2612.10874v1)
+  - last release or commit: Preprint of 7 December 2026
+  - licence: LGPL-3.0 (volesti)
+  - verdict for this case: Watch, do not use yet. It has the best published rate at this size, but for a different distribution.
+- **Expectation propagation (Metabolic-EP, ComMet)**
+  - idea: Fits an analytic approximation to the flux space instead of drawing samples.
+  - target distribution: Approximate: means, variances and covariances of the fluxes, not samples
+  - implementation: Metabolic-EP (Julia and MATLAB), https://github.com/anna-pa-m/Metabolic-EP
+  - usable from python 312: No Python version found
+  - largest metabolic model shown: Recon-derived model with 4,067 reactions, d = 1,608 (ComMet 2021)
+  - verdict for this case: Attractive in principle for (a), where two conditions could be compared through means and covariances. On RECON1 it took under 1 h where optGpSampler needed about 20 days (https://pmc.ncbi.nlm.nih.gov/articles/PMC5384209/). It would need porting or a Julia install.
+- **Random-objective corner sampling (Bordel 2010, RAVEN, CBS3, COBRAxy, spFBA)**
+  - idea: Maximise many random objectives and keep the optimal corners. Parsimonious FBA with random weights is a close relative; I found no dedicated human-scale study of it.
+  - target distribution: Not uniform: corners of the polytope, with wider spread than hit-and-run samples
+  - implementation: raven-toolbox random_sampling(method="random_objective"), https://github.com/CompMetEng/raven-toolbox ; COBRAxy, https://github.com/CompBtBs/COBRAxy ; also simple to write with cobrapy and any LP solver
+  - usable from python 312: Yes through raven-toolbox or cobrapy; COBRAxy not checked on 3.12
+  - largest metabolic model shown: Yeast9 (mean of 1,000 samples, 2024). The human example found was the core model ENGRO2.2, 469 reactions, 10,000 points per spot (2026).
+  - verdict for this case: The only route for (c) whose cost can be estimated (claim 12), and a cheap second opinion for (a) and (b). Do not read its spreads as probabilities: Bordel 2010 found similar means for most reactions but significantly smaller standard deviations with hit-and-run (https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1000859).
+- **GPU linear programming (gpuGEM on NVIDIA cuOpt)**
+  - idea: Solves flux balance problems on a GPU with a first-order method, and accepts coupling constraints.
+  - target distribution: None: one optimum per solve, not a sampler
+  - implementation: gpuGEM, https://github.com/Digital-Metabolic-Twin-Centre/gpuGEM
+  - usable from python 312: Yes: Python 3.11 or later, CUDA 12, cuOpt 26.6 or later, NVIDIA Volta or newer
+  - largest metabolic model shown: Harvey, 81,094 reactions; a personalised microbiome model with 1.18 million variables
+  - last release or commit: 0.1.3, 2026
+  - licence: MIT
+  - verdict for this case: An engine for corner sampling at size (c). Little reason to use it for (a) or (b): Gurobi was more than 100 times faster on iML1515, and no model of 10,000-13,000 reactions was tested. Memory needs on a 12 GB card are not stated.
+- **gapsplit**
+  - idea: Each new sample is steered by optimisation into the largest unexplored gap of the flux ranges.
+  - target distribution: Not uniform: spreads points evenly over each reaction's range
+  - implementation: gapsplit, https://github.com/jensenlab/gapsplit
+  - usable from python 312: A cobrapy-compatible Python module exists; not checked on 3.12
+  - largest metabolic model shown: iND750 (yeast)
+  - verdict for this case: Useful only if covering extreme flux values matters more than probabilities. No human-scale result was found.
+- **FBA, parsimonious FBA and flux-range (FVA) features, without sampling**
+  - idea: Describe each condition by optimal fluxes and by the minimum and maximum flux of every reaction.
+  - target distribution: None: single optimal points and exact ranges
+  - implementation: cobrapy, https://github.com/opencobra/cobrapy
+  - usable from python 312: Yes
+  - largest metabolic model shown: Human1, 13,082 reactions (parsimonious FBA, FluxAtlas 2026, https://pmc.ncbi.nlm.nih.gov/articles/PMC13714176/)
+  - verdict for this case: Run this first as the classifier's baseline. When two conditions differ in one reaction's bounds, flux ranges show directly which reactions' limits move. One 2026 study did find that parsimonious FBA lost a spatial signal that corner sampling kept (https://pmc.ncbi.nlm.nih.gov/articles/PMC12948969/).
+- **Model reduction before sampling (blocked reactions, redHUMAN, fastCore, ftINIT, RIPTiDe)**
+  - idea: Shrink the model first. Removing blocked reactions and redundant constraints leaves the polytope unchanged; extracting a reduced or context-specific model does not.
+  - target distribution: Same distribution for the lossless steps; a different polytope for the others
+  - implementation: cobrapy for blocked reactions, https://github.com/opencobra/cobrapy ; PolyRound for redundant constraints, https://gitlab.com/csb.ethz/PolyRound
+  - usable from python 312: Yes for the lossless steps; redHUMAN not checked
+  - largest metabolic model shown: Human-GEM cut to 7,261 reactions with ftINIT; Recon3D cut to T-cell models with fastCore; Human1 cut to about 500-1,000 reactions with RIPTiDe
+  - verdict for this case: Always do the lossless steps: they cut preprocessing but not the sampling dimension. A context-specific model is much cheaper to sample, but the result describes that model: in redHUMAN some flux ranges shrank relative to the full model (https://pmc.ncbi.nlm.nih.gov/articles/PMC7272419/).
+- **Sampling only the optimal or near-optimal face**
+  - idea: Fix growth or another objective at or near its optimum and sample what remains.
+  - target distribution: Uniform on a smaller slice of the polytope
+  - implementation: Default behaviour of dingo, https://github.com/GeomScale/dingo ; in cobrapy, add the objective as a constraint before sampling
+  - usable from python 312: Yes through cobrapy
+  - largest metabolic model shown: Human-GEM 2.2.0 with growth at 90 % or more of its maximum (RAVEN study); organ models within 99 % of an expression-weighted optimum (Foguet 2022)
+  - verdict for this case: Much smaller only when the optimum is strict: one 2026 tutorial finds 155 non-fixed fluxes at the optimum and 619 at 50 % of it (https://arxiv.org/pdf/2603.29546). It answers a narrower question. The speeds in claims 1 and 2 already include a growth constraint and may not carry over to a model without one.
+- **PolytopeWalk**
+  - idea: Sparse random walks guided by a barrier function, applied directly to the constraint matrix.
+  - target distribution: Uniform
+  - implementation: PolytopeWalk on PyPI, paper at https://joss.theoj.org/papers/10.21105/joss.07957.pdf
+  - usable from python 312: Yes, a Python 3.12 wheel exists (1.0.7)
+  - largest metabolic model shown: None
+  - verdict for this case: Not recommended: no metabolic model has been shown at any size.
+- **GPU hit-and-run (ACHR.cu, CuFluxSampler.jl)**
+  - idea: Runs ACHR-type walks on a GPU to produce raw samples faster.
+  - target distribution: Intended to be uniform, with the same convergence problem as ACHR
+  - implementation: ACHR.cu, https://joss.theoj.org/papers/10.21105/joss.01363.pdf ; CuFluxSampler.jl, https://github.com/LCSB-BioCore/CuFluxSampler.jl
+  - usable from python 312: No (CUDA C and Julia)
+  - largest metabolic model shown: Recon2, 7,324 reactions: 2,240 s on a Tesla K40 against 28,026 s on a CPU, raw samples
+  - verdict for this case: Skip. It speeds up the raw output of a sampler type that did not converge at genome scale.
+- **LooplessFluxSampler and ThermOptCOBRA**
+  - idea: Sample only flux states without thermodynamically impossible internal loops.
+  - target distribution: Loopless part of the flux space, which is not convex
+  - implementation: MATLAB only; paper at https://pmc.ncbi.nlm.nih.gov/articles/PMC10763395/
+  - usable from python 312: No
+  - largest metabolic model shown: iMM904 (yeast)
+  - verdict for this case: Not usable here. It matters if internal loops distort the features, because none of the polytope samplers above removes loops.
+
+### Claims
+
+- **On Human-GEM 2.2.0 (12,677 reactions), the Python version of CRHMC in raven-toolbox drew 134 to 207 effective samples in one hour on 3-4 cores. Across four such runs, 98 % of the compared reactions had an R-hat below 1.01.**
+  - kind: speed
+  - value: 134-207 effective samples per hour, about 17-27 s each; 1,000 would take about 4.8-7.5 h (my extrapolation)
+  - source title: Flux sampling convergence and settings (RAVEN 3 / raven-toolbox 3 documentation)
+  - source url: https://raven-docs.readthedocs.io/en/latest/parameter-tuning/studies/sampling-convergence-calibration.html
+  - year: 2026
+  - source type: docs
+  - quote: | Human-GEM 2.2.0 | 42 to 145 | 134 to 207 | 406 to 1272 | 100 % of the reactions | (table under 'Time limit'; columns: samples in 1 hour MATLAB, in 1 hour Python, in 4 hours MATLAB, R-hat below 1.01 after 4 hours MATLAB)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Effective samples as counted by the sampler's own stopping rule; split R-hat over four seeds on up to 1,500 random reactions. The flux-range step before sampling is not included.
+  - hardware: Machine not stated; 3-4 cores in Python, 1-3 cores in MATLAB (processor time divided by elapsed time)
+  - model and dimension: Human-GEM 2.2.0, 12,677 reactions, restricted medium, growth held at 90 % or more of its maximum; polytope dimension not stated
+  - caveat: Not peer reviewed; written by the authors of the Python port. The 98 % rests on one-hour runs with a median of 151 independent samples. Full convergence was shown only for 4-hour MATLAB runs ('Runs of 8 hours, and runs of 4 hours in Python, were not made.'), and 'Only the small models have a check by other methods.' At this rate 20,000 effective samples would take about 100-150 h per condition, so the sample count should come down along with the change of sampler. By my arithmetic the rate is 5-8 times that of CHRR on Recon3D (claim 6), but models, machines and ESS definitions differ.
+- **cobrapy's ACHR, given 10 million steps per run (the same total as the baseline's 20,000 samples at thinning 500), converged on none of the genome-scale models tested. On Human-GEM only 47 % of the compared reactions had an R-hat below 1.01.**
+  - kind: convergence
+  - value: R-hat below 1.01 for 47 % (Human-GEM), 51 % (ecYeastGEM), 73 % (yeast-GEM) and 85 % (iML1515) of reactions; median 82 independent samples of 1,000 on Human-GEM
+  - source title: Flux sampling convergence and settings (RAVEN 3 / raven-toolbox 3 documentation)
+  - source url: https://raven-docs.readthedocs.io/en/latest/parameter-tuning/studies/sampling-convergence-calibration.html
+  - year: 2026
+  - source type: docs
+  - quote: | Human-GEM 2.2.0 | achr, thinning 10000 | 36 / 47 | 53 / 70 | 2.47 / 0.70 | 40 / 82 | (table under 'Agreement of independent runs'; values are MATLAB / Python; columns: R-hat below 1.01 %, R-hat below 1.05 %, 99th percentile difference between two runs, median independent samples of 1000)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Four seeds, 1,000 samples per run at thinning 10,000; split R-hat
+  - hardware: Not stated
+  - model and dimension: Human-GEM 2.2.0 (12,677 reactions), ecYeastGEM, yeast-GEM, iML1515; dimensions not stated
+  - caveat: This is ACHR, not OptGP. It is a proxy from the same code base ('raven-toolbox uses the one of cobrapy'); I found no published R-hat test of OptGP at this size. The baseline also splits its steps over parallel chains, so each chain is shorter. Even at this thinning, a percentile was off by more than 20 % of the flux range for 5 % of the reactions of the three largest models. An older test points the same way: optGpSampler needed about 20 days on RECON1 to match an analytic approximation (https://pmc.ncbi.nlm.nih.gov/articles/PMC5384209/).
+- **CRHMC became usable from Python with raven-toolbox 3.0.0 on 23 December 2026. It takes a cobrapy model, samples net fluxes and installs with pip on Python 3.11 or newer. I found no earlier Python version.**
+  - kind: software_status
+  - value: raven-toolbox 3.0.0, GPL-3.0, Python 3.11 or newer, cobra 0.29.1 or newer
+  - source title: raven-toolbox CHANGELOG, 3.0.0 (2026-12-23)
+  - source url: https://raw.githubusercontent.com/CompMetEng/raven-toolbox/main/CHANGELOG.md
+  - year: 2026
+  - source type: repo
+  - quote: New: `sample_crhmc` samples the flux space with CRHMC, also as `random_sampling(..., method="crhmc")` (#220)
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - caveat: Two days old and written mainly by one developer; I read the code but did not run it. Importing the package changes cobrapy's default solver (Gurobi if licensed, otherwise HiGHS) and tolerance (1e-9), so keep it in a separate process from the baseline. It downloads a compiled solver on the first call, needs finite bounds, and by default computes every reaction's flux range first (two linear programs per reaction). Its pull request reports agreement with the MATLAB original on four models, the largest being ecYeastGEM (https://github.com/CompMetEng/raven-toolbox/pull/220).
+- **On a 7,261-reaction context-specific model extracted from Human-GEM, close to size (a), CRHMC converged within 4 hours on one core. ACHR did not, and CHRR returned no samples in time.**
+  - kind: convergence
+  - value: largest R-hat 1.005 (CRHMC), 3.178 (ACHR), none (CHRR)
+  - source title: Flux sampling convergence and settings (RAVEN 3 / raven-toolbox 3 documentation)
+  - source url: https://raven-docs.readthedocs.io/en/latest/parameter-tuning/studies/sampling-convergence-calibration.html
+  - year: 2026
+  - source type: docs
+  - quote: | GBM_1p1, made with ftINIT from Human-GEM | 7261 | 1.005 | 3.178 | no samples in time | (table under 'Earlier measurements'; columns: reactions, largest R-hat for crhmc, achr, chrr)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Largest R-hat over the compared reactions; time limit 4 h
+  - hardware: One core per run, MATLAB; machine not stated
+  - model and dimension: GBM_1p1, a glioblastoma model made with ftINIT from Human-GEM, 7,261 reactions; dimension not stated
+  - caveat: These are MATLAB runs; the Python port agreed with them on this model in pull request #220. The CHRR was RAVEN's own implementation, whose default thinning of 100 is far below the d²/6 rule (about 205,000 even at d of about 1,100), so this is not a fair test of tuned CHRR. In the newer comparison every CRHMC run on iML1515 (2,712 reactions) and yeast-GEM (about 4,100) reached 1,000 effective samples within one hour.
+- **On full Recon3D the original MATLAB CRHMC needed about 31 s per effective sample, the best published rate I found on that model for a sampler that is uniform over the interior.**
+  - kind: speed
+  - value: 31.1 s per effective sample
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space (Kook et al., NeurIPS 2022)
+  - source url: https://arxiv.org/pdf/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: Recon3 13543 48187 31.114 29211* - (Table 1, sampling time per effective sample; columns: Vars (n), nnz, CRHMC, CHRR, CDHR)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Seconds per effective sample; preprocessing time ignored
+  - hardware: Azure DS12 v2, Xeon Platinum 8171M, 28 GB RAM
+  - model and dimension: Recon3D, 13,543 reactions, d = 5,335
+  - caveat: The paper's '1000 times faster than CHRR' is not a sound ratio: the asterisk marks a CHRR effective sample size below 10. Against CHRR with tuned thinning (claim 6) the gap is about 4 times by my arithmetic, across different machines and Recon3D versions. The rate is close to the 17-27 s in claim 1.
+- **CHRR in HOPS, the engine behind the Python package hopsy, does get to convergence on Recon3D when thinning is set to about d²/6, but slowly.**
+  - kind: speed
+  - value: 27 h for an ESS of 726: 0.0075 effective samples per second, about 134 s each
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance (Jadebeck et al., PLoS Comput Biol 2023)
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10446239/
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: it takes 27 h to generate 1, 000 samples per chain. Using four parallel chains, this setup results in an ESS of 726 with an R^ of ≈ 1.01.
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - criterion: Minimum ESS over fluxes and rank-normalised R-hat; thinning about 3,938,220; rounding time not included
+  - hardware: AMD Ryzen 9 5950X (16 cores), four chains in parallel
+  - model and dimension: Recon3D, 10,600 reactions, d = 4,861
+  - caveat: R-hat was 1.01222, just above the authors' own threshold of 1.01, and rounding time is not reported. hopsy's genome-scale example notebook sets thinning to d/6 instead of the paper's d²/6, so do not copy that line (https://raw.githubusercontent.com/modsim/hopsy/main/examples/SamplingGenomeScaleModelsUniformly.ipynb).
+- **dingo's authors report sampling Recon3D in under 16 hours, while hopsy had not converged after 10 days in their test.**
+  - kind: speed
+  - value: under 16 h on Recon3D (their 2021 paper: 1.03e5 s, about 29 h, to an ESS of 1,000 on one thread)
+  - source title: dingo: a Python package for metabolic flux sampling (Chalkis et al., Bioinformatics Advances 2024)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10997433/
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: dingo can sample the latest version of the human metabolic network, the Recon3D model (Brunk et al. 2018), in less than 16 h, using modest hardware; while after 10 days, hopsy did not converge.
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: ESS of 1,000 with PSRF at or below 1.1; the 2021 figure includes rounding
+  - hardware: 'Modest hardware' (2024); Intel i7-6700, 32 GB RAM, one thread (2021, https://arxiv.org/pdf/2012.05503)
+  - model and dimension: Recon3D, 13,543 reactions, d = 5,335
+  - caveat: Contradicts claim 6. hopsy's thinning is not stated in the main text and I did not read the supplement. Installing dingo is awkward: the only wheel is for Python 3.10, cobra is pinned below 0.30 and the README asks for Python 3.8 (Docker is possible). By default it samples only the optimal face; call set_opt_percentage(0) for the whole space.
+- **Cost follows the polytope's effective dimension d more than the reaction count. On the same software and machine, CHRR drew about 7 times more effective samples per second at d = 3,419 (8,143 reactions) than at d = 4,861 (10,600 reactions).**
+  - kind: scaling
+  - value: 0.0527 vs 0.0075 effective samples per second
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance (Jadebeck et al., PLoS Comput Biol 2023)
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC10446239/
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: ESS/t = 0.0547 s-1 vs. ESS/t = 0.0527 s-1 (ecYeast8, at thinning d²/36 and d²/6); our guideline yielded an ESS/t = 0.0075 s−1 (Recon3D)
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Effective samples per second, minimum over fluxes; rounding time not included
+  - hardware: AMD Ryzen 9 5950X (16 cores), four chains
+  - model and dimension: ecYeast8, 8,143 reactions, d = 3,419; Recon3D, 10,600 reactions, d = 4,861
+  - caveat: Two models only. Kook et al. fitted cost per effective sample as d^1.50 for CRHMC and d^3.14 for CHRR (https://arxiv.org/pdf/2202.01908). Removing blocked reactions saves preprocessing but does not change d; a smaller context-specific model lowers d but is a different polytope. One published human model cut to 4,067 reactions had d = 1,608 (https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1009522).
+- **cobrapy's samplers, including the `chrr` method added in 0.32, walk over separate forward and reverse variables and subtract afterwards, so the net fluxes of reversible reactions are not sampled uniformly. `chrr` also defaults to a thinning of 100, where its engine's authors recommend about d²/6.**
+  - kind: pitfall
+  - value: For one free reversible flux with bounds ±U: variance U²/6 instead of U²/3 (my derivation). Thinning 100 versus about 430,000 at d = 1,600 and 3.9 million for Recon3D
+  - source title: cobrapy issue #786, maintainer comment (checked against the 0.32.1 source)
+  - source url: https://github.com/opencobra/cobrapy/issues/786
+  - year: 2018 (0.32.1 source read December 2026)
+  - source type: issue
+  - quote: As far as flux sampling goes there is also the limitation that we sample uniformly from the _irreversible_ reactions. So even if the flux for a reaction is fixed (let's say `v=1`) you will get many samples like `v_fwd = 1000, v_rev = 999` or `v_fwd = 2, v_rev = 1`.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - caveat: Code read, not run (https://raw.githubusercontent.com/opencobra/cobrapy/0.32.1/src/cobra/sampling/hopsy.py); the size of the shift on a human model is unknown, and a comment in issue #861 partly disagrees. The 0.32.0 release note calls `chrr` 'guaranteed to yield uniformly distributed samples', and the only benchmark I found is E. coli core. At its defaults, 20,000 `chrr` samples are 2 million steps, about half of one recommended thinning interval for Recon3D. Also note that cobra.sampling.sample() now defaults to 'auto', which switches to `chrr` as soon as hopsy is installed.
+- **I found no study that sampled a whole-body model. The closest one cut five organ models out of Harvey and Harvetta and took 1,000 ACHR samples from each, near the optimum.**
+  - kind: scaling
+  - value: 1,000 samples per organ model at thinning 1,000
+  - source title: Genetically personalised organ-specific metabolic models in health and disease (Foguet et al., Nat Commun 2022)
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC9708841/
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: ACHR was run with a thinning factor of 1000, and 1000 sets of steady-state flux distributions were computed. The average of those flux samples was used as each organ's reference flux map.
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: Raw samples; no convergence check seen
+  - hardware: Not found
+  - model and dimension: Adipose, brain, liver, heart and skeletal muscle models from Harvey/Harvetta 1_03c mapped to Human1 1.11, sampled within 99 % of the GIM3E optimum
+  - caveat: This is absence of evidence after about eleven searches, not proof. The samples were only averaged into one reference map per organ; the maps for 524,615 people then came from quadratic programming. The SAMBA authors (claim 13) call sampling in whole-body models 'a potential path for future study'.
+- **No Python sampler I found looks ready for a whole-body model. raven-toolbox's CRHMC passes only S v = 0 and the bounds to the sampler, so coupling constraints would be left out without a warning. cobrapy's samplers start with a dense decomposition that would need about 210 GB.**
+  - kind: pitfall
+  - value: 103,600 coupling constraints left out; about 210 GB for 81,094 reactions (my arithmetic)
+  - source title: raven-toolbox source code, analysis/crhmc.py
+  - source url: https://raw.githubusercontent.com/CompMetEng/raven-toolbox/main/src/raven_toolbox/analysis/crhmc.py
+  - year: 2026
+  - source type: repo
+  - quote: problem = {"aeq": s_mat, "beq": np.zeros(s_mat.shape[0]), "lb": lb_s, "ub": ub_s}
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - model and dimension: Harvey: 81,094 reactions, 103,600 coupling constraints
+  - caveat: Derived from reading code, not from a run. cobrapy's line is `_, s, vh = np.linalg.svd(A)` (https://raw.githubusercontent.com/opencobra/cobrapy/devel/src/cobra/util/array.py); PolyRound's dense bounds table would need about 105 GB. CRHMC itself is sparse and its authors report dimensions above 100,000, so rewriting each coupling constraint as an equality with a slack variable might work, but I found no test of that. The default flux-range step would need 162,188 linear programs; min_flux_width=0 switches it off.
+- **At whole-body scale only linear programming has published timings: one FBA on Harvey takes 33 s with HiGHS, and a GPU solver was 8 to 20 times faster. That makes corner sampling the only route there whose cost can be estimated, at roughly 30-70 minutes per 1,000 random objectives on a GPU.**
+  - kind: speed
+  - value: 33 s per solve (HiGHS); GPU speed-up 19.7 times over HiGHS dual simplex, 8.0 times over the faster HiGHS method, 1.7 times over Gurobi
+  - source title: gpuGEM: GPU-based linear optimisation of genome-scale metabolic models (Zare et al., arXiv v2)
+  - source url: https://arxiv.org/pdf/2610.24106
+  - year: 2026
+  - source type: preprint
+  - quote: On our benchmark workstation, a single FBA solve of the Harvey whole-body model (81,094 reactions, 103,600 coupling constraints) takes 33 s with HiGHS
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Median of three cold single solves, residual below 1e-4; no sampling was done
+  - hardware: Intel Core i9-10900X, 128 GB RAM, NVIDIA RTX A4500; cuOpt 26.6.0, HiGHS 1.14.0, Gurobi 13.0.2
+  - model and dimension: Harvey, 81,094 reactions and 103,600 coupling constraints
+  - caveat: The step from one solve to a corner sample is my inference (33 s divided by 19.7 and by 8.0, times 1,000). In this benchmark Harvey's objective is pinned by its own bounds, so random objectives may take a different time; the authors found run time nearly independent of the objective only on their larger microbiome models. The solver returns an approximate optimum that need not be a corner. Memory on a 12 GB card is not stated, and the package is an early release. Corner samples are not uniform.
+- **OptGP has been run on full Human1 (13,024 reactions): 100,000 samples at thinning 100 on cluster jobs with 16 cores and 128 GB of RAM, the same 10 million steps as the baseline. The convergence plots cover three random exchange fluxes only.**
+  - kind: other
+  - value: 100,000 samples at thinning 100 (10 million steps)
+  - source title: Genome scale metabolic network modelling for metabolic profile predictions (SAMBA; Cooke et al., PLoS Comput Biol 2024)
+  - source url: https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1011381
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: For large models such as Recon 2 and Human1, 100 000 samples with a thinning of 100 were used.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - criterion: Running means, trace plots and shrink-factor plots for three random exchange fluxes, three runs each; no ESS
+  - hardware: Cluster jobs with 16 cores and 128 GB of RAM
+  - model and dimension: Human1 v1.14, 13,024 reactions; also Recon2
+  - caveat: No wall time is given. The authors write that 'sampling is currently more than feasible on large networks such as Human1', whereas claim 2 shows that 10 million ACHR steps leave most Human-GEM reactions unconverged.
+- **Two sample sets drawn from the same model already show false differences when hit-and-run thinning is low, and thinning matters more than the number of samples. Corner sampling with random objectives kept the false-discovery rate at 1.0-1.4 %.**
+  - kind: pitfall
+  - value: False-discovery rate about 0.014 (ENGRO1) and 0.010 (ENGRO2) for random-objective sampling with 1,000 samples
+  - source title: Adjusting for false discoveries in constraint-based differential metabolic flux analysis (Galuzzi et al., J Biomed Inform 2024)
+  - source url: https://www.sciencedirect.com/science/article/pii/S1532046424000157
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: The HR thinning value affects the false discovery rate more than the sample size.
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: Share of tests that call a difference between two samples of the same model, over 20 repeated samples
+  - model and dimension: ENGRO1 (84 reactions) and ENGRO2 (494 reactions), core human models
+  - caveat: Small core models only. With CHRR at thinning 1 and a fold-change filter, going from 1,000 to 30,000 samples lowered the false-discovery rate from 0.6 to 0.1 on ENGRO1 but only from 0.7 to 0.5 on ENGRO2. The RAVEN study shows the same effect at genome scale: the 99th-percentile Z between two runs of one yeast model was 2.0-2.5 with ACHR and 0.08 with CRHMC.
+- **When a classifier learns across many conditions, few samples per condition were enough. Flux Cone Learning trained on 100-127 samples for each of 897 to 1,832 gene deletions, and 10 samples per deletion already matched FBA's accuracy.**
+  - kind: other
+  - value: 10-127 samples per condition
+  - source title: Accurate prediction of gene deletion phenotypes with Flux Cone Learning (Merzbacher et al., Nat Commun 2025)
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC12475001/
+  - year: 2025
+  - source type: peer_reviewed
+  - quote: models trained on as few as 10 samples/cone already matched the current state-of-the-art FBA accuracy
+  - read full text: True
+  - confidence: high
+  - authors own method: True
+  - criterion: Classifier accuracy on held-out gene deletions; raw samples. Deletions where sampling failed to converge were dropped.
+  - model and dimension: iML1515 (2,712 reactions, 100 samples, thinning 100); Yeast9 (4,130 fluxes, 124 samples, thinning 5,000); iCHO2291 (127 samples, thinning 5,000); OptGP
+  - caveat: The learning unit is the condition, so two conditions give two independent units however many samples are drawn. The 10-sample result is for E. coli. The authors suggest that samples near the boundary may be enough but did not test whether uniformity matters. A later preprint matched this method with FBA, parsimonious FBA and flux-range features on two small E. coli sets of 136 and 137 genes (https://www.biorxiv.org/content/10.64898/2026.11.15.766798v1.full).
+- **To keep a classifier from learning artefacts of one sampler run, a study of 40 human cancer models drew 20,000 OptGP samples per model as four independent runs and tested on two further, separate runs.**
+  - kind: recommendation
+  - value: 4 runs of 5,000 samples per model for training and 2 runs for testing, thinning 250
+  - source title: Low-dimensional representations of genome-scale metabolism (Cain, Merzbacher and Oyarzún, bioRxiv 2024)
+  - source url: https://www.biorxiv.org/content/10.1101/2024.05.31.596808v1.full
+  - year: 2024
+  - source type: preprint
+  - quote: to avoid confounders caused by specific sampler runs, we ran OptGpSampler 4 times for each GEM with N = 5, 000 samples per run using 32 CPU cores in parallel, totalling 20, 000 samples per cell type.
+  - read full text: True
+  - confidence: high
+  - authors own method: False
+  - criterion: Thinning 250 chosen by grid search; no R-hat or ESS reported
+  - hardware: 32 CPU cores in parallel; wall time not reported
+  - model and dimension: 40 patient-derived cancer models; 1,675 reactions active in every model were kept as features
+  - caveat: A nearest-centroid classifier on the learned embedding was over 99.95 % accurate, so telling models apart is easy and says nothing about biology by itself. The closest match to a two-condition classifier is a 2026 preprint that ran linear discriminant analysis on 1,000 samples per pruned Human1 model; its authors warn that samples are 'not independent participant-level observations' (https://www.biorxiv.org/content/10.64898/2026.10.25.760166v1.full).
+- **FluxGAT (preprint 2024, journal version Sharma et al. 2026) used only the mean flux of each reaction over the samples. Most of the predictive signal came from which reactions can carry flux, not from how much they carry.**
+  - kind: other
+  - value: About 50 min of flux sampling versus about 30 s for a full FBA essentiality screen
+  - source title: Flux sampling and graph neural networks for improved gene essentiality prediction in mammalian genome-scale metabolic models (Sharma et al., npj Syst Biol Appl 2026)
+  - source url: https://pmc.ncbi.nlm.nih.gov/articles/PMC13369363/
+  - year: 2026
+  - source type: peer_reviewed
+  - quote: The first role accounts for most of the predictive signal, with edge-weight magnitudes providing a smaller additional contribution.
+  - read full text: True
+  - confidence: medium
+  - authors own method: True
+  - criterion: 50,000 iterations at thinning 1,000 (ACHR as implemented in optGpSampler); raw samples, no convergence diagnostic reported
+  - hardware: High-performance cluster, not specified
+  - model and dimension: iCHO2291, 6,236 reactions; also Mouse1, 12,359 non-zero mean fluxes
+  - caveat: It is unclear whether 50,000 counts stored samples or steps, which would leave only 50 stored samples. Flux variability analysis would show which reactions can carry flux without any sampling (my inference). I read the 2024 preprint (arXiv 2403.18666) as an abstract only.
+- **Published human-scale and community studies often report neither run time nor convergence. Gelbach et al. 2024 sampled 2,775 microbial pairs under four conditions with RHMC, 1,000 samples per run at 200 steps per point, and give neither.**
+  - kind: convergence
+  - value: 2,775 pairs under 4 conditions; 1,000 samples per run; 200 steps per point
+  - source title: Flux sampling in genome-scale metabolic modeling of microbial communities (Gelbach et al., BMC Bioinformatics 2024)
+  - source url: https://link.springer.com/article/10.1186/s12859-024-05655-3
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: We used 200 steps per point, 1000 samples per run, parallelized with four workers. The code was simulated in MATLAB, on a 2018 iMac
+  - read full text: True
+  - confidence: medium
+  - authors own method: False
+  - criterion: None reported
+  - hardware: 2018 iMac, four workers, MATLAB with Gurobi
+  - model and dimension: Pairs of microbial genome-scale models; dimension not stated
+  - caveat: Precedent in the literature is therefore weak evidence that a setting is adequate. A 2025 review lists 19 studies, of which 14 report no convergence measure (my count from its Table 1), and recommends an ESS of at least 400, R-hat below 1.01 and four chains (https://pmc.ncbi.nlm.nih.gov/articles/PMC13395249/). The same group took 50,000 RHMC samples from each of two macrophage models of 7,069 and 7,249 reactions, also without a run time (https://pmc.ncbi.nlm.nih.gov/articles/PMC10474475/).
+
+### Disagreements
+
+- CHRR at genome scale: the RAVEN study saw it fail on yeast-GEM (largest R-hat 3.567) and return nothing in time at 7,261 reactions, while Jadebeck et al. converged on Yeast8 and nearly on Recon3D. The likely reason is thinning: 100-1,000 steps against about 205,000 to 3.9 million (my inference).
+- CRHMC against CHRR: Kook et al. claim a factor of 1,000 on Recon3D. With tuned CHRR thinning, my cross-paper arithmetic gives roughly 4-8 times.
+- hopsy on Recon3D: not converged after 10 days according to dingo's authors, 27 h for an ESS of 726 according to the HOPS authors.
+- hopsy's genome-scale example notebook uses a thinning of d/6 while citing the paper that recommends d²/6.
+- cobrapy's release note says `chrr` is 'guaranteed to yield uniformly distributed samples', but the code samples separate forward and reverse variables. Comments in cobrapy issues #786 and #861 differ on what that implies for net fluxes.
+- cobrapy's user guide names optgp as the default of sample(), but the 0.32.1 code defaults to 'auto', which picks `chrr` whenever hopsy is installed.
+- Are 10 million hit-and-run steps enough for a human model? SAMBA judged so from plots of three random exchange fluxes; the RAVEN study found most Human-GEM reactions unconverged at the same step count.
+- Does an unconverged sampler change conclusions? Maccari et al. 2026 repeated an optGpSampler analysis of Recon3D-derived T-cell models with RHMC and found key reactions 'comparable' (https://pmc.ncbi.nlm.nih.gov/articles/PMC13170455/). Galuzzi et al. 2024 and the RAVEN study show false differences caused by the sampler alone.
+- Recon3D is two different polytopes in this literature: 10,600 reactions with d = 4,861, and 13,543 reactions with d = 5,335. Timings on one do not transfer directly to the other.
+- Best current method: the 2025 Moyer review favours LooplessFluxSampler, while the Shake-and-Bake authors call CRHMC 'the current practical frontier'.
+- Meaning of the spread: Bordel 2010 reports significantly smaller standard deviations with hit-and-run than with corner sampling and treats that as a weakness of hit-and-run, while others treat corners as the biased choice. gapsplit's high coverage measures range, not probability.
+- Is sampling needed for machine learning? Flux Cone Learning and spFBA report gains over FBA or parsimonious FBA. HyperGenie matched Flux Cone Learning with FBA and flux-range features, and the Yeast9 paper found corner-sample means similar to parsimonious FBA.
+
+### Open questions
+
+- How fast is the Python CRHMC on this 12-core desktop with several workers, how much memory does it need, and does it reach R-hat below 1.01 on Human-GEM in 4-8 h? Those Python runs have not been made.
+- How do the rates change when growth is not held at 90 % or more of its maximum, as it was in the RAVEN study?
+- What are d, ESS and wall time for the actual reduced Recon3D model, with CRHMC and with PolyRound plus hopsy?
+- Is CRHMC unbiased at human scale? Only small models were checked against other methods.
+- How long does PolyRound take, and with how much memory, using GLPK at 10,000 or more reactions?
+- How far does sampling separate forward and reverse variables shift net-flux distributions on a human model?
+- Would CRHMC work on a whole-body model if each coupling constraint were rewritten as an equality with a slack variable?
+- What is the false-discovery rate of corner sampling at Recon3D scale, and does gpuGEM fit Harvey on a 12 GB consumer card?
+- Can a classifier separate two independent chains of the same condition, and do sample features beat flux ranges or mean fluxes when only one reaction's bounds differ?
+
+### Sources failed
+
+- nature.com and some link.springer.com pages (503), including the Persephone protocol s41596-026-01437-8
+- academic.oup.com, HUMESS article btaf448 (403)
+- Exa search and fetch (rate limit) for part of the work
+- cobrapy documentation page for the hopsy sampler (404); the source code was read on GitHub instead
+- GitHub API (403) and PyPI HTML pages; raw files and PyPI JSON were used instead
+- volesti sparse CRHMC example file (404)
+- Several SearXNG searches returned partial results (timeouts)
+- Not read: Sharma 2026 supplement, Shake-and-Bake appendix D, redHUMAN Table 1, dingo supplement, ComMet S6 table
+- FluxGAT 2024 preprint (arXiv 2403.18666): abstract only; its journal version was read in full
+- Hardware of the RAVEN sampling study: not stated on the page or in its pull requests
+
+## find:diagnostics-pitfalls
+
+### Summary
+
+Compare samplers by effective samples (ESS) per wall-clock second for the worst-mixing flux, and only after rank-normalised split R-hat is below 1.01 and ESS is above 400 over at least four independent chains. Tune and report the thinning, and count rounding and warm-up time.
+
+The present baseline, 10 million OptGP steps per condition, is far too short at Recon3D size. Two groups' runs of coordinate hit-and-run with rounding (CHRR) both needed about 22 million steps per effective sample, and OptGP mixed worse than CHRR in independent tests.
+
+Published Recon3D rates come from each method's own authors on different machines: 0.0075 ESS/s for CHRR on four chains, 0.03 for Riemannian Hamiltonian Monte Carlo on one core, and about 0.17 for dingo's billiard walk after rounding. The last is the most promising and the least verified, because its script computed no ESS. Rounding took 14 hours, against 1.6 hours of sampling. The "1000-fold" gain of the Hamiltonian method is measured against a CHRR run with fewer than 10 effective samples.
+
+For two conditions, ordinary tests gave false discovery rates of 0.5 to 0.7 between samples of the same 494-reaction model, so calibrate the test on replicate runs. Rebuild the sampler after changing bounds, use widely spaced seeds, and keep reactions, tolerance and parametrisation identical. cobrapy's new CHRR option samples separate forward and reverse variables, so it does not target uniform net flux. The dingo release on PyPI returns zeros for the billiard walk, so build the development branch.
+
+For 80,000-reaction models I found no published sampling, and the standard Python tools need more than 123 GB of memory.
+
+### Methods
+
+- **Benchmark protocol assembled from these sources (not a published standard)**
+  - idea: (1) Give every sampler the same net-flux polytope: same bounds, same cap for unbounded fluxes, same tolerance, same list of free reactions. (2) Use the same machine and thread count. (3) Run at least four independent chains with widely spaced seeds and dispersed starts, and drop the burn-in. (4) Tune the thinning for each method and report it. (5) Stop when the largest rank-normalised split R-hat is below 1.01 and the smallest ESS is above 400 over all free fluxes, computed in flux space; also give the median ESS and the values for the reactions of interest. (6) Report minimum ESS per wall-clock second, with rounding, warm-up and back-transformation timed separately and included in the two-condition total. (7) Check accuracy on a case with a known answer, such as a hypercube, and compare marginals between two samplers. (8) Measure the false discovery rate on replicate runs of one condition before comparing two.
+  - target distribution: not applicable
+  - implementation: No ready package found. ESS and R-hat are available in ArviZ (used by Jadebeck 2023) and in hopsy (hopsy.ess, hopsy.rhat).
+  - usable from python 312: yes, through hopsy 1.7.0 wheels
+  - largest metabolic model shown: Recon3D, d = 4,861 (Jadebeck 2023 applied the thresholds but left out rounding time)
+  - verdict for this case: Use it to choose between samplers. The existing OptGP output can be audited at once: within each sample() call the rows are stacked process by process, so reshape them to (processes, samples per process, reactions) and compute R-hat and ESS.
+  - last release or commit: not applicable
+  - licence: not applicable
+- **Billiard walk after rounding (BWR)**
+  - idea: Round the polytope with PolyRound, then move along reflected straight-line trajectories instead of one coordinate at a time.
+  - target distribution: uniform on the net-flux polytope (asymptotically)
+  - implementation: dingo, function sample_from_polytope_no_multiphase (https://github.com/GeomScale/dingo). hopsy 1.7.0 also exposes BilliardWalkProposal (https://jugit.fz-juelich.de/IBG-1/ModSim/hopsy).
+  - usable from python 312: dingo: not directly. PyPI has only a CPython 3.10 wheel, and that release returns zeros for this function, so build the development branch. hopsy: yes, wheels for 3.10 to 3.14.
+  - largest metabolic model shown: Recon3D: 50,119 s of rounding plus 5,842 s of sampling (dingo 2024 supplement, Table 2)
+  - verdict for this case: First candidate to test for models (a) and (b). If the published ESS holds, sampling alone gives about 0.17 ESS/s per process. Round once, then compare dingo's and hopsy's billiard walks with CHRR by ESS per second. The second condition can probably reuse the rounding transform if the same reactions stay free, because an affine map keeps the distribution uniform (De Martino 2015); this reuse is my inference and is untested.
+  - last release or commit: dingo-walk 0.1.6 on PyPI (2025-04-09); development branch active to May 2026; hopsy 1.7.0 (2026-02-25)
+  - licence: hopsy MIT; dingo not checked
+- **CHRR with thinning d^2/6 in net-flux space (PolyRound plus hopsy)**
+  - idea: Round the polytope, change one rounded coordinate at a time, and store a state every d^2/6 steps, where d is the dimension after removing equality constraints.
+  - target distribution: uniform on the net-flux polytope; a true Markov chain with guaranteed convergence
+  - implementation: hopsy (https://jugit.fz-juelich.de/IBG-1/ModSim/hopsy, mirror https://github.com/modsim/hopsy) with PolyRound (https://gitlab.com/csb.ethz/PolyRound)
+  - usable from python 312: yes (hopsy wheels for 3.10 to 3.14; PolyRound states support for 3.8 to 3.12)
+  - largest metabolic model shown: Recon3D, d = 4,861: ESS 726 in 27 h on four chains
+  - verdict for this case: Reference method: best-documented convergence and the easiest install on Python 3.12. Expect about 15 h for 400 effective samples per condition at Recon3D size on four chains, plus rounding. For a reduced model with d between 1,000 and 2,000 (my assumption), one stored state needs about 170,000 to 670,000 steps.
+  - last release or commit: hopsy 1.7.0 (2026-02-25); PolyRound 0.5.0 (2026-08-24)
+  - licence: MIT (both)
+- **cobrapy method "chrr"**
+  - idea: Wrapper inside cobrapy that sends the model to PolyRound and hopsy.
+  - target distribution: uniform over separate forward and reverse variables, not over net flux
+  - implementation: cobra with the optional extra cobra[chrr] (https://github.com/opencobra/cobrapy)
+  - usable from python 312: yes
+  - largest metabolic model shown: e_coli_core (95 reactions), in the pull request that added it
+  - verdict for this case: Do not use it as is. The target differs from uniform net flux, the default thinning is 100 whatever the dimension, and all chains start at the same point. Calling PolyRound and hopsy directly avoids all three.
+  - last release or commit: cobra 0.32.1 (2026-08-11)
+  - licence: LGPL/GPL version 2 or later
+- **OptGP (present baseline)**
+  - idea: Parallel artificial-centering hit-and-run: each direction is the difference between a linear-programming warm-up point and a running centre.
+  - target distribution: approximately uniform; non-Markovian, no convergence guarantee
+  - implementation: cobra.sampling.OptGPSampler (https://github.com/opencobra/cobrapy)
+  - usable from python 312: yes
+  - largest metabolic model shown: Recon1 in a published ESS comparison (Fallahi 2020); Recon2 in a user report (cobrapy issue 647)
+  - verdict for this case: Keep it only as the reference for old results. At thinning 500, assume its samples are strongly autocorrelated until checked. A new sampler should not be expected to reproduce its marginals.
+  - last release or commit: cobra 0.32.1 (2026-08-11)
+  - licence: LGPL/GPL version 2 or later
+- **Multiphase Monte Carlo sampling (MMCS, dingo)**
+  - idea: Alternates billiard-walk sampling and re-rounding in phases until ESS and R-hat targets are met, so no separate rounding step is needed.
+  - target distribution: uniform on the net-flux polytope (asymptotically)
+  - implementation: dingo (https://github.com/GeomScale/dingo)
+  - usable from python 312: Not directly: only a CPython 3.10 wheel, and the README asks for Python 3.8. A separate environment, a source build or Docker is needed.
+  - largest metabolic model shown: Recon3D: 98,620 s for ESS 1,000, rounding included
+  - verdict for this case: Fallback if PolyRound is too slow. The authors expect it to overtake BWR at higher dimensions than they tested. Switch on the R-hat (PSRF) check, which is off by default in the code.
+  - last release or commit: dingo-walk 0.1.6 (2025-04-09); development branch active to May 2026
+  - licence: not checked
+- **Constrained Riemannian Hamiltonian Monte Carlo (CRHMC)**
+  - idea: Hamiltonian moves shaped by the constraint barrier, working on the original constrained form without rounding.
+  - target distribution: uniform or log-concave
+  - implementation: Authors' MATLAB and C++ code (arXiv 2202.01908); a Python route was not checked here
+  - usable from python 312: not verified
+  - largest metabolic model shown: Recon3D, d = 5,335: 31.1 s per effective sample on one core
+  - verdict for this case: Good published rate per core and no rounding step, but the authors' code needs MATLAB, which is not installed.
+  - last release or commit: not checked
+  - licence: not checked
+- **Billiard Shake-and-Bake**
+  - idea: Billiard reflections that keep only the points where the path hits the boundary.
+  - target distribution: uniform on the boundary of the polytope, not on its interior
+  - implementation: volesti C++ library (https://github.com/GeomScale/volesti)
+  - usable from python 312: no Python package found
+  - largest metabolic model shown: Recon3D, d = 4,861: 0.137 ESS/s
+  - verdict for this case: It answers a different question; do not use it for ordinary flux marginals.
+  - last release or commit: preprint of December 2026
+  - licence: not checked
+- **GPU samplers: ACHR.cu, and the planned hopsy.gpu**
+  - idea: Run many hit-and-run chains on an NVIDIA GPU.
+  - target distribution: ACHR.cu: non-Markovian, no guarantee. hopsy.gpu: uniform, but not released.
+  - implementation: ACHR.cu (C/CUDA, PMC13186399). hopsy.gpu exists only as open issues 177 and 199 to 202 on the hopsy tracker.
+  - usable from python 312: no
+  - largest metabolic model shown: Recon2 (7,324 reactions), raw points only
+  - verdict for this case: I found no GPU flux sampler validated on Recon3D or Human-GEM, so the 12 GB GPU does not help today.
+  - last release or commit: hopsy GPU issues dated June 2025 to November 2026, all open
+  - licence: not checked
+- **Replicate-based Kullback-Leibler test (Galuzzi 2024)**
+  - idea: Draw several samples of the same condition, build the distribution of divergence between them, and call a flux changed only when the divergence between conditions exceeds it.
+  - target distribution: not applicable (statistical test on samples)
+  - implementation: https://github.com/CompBtBs/FalseDiscoveriesAnalysis (linked from the paper; not inspected)
+  - usable from python 312: repository not checked; the logic is simple to write in NumPy and SciPy
+  - largest metabolic model shown: ENGRO2 (494 reactions)
+  - verdict for this case: Use this logic for the two-condition question. Budget for several independent runs per condition with widely spaced seeds.
+  - last release or commit: not checked
+  - licence: not checked
+- **Single-chain diagnostics (Geweke, Raftery-Lewis, Heidelberger-Welch) and multivariate ESS**
+  - idea: The first three test stationarity and autocorrelation within one chain. Multivariate ESS gives one number for a joint set of fluxes.
+  - target distribution: not applicable
+  - implementation: not checked
+  - usable from python 312: not checked
+  - largest metabolic model shown: Recon1 (Fallahi 2020; Megchelenbrink 2014)
+  - verdict for this case: Secondary checks only. Gelman-Rubin passed while Geweke and Heidelberger-Welch failed in Megchelenbrink 2014, and different tests flagged different reactions in Fallahi 2020. Multivariate ESS suits a small panel of fluxes: its large-dimension bound is about 6,800 effective samples for 5% precision (my arithmetic from arXiv 1512.07713).
+  - last release or commit: not applicable
+  - licence: not applicable
+
+### Claims
+
+- **For coordinate hit-and-run with rounding (CHRR), store one state every d^2/6 steps, where d is the dimension after removing equality constraints. With this rule on Recon3D (d = 4,861), four chains gave 726 effective samples in 27 h, or 0.0075 effective samples per second for the worst-mixing flux.**
+  - kind: convergence
+  - value: thinning = d^2/6 (about 3.94 million steps at d = 4,861); ESS 726, R-hat about 1.01, 0.0075 ESS/s
+  - criterion: Effective samples: minimum ESS over all fluxes and maximum rank-normalised split R-hat, in the original flux space. Rounding time excluded.
+  - model and dimension: Recon3D: 10,600 bounded reactions, 11,195 inequalities, d = 4,861. Rule fitted on 8 models plus simplices of 64 to 2,048 dimensions; checked on Yeast8 (d = 1,108), ecYeast8 (d = 3,419) and Recon3D.
+  - hardware: AMD Ryzen 9 5950X (16 cores), four parallel chains, HOPS 3.0.0, PolyRound 0.1.8
+  - source title: Practical sampling of constraint-based models: Optimized thinning boosts CHRR performance (Jadebeck, Wiechert, Noh)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10446239/
+  - year: 2023
+  - source type: peer_reviewed
+  - quote: it takes 27 h to generate 1, 000 samples per chain. Using four parallel chains, this setup results in an ESS of 726 with an R^ of ≈ 1.01
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Rule and timing come from the HOPS/hopsy authors. The rule is 48 times smaller than the older 8d^2 advice; their 7.5-fold gain is against an optimistic estimate for that advice, not a completed run. My arithmetic: about 22 million steps per effective sample, so ESS 400 takes about 15 h per condition and 20,000 effective samples about 31 days on four chains. The present baseline (500 x 20,000 = 10 million steps) would give about 0.5 effective samples for the worst flux at this efficiency. OptGP steps are not CHRR steps, so this is an order of magnitude only.
+- **The fastest published figure for uniform sampling of Recon3D is dingo's billiard walk after PolyRound rounding: 13.9 h of rounding plus 1.6 h of sampling for a stated 1,000 effective samples. The figure is not verified, because the deposited script draws a fixed 20,000 points and computes no ESS.**
+  - kind: speed
+  - value: rounding 50,119 s + sampling 5,842 s = 55,961 s; about 0.17 ESS/s for sampling alone and 0.018 ESS/s with rounding, if ESS 1,000 was reached
+  - criterion: Stated target: ESS 1,000 and PSRF at most 1.1. Script: fixed 20,000 raw points, no diagnostics. CPU time of one process; rounding listed separately.
+  - model and dimension: Recon3D; the table gives d = 5,335, but the deposited polytope and sample files have d = 4,861 (from their size)
+  - hardware: described only as modest hardware; PolyRound 0.2.0
+  - source title: dingo: a Python package for metabolic flux sampling, supplementary material of 1 March 2024, Table 2 (zip with vbae037_supplementary_data.pdf)
+  - source url: https://www.ebi.ac.uk/europepmc/webservices/rest/PMC10997433/supplementaryFiles?includeInlineImage=false
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: Table 2, row recon3d: d 5335; PolyRound rounding 50119; hopsy CHR NA, CHRR NA; dingo BW 5842, BWR 55961; MMCS 98620
+  - read full text: True
+  - authors own method: True
+  - confidence: medium
+  - caveat: ESS/s is my arithmetic. The supplement shows ESS and PSRF progress only for iSDY_1059. The deposited Recon3D samples (BWRsamples.zip at https://zenodo.org/records/10423335, 20,000 x 4,861 values) allow a direct ESS check without new sampling; I did not run it, because this task was limited to reading. The cited dingo commit (September 2022) lacks the function the script calls, so the exact version is unknown. A boundary version of the same walk reports a similar 0.137 ESS/s, which makes the figure plausible.
+- **The accepted stopping rule is rank-normalised split R-hat below 1.01 and ESS above 400, with at least four independent chains started from dispersed points. A fair speed figure is therefore minimum ESS per wall-clock second once both thresholds are met, with the thinning tuned and reported.**
+  - kind: recommendation
+  - value: R-hat < 1.01; rank-normalised ESS > 400; at least 4 chains
+  - criterion: rank-normalised split R-hat and ESS
+  - source title: Rank-normalization, folding, and localization: An improved R-hat for assessing convergence of MCMC (Vehtari et al.)
+  - source url: https://arxiv.org/pdf/1903.08008
+  - year: 2021
+  - source type: peer_reviewed
+  - quote: we recommend requiring that the rank-normalized ESS is greater than 400
+  - read full text: True
+  - confidence: high
+  - caveat: General advice, not derived for flux polytopes; I read sections 1 to 5 of the arXiv version. Jadebeck 2023 applies the same thresholds to the worst flux and asks for 'comparisons with tuned thinning, and to report the used thinning constant'. ESS alone is not enough: on iAF1260 the MMCS sampler reached its ESS target of 1,000 with only 41% of marginals below PSRF 1.1 (Table 3, https://arxiv.org/pdf/2012.05503). Fallahi 2020 considers convergence of every reaction unrealistic, so report the median and the reactions of interest too. For non-Markovian OptGP chains, ESS is only descriptive.
+- **Ordinary tests between two flux samples report differences that do not exist. Between samples of the same feasible region, the mean false discovery rate stayed at 0.5 even with 30,000 samples in a 494-reaction model. Testing divergence against a null built from replicate samples of the same model kept it at 0.01 to 0.03.**
+  - kind: pitfall
+  - value: FDR 0.7 to 0.5 (494 reactions) and 0.6 to 0.1 (84 reactions) as samples rise from 1,000 to 30,000; 0.03 and 0.01 with the replicate-based test
+  - criterion: Share of false calls over 190 pairs from 20 samples of one region; CHRR without thinning; Mann-Whitney U, Benjamini-Hochberg p < 0.01, fold-change filter 0.2
+  - model and dimension: ENGRO1 (84 reactions) and ENGRO2 (494 reactions), bounds of +-1000
+  - source title: Adjusting for false discoveries in constraint-based differential metabolic flux analysis (Galuzzi, Milazzo, Damiani), J Biomed Inform 150:104597
+  - source url: https://www.sciencedirect.com/science/article/pii/S1532046424000157
+  - year: 2024
+  - source type: peer_reviewed
+  - quote: One can notice a clear decreasing trend of the mean FDR passing from 0.6, when n=1000, to 0.1, when n=30000, for the ENGRO1 model, and from 0.7 when n=1000 to 0.5 when n=30000, for the ENGRO2 model.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Small models only; supplement not read. Without the fold-change filter, more samples did not lower the rate. Thinning helped more than sample size, and the authors say standard diagnostics are 'not sufficient to remove the FDs'. My arithmetic: a Kolmogorov-Smirnov test that assumes 20,000 independent samples per condition flags a distance of 0.014, while 100 effective samples per condition can differ by about 0.19 by chance.
+- **OptGP at a thinning of 500 should not be treated as converged. In an independent test on a plant model, 45% of reactions were still strongly autocorrelated at thinning 1,000 and 40% at 10,000, against 0% for CHRR at both settings.**
+  - kind: convergence
+  - value: Reactions with Raftery-Lewis I > 5, Poolman model: OPTGP 53 / 45 / 40% at thinning 100 / 1,000 / 10,000; CHRR 15 / 0 / 0% (Table 1)
+  - criterion: Raftery-Lewis dependence factor I > 5; 3 chains of 5,000 stored samples
+  - model and dimension: Poolman model: 1,406 reactions, 645 degrees of freedom
+  - hardware: laptop, Intel i5-6200U, two processes; cobrapy 0.10.1, COBRA Toolbox 3.0.0
+  - source title: Flux sampling is a powerful tool to study metabolism under changing environmental conditions (Herrmann et al.)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6718391/
+  - year: 2019
+  - source type: peer_reviewed
+  - quote: CHRR shows little dependence between consecutive samples even with a thinning of T = 100, whereas OPTGP and ACHR show low levels of autocorrelation only when T = 10,000.
+  - read full text: True
+  - authors own method: False
+  - confidence: high
+  - caveat: No human model and no ESS per second. The two other models were milder (OPTGP 12% and 27% at thinning 1,000). The paper's run times (CHRR 2.5 to 3.3 times faster than OPTGP) are for a fixed 50 million steps, not for equal quality.
+- **The '1000 times faster than CHRR' result for constrained Riemannian Hamiltonian Monte Carlo (CRHMC) on Recon3D is measured against a CHRR run with fewer than 10 effective samples. Against well-thinned CHRR the gap is about 4-fold in wall-clock time and 17-fold per core.**
+  - kind: speed
+  - value: 31.1 s per effective sample (CRHMC, one core) against 29,211 s (CHRR, flagged ESS < 10); tuned CHRR elsewhere about 134 s on four chains
+  - criterion: Seconds per effective sample, minimum ESS over coordinates; preprocessing excluded; CHRR sampled every n^2 steps; limit of 1,000 samples or one day
+  - model and dimension: Recon3: n = 13,543, full-dimensional d = 5,335
+  - hardware: one core of an Intel Xeon Platinum 8171M at 2.1 GHz; MATLAB and C++
+  - source title: Sampling with Riemannian Hamiltonian Monte Carlo in a Constrained Space (Kook, Lee, Shen, Vempala), NeurIPS 2022, Table 1
+  - source url: https://arxiv.org/pdf/2202.01908
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: We note that CRHMC is 1000 times faster than CHRR on the latest metabolic network (Recon3). Sampling time with asterisk (*) indicates that the effective sample size is less than 10.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: The 4-fold and 17-fold figures are my arithmetic across two papers with different CPUs and dimensions (d = 4,861 for the tuned CHRR run). The Xeon core is probably slower, so equal hardware could favour CRHMC more. I found no independent same-machine comparison.
+- **The statement that hopsy 'did not converge' on Recon3D in 10 days describes a single chain of 10,000 stored samples that reached ESS 430 and R-hat 1.024. Its efficiency per step matches the hopsy authors' own run, so the two groups agree about CHRR; chain count and step speed explain the 15-fold gap in time.**
+  - kind: speed
+  - value: ESS 430, PSRF 1.024 after 10 days (about 0.0005 ESS/s); 4.4e-8 ESS per step against 4.6e-8 in Jadebeck 2023
+  - criterion: Effective samples: target ESS 1,000 and PSRF at most 1.1; CPU time, sampling only
+  - model and dimension: Recon3D; table d = 5,335, deposited samples d = 4,861; thinning 200d
+  - hardware: not described; hopsy 0.2.0
+  - source title: dingo: a Python package for metabolic flux sampling, bioRxiv supplementary material (June 2023), Table 2
+  - source url: https://www.biorxiv.org/content/biorxiv/early/2023/06/20/2023.06.18.545486/DC1/embed/media-1.pdf?download=true
+  - year: 2023
+  - source type: preprint
+  - quote: NA means that after 10 days, hopsy was not able to converge and the process stopped at ESS=430, PSRF=1.024.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Per-step figures are my arithmetic, using the deposited file size for the sample count. PSRF 1.024 fails the stricter 1.01 limit, so calling the run unconverged is defensible. The supplement says five chains, but the deposited script (https://zenodo.org/records/10423335) runs one chain and splits it in five. On the other six models the 2024 supplement reports BWR 11 to 33 times and MMCS 2 to 13 times faster than hopsy, rounding included.
+- **cobrapy's 'chrr' method does not target uniform net flux. It samples a box over separate forward and reverse variables and subtracts them afterwards, which pulls reversible fluxes towards zero. Its marginals will differ from those of net-flux samplers such as PolyRound plus hopsy, even when both have converged.**
+  - kind: pitfall
+  - value: Isolated loop of 10 reversible reactions with bounds of +-1000: standard deviation 113 in forward/reverse space, 577 in net-flux space (derived by hand)
+  - source title: cobrapy 0.32.1 source, src/cobra/sampling/hopsy.py
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/0.32.1/src/cobra/sampling/hopsy.py
+  - year: 2026
+  - source type: repo
+  - quote: samples[:, self.fwd_idx] - samples[:, self.rev_idx]
+  - read full text: True
+  - confidence: medium
+  - caveat: My reading of the code; nothing was run. The effect per reaction is small when the flux is far below its bound, but it multiplies over all reversible reactions. A maintainer wrote in 2019 (https://github.com/opencobra/cobrapy/issues/861) that sampling the 'irreversible space' is 'not necessarily uniform sampling from the reversible space' and that the older samplers target net flux. OptGP and ACHR also move in these split variables, along directions set by linear-programming solutions, so I could not confirm exact net-flux uniformity for them either.
+- **OptGP has two silent failure paths. Every sample() or batch() call restarts with the same random stream, so batches are not independent. When a point drifts outside tolerance, the chain jumps to the midpoint of two random warm-up points and reports it only at INFO log level.**
+  - kind: pitfall
+  - value: Drift check every 2,000 steps at thinning 500 (nproj = 1,000,000)
+  - source title: cobrapy 0.32.1 source, src/cobra/sampling/optgp.py (with hr_sampler.py and core.py)
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/0.32.1/src/cobra/sampling/optgp.py
+  - year: 2026
+  - source type: repo
+  - quote: np.random.seed((sampler._seed + idx) % np.iinfo(np.int32).max)
+  - read full text: True
+  - confidence: medium
+  - caveat: My reading of the source; I found no public report and ran nothing, so how often jumps occur on human models is unknown. To check, enable INFO logging and read sampler.retries, which counts bound resets but not drift jumps. Seeds s and s+1 share all but one process stream, so space replicate seeds widely. Drift correction is skipped when any flux is fixed to a non-zero value, so fixing a reaction that way in one condition only makes the two runs differ in method.
+- **A cobrapy sampler keeps a private copy of the model. Bounds changed after it is built are ignored, and validate() still reports the samples as valid. Build a new sampler for each condition.**
+  - kind: pitfall
+  - source title: cobrapy issue 944: Copying model in HRSampler precludes changing it in the context manager
+  - source url: https://github.com/opencobra/cobrapy/issues/944
+  - year: 2020
+  - source type: issue
+  - quote: In the HRSampler class, the model is copied upon initialisation of the sampler.
+  - read full text: True
+  - confidence: high
+  - caveat: The copy is still made in 0.32.1 (self.model = model.copy()). That validate() checks the same copy is my reading of the code. On net-flux samples validate() also skips extra linear constraints, such as the coupling constraints of whole-body models (https://github.com/opencobra/cobrapy/issues/1019); draw samples with fluxes=False to check those.
+- **The dingo package on PyPI cannot run the billiard walk. In dingo-walk 0.1.6 (April 2025) a faulty string comparison makes every method except MMCS return an array of zeros, without an error. The development branch has been fixed since 30 August 2025.**
+  - kind: software_status
+  - value: fault introduced 2024-10-23 (commit 26bbae7), fixed 2025-08-30 (commit cdcb43c); latest PyPI release 0.1.6 of 2025-04-09
+  - source title: dingo issue 117: Non-mmcs sampling fails
+  - source url: https://github.com/GeomScale/dingo/issues/117
+  - year: 2025
+  - source type: issue
+  - quote: I noticed that when using `generate_steady_states_no_multiphase()` with any method except `mmcs`, you would get a zero-array of shape equal to the expected one - that's why the tests do not fail.
+  - read full text: True
+  - confidence: high
+  - caveat: I confirmed the faulty comparison in the 0.1.6 source archive but did not run the wheel. The published BWR timings are not affected: the 2023 code selected the method by number and did call the billiard walk. PyPI offers only a CPython 3.10 wheel. hopsy 1.7.0 has its own BilliardWalkProposal that installs on Python 3.12, but I found no published ESS per second for it.
+- **The original optGpSampler fails a test with a known answer. On a 500-dimensional hypercube its samples deviate from the uniform distribution while plain hit-and-run stays correct, and on genome-scale models its marginals do not pass a Kolmogorov-Smirnov test.**
+  - kind: accuracy
+  - value: Hypercube of 500 dimensions, 2x10^7 steps. SciND750: KL divergence below 0.05 for 80% of fluxes, 0.05 to 0.5 for 15%, above 0.5 for 5%.
+  - criterion: Agreement with the exact uniform marginal (hypercube) and with ellipsoid-rounded hit-and-run (genome-scale models)
+  - model and dimension: Hypercube D = 500; yeast model SciND750; a larger cervix model with worse agreement
+  - source title: Uniform Sampling of Steady States in Metabolic Networks: Heterogeneous Scales and Rounding (De Martino, Mori, Parisi)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4388631/
+  - year: 2015
+  - source type: peer_reviewed
+  - quote: While on low dimensions we find a good agreement with an uniform distributions we report that ACHR based methods show some inconsistencies in higher dimensional instances.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: The authors promote their own rounded hit-and-run, which serves as the reference on real networks. They tested the original 2014 optGpSampler and gpSampler, not cobrapy's re-implementation. The hypercube test is cheap and would show whether the cobrapy version shares the bias.
+- **An independent comparison on ten models found that neither ACHR nor OptGP is a Markov chain with guaranteed convergence. It ranked CHRR first and OptGP third in effective samples per unit of run time.**
+  - kind: accuracy
+  - value: Table 1, 'Convergence guaranteed?': ACHR no, OPTGP no, CHRR yes. ESS per run time: CHRR > ACHR > OPTGP > Gibbs.
+  - criterion: ESS per run time; 20,000 stored samples at thinning 1,000 for every sampler
+  - model and dimension: Ten BiGG models of 95 to 3,741 reactions; largest is Recon1 (3,741 reactions, 2,467 after reduction)
+  - hardware: Intel i7 at 2.5 GHz; four threads for OPTGP (cobrapy) and CHRR (MATLAB)
+  - source title: Comparison of Monte Carlo sampling methods for metabolic network models (Fallahi, Skaug, Alendal)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7329079/
+  - year: 2020
+  - source type: peer_reviewed
+  - quote: Clearly, the ACHR is at the core of the OPTGP and this leads to a non-Markovian algorithm.
+  - read full text: True
+  - authors own method: False
+  - confidence: high
+  - caveat: One fixed thinning for all samplers, so none is tuned. The Recon1 run times in Table 2 (ACHR 309, OPTGP 52, CHRR 36 min) are for raw samples. Different diagnostics flagged different reactions, so the authors advise combining several.
+- **Several headline speed-ups count raw samples, not effective ones. The '40 times faster' of optGpSampler is the time to store a fixed 50,000 samples, and the 12.5-fold GPU gain of ACHR.cu on Recon2 is the time for a fixed 10,000 points with no convergence check.**
+  - kind: speed
+  - value: 40x at best and 8.3x on Recon 1 (optGpSampler); 12.5x on Recon2 (ACHR.cu); all raw samples per unit of time
+  - criterion: Raw samples: wall time for 50,000 stored samples, 50 steps each; no ESS
+  - model and dimension: Recon 1, null space of 932 dimensions: 2,910 s (gpSampler) against 349 s (optGpSampler)
+  - hardware: AMD Phenom, 4 cores, 16 GB (optGpSampler); Tesla K40 against a 3.5 GHz Xeon running MATLAB (ACHR.cu)
+  - source title: optGpSampler: An Improved Tool for Uniformly Sampling the Solution-Space of Genome-Scale Metabolic Networks (Megchelenbrink et al.)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3925089/
+  - year: 2014
+  - source type: peer_reviewed
+  - quote: optGpSampler is up to 40 times faster than gpSampler
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: ACHR.cu figures are from Table 1 of https://www.ncbi.nlm.nih.gov/pmc/articles/PMC13186399/. Also raw: the run times in Herrmann 2019 and in Fallahi 2020 Table 2, and Table 2 of https://arxiv.org/abs/2603.29546 for every method but MMCS. LooplessFluxSampler (PMC10763395) divides by the average ESS over fluxes, not the minimum. The '140 days' for COBRA on Recon2D in the MMCS paper (arXiv 2012.05503) is an extrapolation with about 160 times the d^2/6 thinning (my arithmetic).
+- **Since version 0.32.0 cobrapy offers CHRR through hopsy, and its default method depends on whether hopsy is installed. The default thinning is 100 for any model size, all chains start at the same point, and the pull request that added it benchmarked only the 95-reaction e_coli_core.**
+  - kind: software_status
+  - value: cobra 0.32.1 (2026-08-11); default thinning 100, against about 3.9 million for Recon3D under the d^2/6 rule
+  - source title: cobrapy release notes, version 0.32.0
+  - source url: https://github.com/opencobra/cobrapy/releases
+  - year: 2026
+  - source type: repo
+  - quote: Added `chrr` sampler for flux polytope sampling, which is guaranteed to yield uniformly distributed samples.
+  - read full text: True
+  - confidence: high
+  - caveat: The guarantee holds only in the long run and in forward/reverse space. sample() falls back to OptGP with a logged warning when hopsy is missing, so two environments can use different samplers. The common start (the Chebyshev centre) and the lack of burn-in are my reading of the cobrapy and hopsy 1.7.0 sources; they weaken R-hat as a check. The pull request (https://github.com/opencobra/cobrapy/pull/1453) itself asks for tests beyond e_coli_core.
+- **On a whole-body model of about 80,000 reactions, cobrapy's samplers cannot be built on this machine. They need dense matrices of about (2 x reactions)^2 entries, roughly 205 GB each, against 123 GB of RAM.**
+  - kind: scaling
+  - value: about 205 GB per matrix at 80,000 reactions; 5.4 GB at 13,000 (my arithmetic, 8-byte numbers)
+  - source title: cobrapy 0.32.1 source, OptGPSampler docstring
+  - source url: https://raw.githubusercontent.com/opencobra/cobrapy/0.32.1/src/cobra/sampling/optgp.py
+  - year: 2026
+  - source type: repo
+  - quote: Memory usage is roughly in the order of (2 * number of reactions)^2 due to the required nullspace matrices and warmup points.
+  - read full text: True
+  - confidence: high
+  - caveat: The 'chrr' method hits the same limit, because it runs the same dense singular value decomposition. PolyRound's own importer builds a dense table of about 102 GB at this size. OptGP warm-up is also serial, with two linear programs per reaction (https://github.com/opencobra/cobrapy/issues/647, open since 2017). The whole-body model paper (PMC7285886) contains no flux sampling, and I found no published sampling at this size.
+- **Directions of near-zero width, and the tolerance used for them, change both the result and the speed. PolyRound turns any direction narrower than about 1e-7 into an equality, so a flux can be free in one condition and fixed in the other. Use one common reaction set and tolerance for both.**
+  - kind: pitfall
+  - value: PolyRound width threshold 1e-7; hopsy 1.7.0 rounding fails on a box of width 1e-9
+  - source title: PolyRound: polytope rounding for random sampling in metabolic networks (Theorell et al.)
+  - source url: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8723145/
+  - year: 2022
+  - source type: peer_reviewed
+  - quote: If the width is smaller than a threshold (e.g. 10−7), the corresponding constraint is a de-facto equality constraint and is moved to the equality system.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: The two-condition consequence is my inference. The hopsy failure is in issue 197 (https://jugit.fz-juelich.de/IBG-1/ModSim/hopsy/-/work_items/197, open since August 2026). In cobrapy pull request 1453 one near-fixed flux (GLNabc) explained OptGP's poor minimum ESS. Caps for unbounded fluxes also differ: +-1000 by model convention, 1e5 in PolyRound's importer, 1e7 in the CRHMC paper. Rounding is worth the trouble: PolyRound handled all 108 BiGG models, against about 50% for the earlier tool.
+- **The newest fast result, Billiard Shake-and-Bake (December 2026), samples only the boundary of the polytope. Its 0.137 effective samples per second on Recon3D is therefore not a rate for ordinary uniform sampling. Its speed-ups of 9.5 to 459 times in kernel time shrink to 1.3 to 274 times in wall-clock time.**
+  - kind: speed
+  - value: 0.1368 ESS/s on Recon3D (7,423 s, 11,250 stored draws); speed-up 9.5-458.9x kernel time, 1.3-274.1x wall-clock
+  - criterion: Effective samples: minimum ESS at least 1,000 and R-hat below 1.1, from one chain split in two without rank normalisation; rounding excluded
+  - model and dimension: Recon3D, d = 4,861; Recon2, d = 2,764
+  - hardware: CPU not stated
+  - source title: The Billiard Shake-and-Bake Algorithm for Uniform Sampling on the Boundary of Convex Polytopes
+  - source url: https://arxiv.org/html/2612.10874
+  - year: 2026
+  - source type: preprint
+  - quote: The corresponding wall-clock ratios are smaller, ranging from about 1.3× to 274.1×.
+  - read full text: True
+  - authors own method: True
+  - confidence: high
+  - caveat: Preprint from the group behind dingo and volesti. The speed-ups are against the older Shake-and-Bake walk, not against CHRR or CRHMC.
+
+### Disagreements
+
+- Is OptGP good enough? cobrapy's documentation says a thinning of 100 'creates roughly uncorrelated samples' and calls ACHR 'almost Markovian'. Herrmann 2019, Fallahi 2020, De Martino 2015 and optGpSampler's own authors (2014) report strong autocorrelation, no convergence guarantee, or failed uniformity tests.
+- CHRR on Recon3D costs 29,211 s per effective sample in the CRHMC paper (fewer than 10 effective samples), about 2,000 s in the dingo benchmark (one chain) and 134 s in Jadebeck 2023 (four chains). The last two agree per step (4.4e-8 and 4.6e-8 effective samples), so the first is mainly an under-sampled estimate.
+- Which method is fastest? The dingo authors rank the billiard walk after rounding above MMCS and both above hopsy. The hopsy authors call their package 'competitive' on ordinary computers. The CRHMC authors claim the lead over CHRR. Nobody outside these groups has compared them on one machine.
+- Thinning advice ranges from a fixed 100 (cobrapy) or 200 steps (COBRA Toolbox) to d^2/6 (Jadebeck 2023) and 8d^2 (Haraldsdottir 2017). At d = 4,861 that is 100 to 189 million steps.
+- R-hat thresholds differ: 1.01 (Vehtari 2021, Jadebeck 2023) against 1.1 (dingo, MMCS, Billiard Shake-and-Bake). ESS is reported as the minimum over fluxes in most papers, but as the average in LooplessFluxSampler.
+- Jadebeck 2023 requires convergence of the worst flux. Fallahi 2020 considers that unrealistic and suggests judging the reactions of interest.
+- The dimension of Recon3D is given as 5,335 (MMCS, CRHMC and dingo's tables) or 4,861 (Jadebeck 2023, Billiard Shake-and-Bake, and the files the dingo authors deposited).
+- A cobrapy maintainer wrote in 2019 (issue 861) that all its samplers are uniform in net flux. The code moves in separate forward and reverse variables, and the 2026 'chrr' method clearly samples that larger space.
+- ACHR against OptGP: ACHR gives more effective samples per unit of run time in Fallahi 2020, while OptGP is faster in raw time in Herrmann 2019 and in arXiv 2603.29546.
+
+### Open questions
+
+- Did dingo's billiard walk really reach 1,000 effective samples on Recon3D? The deposited file (BWRsamples.zip, https://zenodo.org/records/10423335, 20,000 x 4,861 values, about 750 MB) answers this without new sampling. It is a pickle from a third party, so read the raw numbers rather than unpickling it. This is the cheapest and most useful next check.
+- How fast is hopsy's own BilliardWalkProposal, which installs on Python 3.12, compared with dingo's billiard walk and with CHRR? I found no published ESS per second for it.
+- How long does PolyRound 0.5.0 take on Recon3D and Human-GEM on this desktop, with free solvers and with Gurobi, and can one rounding transform serve both conditions?
+- What is the ESS of the existing OptGP samples? No published ESS per second for OptGP was found on Recon3D or Human-GEM.
+- How often does OptGP jump after numerical drift on the user's model, and how much do forward/reverse variables shift the fluxes of interest? Both need a small test.
+- How high is the false discovery rate at genome scale with independent chains? The published test stops at 494 reactions.
+- Can any uniform sampler handle about 80,000 reactions? The largest metabolic model shown in any source read here is Recon3D (d of about 5,000).
+- Is ESS meaningful for OptGP at all, given that its chains are not Markovian? Comparing several independent runs is safer than relying on ESS from one.
+
+### Sources failed
+
+- academic.oup.com returned 403 for the Bioinformatics and Bioinformatics Advances pages; PMC and Europe PMC copies were used instead.
+- The final 2024 dingo supplement downloaded only after several truncated attempts. Its text was decoded from the PDF directly, so the table layout is reconstructed; rounding plus sampling adds up to the printed total in every row checked.
+- Supplements not read: Galuzzi 2024, Haraldsdottir 2017, and hopsy 2024 (file over the tool's size limit).
+- Abstract only: gpuGEM (arXiv 2610.24106) and the HOPS 2021 paper.
+- hopsy issue comments on JuGit need a login; only titles and descriptions were read.
+- Not reachable: the opencobra.github.io sampling tutorial (timeout), modsim.github.io hopsy documentation (404), iris.cnr.it (403), and a Springer chapter (503).
+- Searches were partly degraded: SearXNG engines hit CAPTCHAs, Exa's free limit was reached, and arXiv and Europe PMC keyword searches returned nothing. Citing-paper searches were used instead, so recent work could be missing.
+- Process note: early in this work, copies of public source files and issue pages were saved in the session scratch directory ((scratch folder) although the task asked for no files. Nothing was written to the project.
+
+## critic
+
+### Ranking so far
+
+Definitions. d is the dimension of the flux polytope once the equalities are removed. ESS is the effective sample size. R-hat is the split-chain convergence ratio; 1.01 or less is good.
+
+Cautions for every figure below. Almost all speeds were measured by the authors of the winning method. ESS is defined differently from source to source. The sources used different or unstated CPUs.
+
+(a) REDUCED SINGLE-CELL MODEL, d about 900 to 3,500. CRHMC on the sparse model and a billiard walk on a rounded polytope lead. The sources disagree on the order.
+- CRHMC: 0.227 s per effective sample on Recon1 and 1.22 s on Recon2 (volesti pull request 513, one thread). On a 7,261-reaction human model the MATLAB version reached a largest R-hat of 1.005 in 4 h on one core, against 3.178 for ACHR (RAVEN study).
+- Billiard walk: about 4 to 7 times faster than CRHMC on Recon2 and 1 to 4 times on Recon1, rounding included, in the only same-program test on human models. That test estimated the probability of one flux range, not all fluxes (hal-05894347; I checked its raw logs). An independent Julia package found a tie at d = 2,977, on food webs.
+- CHRR with thinning near d^2/6 is slower but the best cross-checked: about 2.3 core-seconds per median effective sample on RECON1 (naja benchmark, November 2026, hopsy 1.7.0; my arithmetic).
+- OptGP and ACHR lose to CHRR or CRHMC in the convergence tests on larger models.
+The model file that the baseline script loads has 10,602 reactions, so the real case may be (b), not (a).
+
+(b) RECON3D / HUMAN-GEM, d about 4,900 to 5,300. CRHMC leads for up to a few thousand effective samples, mainly because it needs no rounding.
+- volesti C++: 14.3 s per effective sample on one thread, from runs of only about 130 effective samples.
+- raven-toolbox 3.0.0 (Python): 134 to 207 effective samples per hour on 3-4 cores on Human-GEM; 98 % of the compared reactions had R-hat below 1.01.
+- CHRR: ESS 726 in 27 h on four cores. Rounding is extra; the one published rounding time is about 14 h.
+- Billiard walk: shortest published sampling time (5,842 s), but for 20,000 raw points with no ESS computed. A version of the walk that samples only the boundary measured 7.3 s per effective sample on Recon3D (arXiv 2612.10874), rounding excluded. If the interior walk behaves the same, it overtakes CRHMC after roughly 7,000 effective samples per rounding, or about 3,000 if CRHMC needs 400,000 burn-in steps (my arithmetic, different machines).
+- Open doubts about CRHMC: burn-in length, the weighted barrier, and adaptation that is never frozen.
+
+(c) WHOLE-BODY, about 80,000 reactions. No validated sampler exists. The largest evidence is 16 unconnected copies of Recon1 (d = 14,896) and one non-metabolic polytope with 154,699 variables. raven-toolbox drops coupling constraints without a warning. cobrapy and PolyRound build dense matrices that exceed 123 GB of RAM. Minimum-norm solutions, corner points from random objectives and single-organ submodels are fallbacks, not uniform samples.
+
+GPU: no case for the 12 GB card so far. At equal quality an H100 was 2 to 4 times faster than 16 CPU cores up to d = 581. On Recon3D it ended at a median R-hat of 2.01 (naja, which no finder covered).
+
+Installable on Python 3.12 according to their release pages (I installed nothing): raven-toolbox 3.0.0 (released 23 December 2026), PolyRound 0.5.0 with hopsy 1.7.0 (pin arviz below 1), cobra 0.32.1, and Rashevsky 0.1.0 (its sampler is validated only up to d = 45).
+
+Disclosure: the task was read-only, but one of my checks saved a file by mistake at (scratch folder) I left it there. I wrote nothing else.
+
+### Contradictions
+
+- **Three claims say CRHMC cannot be used from Python, and gpu-parallel#7 names CHRR as the best sampler that installs directly. large-models-practice#3 reports a pip-installable CRHMC, raven-toolbox 3.0.0, released 23 December 2026. I confirmed the release and read its source, so the other four are out of date.**
+  - ids: hamiltonian-billiard#4; new-theory#4; gpu-parallel#6; gpu-parallel#7; large-models-practice#3
+  - how to settle: Treat availability as settled. The open question is whether the raven-toolbox sampler is correct at human scale (see the gaps).
+- **Five claims repeat dingo's Recon3D result as time to 1,000 effective samples. diagnostics-pitfalls#2 shows that the deposited script draws a fixed 20,000 raw points and computes no ESS. The 5,842 s is therefore CPU time for raw points, set against a real ESS target for CHRR. The derived figures in new-theory#5 (about 2 s per effective sample, break-even with CRHMC at about 4,500) inherit the problem.**
+  - ids: hit-and-run#1; hamiltonian-billiard#16; new-theory#5; gpu-parallel#8; large-models-practice#7; diagnostics-pitfalls#2
+  - how to settle: Compute the minimum ESS over all fluxes and split R-hat from BWRsamples.zip at https://zenodo.org/records/10423335. No new sampling is needed.
+- **Sources disagree on whether the billiard walk or CRHMC is faster at human scale. hal-05894347 has the billiard walk about 4 to 7 times faster on Recon2 (d = 2,430), rounding included. The Julia package has a tie at d = 2,977 and CRHMC 4 times faster at d = 12,141, on food webs with few equalities. Published costs per effective sample are 2.2 s (billiard, boundary version, d = 2,764) against 1.22 s (CRHMC, d = 2,430) on Recon2, and 7.3 s against 14.3 s on Recon3D. Machines, targets and ESS definitions all differ.**
+  - ids: hamiltonian-billiard#2; new-theory#3; gpu-parallel#4; new-theory#10; hamiltonian-billiard#1; diagnostics-pitfalls#18
+  - how to settle: Run both on the target model on one machine. Use one ESS definition (minimum bulk ESS over all fluxes) and include burn-in and rounding. PolytopeSamplers.jl has both walks and CHRR in one package with one ESS estimator.
+- **CRHMC is quoted at 14.3 s per effective sample from runs of 25,000 points. A study from the same project found that 100,000 burn-in steps were too few on Recon2 and that results settled at 400,000. raven-toolbox removes only 10 initial draws by default. At about 75 ms per step, 400,000 steps would take about 8 h per chain on Recon3D (my arithmetic), so the quoted rate may hide most of the cost.**
+  - ids: hamiltonian-billiard#1; new-theory#1; gpu-parallel#2; hamiltonian-billiard#2; new-theory#3; gpu-parallel#4; large-models-practice#1
+  - how to settle: Run at least four long chains from dispersed starting points on Recon3D or Human-GEM. Report the time until every flux has R-hat below 1.01, burn-in included, and show how means and tails drift with burn-in length.
+- **Three finders advise CRHMC with the unweighted barrier, and one of them also wants the adaptation frozen. raven-toolbox does neither: its code uses the weighted barrier, never freezes adaptation, starts every chain at the same centre and offers no argument to change this. So the Python tool with the best evidence uses the setting the others warn against. On e_coli_core the weighted barrier overstated a 0.28 % tail by about 13 % on the sparse form, which raven uses, and by about 82 % on the dense form. The effect on means at human scale is unknown.**
+  - ids: large-models-practice#1; large-models-practice#3; large-models-practice#4; hamiltonian-billiard#6; hamiltonian-billiard#10; hamiltonian-billiard#11; new-theory#8; gpu-parallel#5
+  - how to settle: On a model with d of about 500 to 900, compare raven-toolbox with PolyRound plus hopsy (thinning d^2/6): means, standard deviations and 1 % tails of all fluxes. Repeat with volesti and the unweighted barrier.
+- **new-theory#6 proposes reusing samples and rounding of a wide condition for a narrower one. That does not fit this baseline. The script sets reaction r0399 to 99-maximum in one condition and 0-5 in the other, so the polytopes are disjoint and no sample carries over. Reusing the rounding is also uncertain. On 50 single-gene knock-outs of iJO1366, an inherited rounding passed (R-hat 1.05 or less, ESS 100 or more) in 32 cases and a fresh rounding in 49 (naja).**
+  - ids: new-theory#6; hit-and-run#2; diagnostics-pitfalls#17
+  - how to settle: Sample each condition on its own. Round each one afresh, or re-whiten the inherited rounding and check R-hat. Report d for both conditions, because one may lose a dimension.
+- **hamiltonian-billiard#5 says hopsy has no billiard walk. new-theory#7 says it does. The hopsy 1.7.0 documentation shows BilliardWalkProposal as the default of run_multiphase_sampling, so hamiltonian-billiard#5 is wrong on this point. The other pip route, dingo-walk 0.1.6, is reported to return zeros for this walk (diagnostics-pitfalls#11).**
+  - ids: hamiltonian-billiard#5; new-theory#7; diagnostics-pitfalls#11
+  - how to settle: Settled by https://modsim.github.io/hopsy/generated/hopsy.run_multiphase_sampling.html. What is missing is any timing of hopsy's billiard walk above d = 24.
+- **gpu-parallel#7 recommends cobrapy's 'chrr' method as uniform sampling. Four other claims say it samples forward and reverse fluxes as separate variables, so the net fluxes of reversible reactions are not uniform. All four rest on reading code or on hand derivation. Nobody measured the effect on a real model.**
+  - ids: gpu-parallel#7; hit-and-run#10; hit-and-run#5; loopless#11; large-models-practice#9; diagnostics-pitfalls#8; diagnostics-pitfalls#15
+  - how to settle: Toy test with one free reversible reaction bounded by -U and U. The variance is U^2/3 if the net flux is uniform and U^2/6 with split variables. Then compare cobrapy 'chrr' with PolyRound plus hopsy on a medium model.
+- **gpu-parallel#1 finds no GPU flux sampler with a convergence diagnostic. naja (https://github.com/quothbonney/naja) is one, with ESS and R-hat on genome-scale models. Its results still support the practical conclusion. On an H100 it was 2 to 4 times faster than 16 CPU cores up to d = 581, only 1.1 times faster than the fastest valid CPU run on a knock-out panel, and it did not converge on Recon3D in 45 minutes (median R-hat 2.01).**
+  - ids: gpu-parallel#1; gpu-parallel#10; gpu-parallel#12
+  - how to settle: Read CLOSEOUT.md and benchmarks/results/BENCHMARK_TABLE.md on the publication-prep branch. I found no run on a consumer card. Test the 12 GB card only in double precision, and only if the CPU route proves too slow.
+- **hit-and-run#9 says PolyRound with the free GLPK solver worked on Recon3D and failed on RECON1. naja's 2026 logs show the reverse with PolyRound 0.5.0 and GLPK. RECON1 finished in 1,550 s after a failed first attempt. Recon3D was stopped unfinished after 9 h, and a second variant after 3 h. The 50,119 s for Recon3D in hit-and-run#2 comes from version 0.2.0 with an unstated solver.**
+  - ids: hit-and-run#9; hit-and-run#2
+  - how to settle: Time PolyRound 0.5.0 on the target model with GLPK, and with Gurobi if a licence is available. Log the time of each stage.
+- **CHRR on Recon3D is reported both as 'not converged after 10 days' and as ESS 726 in 27 h. The first is a single chain that stopped at ESS 430 and R-hat 1.024. The second is four chains on a Ryzen 9 5950X. The cost per effective sample is about 2,000 core-seconds in the first, 530 in the second and 1,250 in hopsy's own desktop run (my arithmetic).**
+  - ids: hit-and-run#1; hit-and-run#3; hit-and-run#4; hamiltonian-billiard#3; gpu-parallel#3; gpu-parallel#8; large-models-practice#6; large-models-practice#7; diagnostics-pitfalls#7
+  - how to settle: Compare steps per effective sample, which diagnostics-pitfalls#7 finds nearly equal (4.4e-8 against 4.6e-8 ESS per step), and quote core-seconds instead of wall time.
+- **CRHMC on Recon1 is quoted at 0.227 s (volesti), 0.399 s and 0.72 s (MATLAB) and 3,280 s per effective sample. The last figure comes from the authors of a competing method, who used an initial step size of 0.01.**
+  - ids: hamiltonian-billiard#1; hamiltonian-billiard#7; hamiltonian-billiard#14; new-theory#2
+  - how to settle: Rerun the reference code and volesti on Recon1 with documented settings. Do not use 3,280 s as CRHMC's speed.
+- **The '1,000 times faster than CHRR' figure for CRHMC rests on a CHRR run with fewer than 10 effective samples. Against tuned CHRR the gap is about 17-fold per core with the MATLAB code (31.1 against 530 core-seconds) and about 37-fold with the volesti code (14.3). large-models-practice#5 calls 31 s the best published rate, although three other claims cite 14.3 s.**
+  - ids: hit-and-run#12; new-theory#2; hamiltonian-billiard#14; diagnostics-pitfalls#6; large-models-practice#5
+  - how to settle: Quote only the comparison with tuned CHRR, and say that the two figures come from different machines.
+- **ESS means different things in claims that get compared: the minimum over fluxes (diagnostics-pitfalls#1), one yes/no indicator (hamiltonian-billiard#2), an average (loopless#16), the sampler's own stopping count (large-models-practice#1) and undefined (hamiltonian-billiard#1). naja's Recon3D run shows the danger: a median ESS of 832 together with a median R-hat of 2.01.**
+  - ids: hamiltonian-billiard#1; hamiltonian-billiard#2; diagnostics-pitfalls#1; large-models-practice#1; loopless#16
+  - how to settle: Recompute one definition for all methods from stored chains: minimum and median rank-normalised bulk ESS over all non-fixed fluxes, always reported with R-hat.
+- **CRHMC's cost is said to grow as d^1.5. Its own Recon2 and Recon3D figures grow as about d^3.1, both in the paper (2.61 to 31.1 s) and in volesti (1.22 to 14.3 s), for d from 2,430 to 5,335 (my arithmetic). Extrapolating to whole-body size with either exponent is unsafe.**
+  - ids: hamiltonian-billiard#1; hamiltonian-billiard#14; large-models-practice#8; new-theory#12
+  - how to settle: Time nested human submodels of increasing d. Report steps per effective sample and time per step separately.
+- **Recon3D appears with d = 4,861 (10,600 reactions) and d = 5,335 (the 13,543-reaction version). Recon2 appears with d = 2,430 and d = 2,764. These are different polytopes. dingo's table lists 5,335, but its deposited samples have 4,861 columns.**
+  - ids: hit-and-run#1; hit-and-run#4; hamiltonian-billiard#3; hamiltonian-billiard#2; new-theory#5; large-models-practice#8; diagnostics-pitfalls#2; diagnostics-pitfalls#18
+  - how to settle: State the model file, reaction count and d with every timing, and compare only equal d.
+- **These figures count raw samples or steps, or set a fixed number of draws against an ESS target, so they cannot be ranked against ESS-based figures. hit-and-run#15 also runs CHRR on a reduced Recon1 and OptGP on the full one. hamiltonian-billiard#9 sets 17 ms per step (four vectorised chains, d = 4,861) against 75 ms (one chain, d = 5,335).**
+  - ids: hit-and-run#15; hit-and-run#17; hamiltonian-billiard#17; hamiltonian-billiard#9; gpu-parallel#9; gpu-parallel#10; ml-and-analytic#18; loopless#5; diagnostics-pitfalls#14
+  - how to settle: Use them only for cost per step, and leave them out of any ranking of methods.
+- **The baseline is called worth less than one effective sample (hit-and-run#4, extrapolated from CHRR's slowest flux). Yet ACHR with the same 10 million steps gave R-hat below 1.01 for 47 % of the compared Human-GEM reactions and a median of 82 effective samples in 1,000. The first is about the slowest flux, the second about a typical one. Both are extrapolations, because no finder found an R-hat or ESS test of OptGP on a human genome-scale model. ACHR may also flatter OptGP: an independent test ranked it above OptGP in ESS per run time.**
+  - ids: hit-and-run#4; hit-and-run#16; diagnostics-pitfalls#5; diagnostics-pitfalls#13; large-models-practice#2; large-models-practice#13
+  - how to settle: Run the baseline script four times with widely spaced seeds (it sets none today). Compute ESS and split R-hat for every flux.
+- **Expectation propagation (EP) is quoted as under 1 h against 20 days on RECON1, but the comparison is with an unrounded hit-and-run sampler. ml-and-analytic#9 can be read as a weakness of EP variances. The agreement rose from r = 0.4 to 0.93 when the hit-and-run reference grew from 1e6 to 1e7 samples, which points to an unconverged reference instead.**
+  - ids: ml-and-analytic#5; ml-and-analytic#9; ml-and-analytic#6
+  - how to settle: Compare EP moments with a converged CRHMC or CHRR run at d of about 500. Test EP on the condition with the narrow 99-maximum interval, since a tight bound made EP fail in ml-and-analytic#6.
+- **The largest 'metabolic' case, d = 14,896, is 16 unconnected copies of Recon1, and only one indicator in one copy was judged. It shows memory use and step cost. It does not show mixing in a connected whole-body model with coupling constraints.**
+  - ids: hamiltonian-billiard#8; new-theory#11; large-models-practice#10; large-models-practice#11
+  - how to settle: Sample two or three organ models joined by a blood compartment, with coupling rows kept. Check R-hat and ESS over all fluxes from dispersed chains.
+- **Rounding times differ in scope. For Recon2: 5,817 s with PolyRound 0.2.0, or 920 to 3,900 s of sample-and-whiten after 393 to 395 s of preparation. volesti's new simplification alone takes 16 min. For Recon3D: 50,119 s in hit-and-run#2 and 55,525 s in new-theory#5.**
+  - ids: hit-and-run#2; new-theory#5; hamiltonian-billiard#2
+  - how to settle: Report four stages separately: redundancy removal, null space, rounding and burn-in.
+- **The target sample size is disputed, and it decides the ranking. Flux Cone Learning worked with 10 to 127 raw samples per condition. diagnostics-pitfalls#3 asks for ESS above 400. The baseline asks for 20,000 samples. At a few hundred effective samples CRHMC wins, because rounding never pays back. At 20,000 a rounded billiard walk could win.**
+  - ids: ml-and-analytic#17; large-models-practice#15; large-models-practice#16; diagnostics-pitfalls#3
+  - how to settle: Fix the downstream need first. Repeat the downstream analysis with 100, 400, 1,000 and 4,000 effective samples and see where the result stops changing.
+
+### Load bearing claims
+
+- **large-models-practice#3**
+  - why: It is the only pip-installable CRHMC for Python 3.12. A Python recommendation rests on it.
+  - what to check: PyPI page, licence (GPL-3.0) and the compiled solver it downloads on first call. Defaults in src/raven_toolbox/analysis/_polytope/options.py: freeze_mcmc_after_samples = inf, n_remove_initial_samples = 10, max_time = 28,800 s. Also that importing it changes cobrapy's default solver and tolerance.
+- **large-models-practice#1**
+  - why: It is the only convergence result for a Python sampler on a full human model.
+  - what to check: RAVEN study page, tables 'Agreement of independent runs' and 'Time limit'. Growth was held at 90 % or more of the maximum, up to 1,500 random reactions were judged, the machine is not stated, the flux-range step is excluded, and four-hour Python runs were not made. Check whether all chains start at the same centre, which would make R-hat look better than it is.
+- **large-models-practice#2**
+  - why: It is the closest evidence that the present baseline has not converged.
+  - what to check: Same page, row 'Human-GEM 2.2.0, achr, thinning 10000': 36 / 47 % below 1.01 (MATLAB / Python). It is ACHR, not OptGP, with 1,000 samples at 10,000 steps each, so the same total number of steps as the baseline.
+- **large-models-practice#4**
+  - why: It is the only convergence comparison on a human model close to size (a).
+  - what to check: Table 'Earlier measurements', row GBM_1p1 (7,261 reactions): 1.005, 3.178, no samples in time. MATLAB, one core, 4 h. The CHRR was RAVEN's own at thinning 100, so the row says nothing about tuned CHRR.
+- **large-models-practice#11**
+  - why: It rules out raven-toolbox for whole-body models as they stand.
+  - what to check: In crhmc.py the problem has only aeq, beq, lb and ub. Confirm with a small model that one added coupling row is ignored without a warning. Check whether slack variables added to S solve it.
+- **hamiltonian-billiard#1**
+  - why: 14.3 s per effective sample is the basis of CRHMC's lead at Recon3D size.
+  - what to check: Table in https://github.com/GeomScale/volesti/pull/513. Which ESS (minimum or median), which barrier and which CPU: none is stated. Each run gave only about 130 effective samples on Recon3D and 180 on Recon2 (my arithmetic from steps per effective sample). The pull request had no reviewer.
+- **hamiltonian-billiard#2**
+  - why: It is the only same-program test of the billiard walk against CRHMC on a human model, and it favours the billiard walk.
+  - what to check: I confirmed the times in s17_recon2.csv and s18.csv, and that log ratios settled only after 400,000 burn-in steps. Still to check: the target is one reaction's tail probability, 393-395 s of preparation are excluded, nine runs scatter more than the requested tolerance, and no all-flux ESS was computed.
+- **hamiltonian-billiard#6**
+  - why: It decides whether raven-toolbox's fixed weighted barrier is acceptable.
+  - what to check: Raw logs e15_sucdi_direct.txt and e15_b27_bisect.txt: 5,673 hits in 2,000,000 reference points. The bias averages about 13 % of a 0.28 % tail on the sparse form and 82 % on the dense form, from 2 to 5 seeds. Look for any test on means or at Recon scale.
+- **hamiltonian-billiard#8**
+  - why: It is the only support for CRHMC beyond d = 5,335 on metabolic data.
+  - what to check: s5_scale.csv gives 25,310 s at d = 14,896 (confirmed). Check that the 16 copies share no metabolite, that only one copy's flux was judged, and that the earlier 4-, 16- and 64-copy runs crashed.
+- **new-theory#10**
+  - why: It is the only test of CRHMC against the billiard walk by someone outside the competing groups, and it partly contradicts the Recon2 result.
+  - what to check: PolytopeSamplers.jl page 'Choosing a sampler', table 'Large food webs': 3.2 against 3.7 ESS/s at d = 2,977 and 0.085 against 0.33 at d = 12,141. The same page shows CRHMC failing on rounded webs (R-hat 5.4 at 60 species), so the result depends on its sparse warm-up. Single author, written with AI help.
+- **diagnostics-pitfalls#18**
+  - why: It holds the only measured ESS of a billiard-type walk on Recon3D, so it is the best proxy for the interior walk.
+  - what to check: arXiv 2612.10874, Table 2: Recon1 13.97, Recon2 0.4573 (d = 2,764), Recon3D 0.1368 ESS/s (7,422.9 s). The target is the boundary, the R-hat limit is 1.1 on one split chain, no burn-in is dropped, rounding is excluded and the CPU is not stated. Check whether 'coordinate ESS' means fluxes or rounded coordinates.
+- **hit-and-run#1**
+  - why: The case for billiard over CHRR (11 to 37 times) rests on this table.
+  - what to check: Table 2 of the dingo supplement, row recon3d: 5335, 50119, NA, NA, 5842, 55961, 98620. Check the caption's ESS target against the script, CPU or wall time, and that dingo's authors ran hopsy 0.2.0 with thinning 200d.
+- **diagnostics-pitfalls#2**
+  - why: If it is right, the fastest published Recon3D time has no measured quality behind it.
+  - what to check: run_bwr_exp.py at https://zenodo.org/records/10423335: n = 20000, process_time(), and the printed text 'without ess or psrf diagnostics'. Then compute ESS from the deposited samples.
+- **hit-and-run#2**
+  - why: Rounding cost decides how many samples are needed before a rounded method beats CRHMC.
+  - what to check: What the 50,119 s covers (redundancy removal, null space, ellipsoid), which LP solver and how many cores. The version was PolyRound 0.2.0; the current one is 0.5.0.
+- **hit-and-run#4**
+  - why: It is the best-documented converged run on Recon3D and the reference for CHRR's cost.
+  - what to check: PMC10446239: ESS is the minimum over all fluxes, four chains, Ryzen 9 5950X, rounding excluded. Also confirm diagnostics-pitfalls#7: the '10 days without convergence' run was one chain with nearly the same ESS per step.
+- **hit-and-run#5**
+  - why: If true, neither OptGP nor cobrapy's 'chrr' samples net fluxes uniformly, and old results differ from any net-flux sampler even when converged.
+  - what to check: cobrapy 0.32.1, hopsy.py: samples[:, fwd_idx] - samples[:, rev_idx]. Confirm with one reversible reaction: variance U^2/6 instead of U^2/3.
+- **hit-and-run#9**
+  - why: It suggests that a free solver is enough to round Recon3D. Newer logs contradict it.
+  - what to check: PolyRound supplement: 94 % of models with GLPK, limit of 10 minutes per linear program. Against it: naja's recon3d_slurm_accounting.psv (job 150 stopped at 9 h; job 401 at 3 h) and hopsy issue 197 (rounding fails on narrow polytopes).
+- **new-theory#6**
+  - why: It promises to save one of the two sampling runs, but it needs nested conditions.
+  - what to check: src/step03_flux_sampling.py: line 77 sets r0399 to (99, maximum) and line 86 to (0, 5). The conditions are disjoint, so the shortcut does not apply here.
+- **new-theory#7**
+  - why: hopsy's built-in billiard walk would be the simplest rounded route on Python 3.12.
+  - what to check: The run_multiphase_sampling page exists with BilliardWalkProposal as default (confirmed). The only timing is e_coli_core, d = 24. Check time and memory at d of 1,000 or more before recommending it.
+- **diagnostics-pitfalls#4**
+  - why: It says that comparing two flux samples with ordinary tests gives false differences, which is exactly this design.
+  - what to check: J Biomed Inform 2024, S1532046424000157. The false discovery rate of 0.7 to 0.5 is for a 494-reaction model sampled with CHRR without thinning. Check whether it persists with well-thinned samples.
+- **diagnostics-pitfalls#9**
+  - why: It affects how far results already produced with OptGP can be trusted.
+  - what to check: cobrapy 0.32.1, optgp.py: the seed restarts at every sample() call, and a drifting chain jumps to a new point with only an INFO message. Also read hr_sampler.py lines 337-340 and 411-421: warm-up points that are almost collinear are dropped, which can freeze small fluxes.
+- **diagnostics-pitfalls#11**
+  - why: It rules out the PyPI version of dingo for the billiard walk.
+  - what to check: dingo issue 117 and the 0.1.6 source archive: every method except MMCS returns an array of zeros. PyPI offers one wheel, for Python 3.10. Check whether a newer release has appeared.
+- **loopless#2**
+  - why: It implies that a faster sampler alone will not fix a two-condition comparison if loops dominate some fluxes.
+  - what to check: PMC13774483: medians 480.01 and -479.20 against loopless ranges within about 5. The model is a nematode model with d of about 14 to 44, so check how far this carries over to Recon3D.
+- **gpu-parallel#1**
+  - why: The advice to ignore the GPU leaned on it, and it is false as stated.
+  - what to check: naja reports ESS and R-hat on genome-scale models. The advice now rests on one H100 run on Recon3D without full rounding. Check benchmarks/results/closeout/recon3d_bounded/RECON3D_ATTEMPT.md on the publication-prep branch: median R-hat 2.01 after 2,703 s.
+
+### Gaps
+
+- **What does the naja benchmark show, and is it sound? No finder covered it.**
+  - why it matters: It is the only 2026 benchmark I found that runs hopsy 1.7.0 and PolyRound 0.5.0 on RECON1 and tries Recon3D with convergence checks. It changes three statements: GPU evidence, GLPK on Recon3D, and reuse of one rounding for several conditions. It was written by the tool's own author, run largely by coding agents, and is not peer reviewed. The repository has no licence file.
+  - where to look: Found by GitHub repository search; web searches found no preprint. https://github.com/quothbonney/naja, branch publication-prep: CLOSEOUT.md, benchmarks/results/BENCHMARK_TABLE.md, benchmarks/results/knockout_panel/overnight_audit/CONDITIONED_BENCHMARK.md.
+  - priority: high
+- **How large is the model that the baseline really samples, and what is d in each condition?**
+  - why it matters: The brief says several thousand reactions. The file the script loads has 10,602 reactions and 5,835 metabolites, with 716 reactions fixed. Method choice, rounding time and thinning all depend on d, and no finder computed it.
+  - where to look: COBRA_models/GEM_Recon3_thermocurated_redHUMAN_AA.mat. Apply the bounds from src/step03_flux_sampling.py, then read d from PolyRound or from raven-toolbox (info.dimension), once per condition. I only read the matrix size and the bounds.
+  - priority: high
+- **Is raven-toolbox's CRHMC correct above 10,000 reactions, and how long a burn-in does it need?**
+  - why it matters: The Python recommendation rests on it. Its makers write that 'Only the small models have a check by other methods', and that runs of 8 hours, and of 4 hours in Python, were not made. Its weighted barrier and unfrozen adaptation are the settings others warn against.
+  - where to look: Searched the RAVEN study page, raven-toolbox pull request 234 and RAVEN pull request 65: no outside check found. Test against PolyRound plus hopsy at d of 500 to 900, then use dispersed starts and growing burn-in on the full model.
+  - priority: high
+- **What is the minimum ESS of OptGP at thinning 500 on this model, and does it freeze any flux?**
+  - why it matters: Every statement about the baseline is an extrapolation. cobrapy also drops warm-up points that are almost collinear. Rashevsky's validation notes report that this held one flux at 0 in all 1,500 samples of a small model. If it happens here, old results need a rerun whatever sampler is chosen next.
+  - where to look: I found no published measurement in the searches I ran. Run four spaced seeds, compute ESS and R-hat for every flux, and compare each sampled range with its FVA range. See cobrapy hr_sampler.py lines 337-340 and 411-421, and https://github.com/draconitic-labs/rashevsky/blob/main/docs/VALIDATION.md.
+  - priority: high
+- **How should two disjoint conditions be sampled and compared?**
+  - why it matters: The healthy interval (99 to maximum) may be a thin slab and the disease interval is 0 to 5. No sample can be shared, d may differ, and PolyRound turns widths under about 1e-7 into equalities. No finder tested this design.
+  - where to look: naja's CONDITIONED_BENCHMARK.md (inherited rounding passed 32 of 50 knock-outs, fresh rounding 49), hopsy issue 197 (rounding fails on narrow polytopes), and src/step03_flux_sampling.py lines 77 and 86. I found no paper on disjoint conditions.
+  - priority: high
+- **How many effective samples does the downstream analysis need?**
+  - why it matters: It picks the method. A few hundred favour CRHMC, which needs no rounding. Many thousands could favour rounding once and running a billiard walk. The baseline's 20,000 raw samples are not a justified target.
+  - where to look: Finder claims span 10 to 127 raw samples per condition (Flux Cone Learning, PMC12475001) and ESS above 400 per flux. Repeat the downstream step on subsets of a converged run.
+  - priority: high
+- **Which route samples a whole-body model and keeps its coupling constraints?**
+  - why it matters: raven-toolbox drops coupling rows silently, and the project's own host-community model has 220,353 of them. Without them the sampled space is a different one.
+  - where to look: Searched for sampling of Harvey, Harvetta and other whole-body models in 2026. I found only a 2025 Princeton senior thesis on a minimal 12-organ model (abstract read) and no whole-body sampler. To test: turn each coupling row into an equality with a slack variable, first on two organs. Project size: infant_wbm/REPORT.md, line 308.
+  - priority: high
+- **What is the real ESS of an interior billiard walk near d = 5,000, in dingo and in hopsy?**
+  - why it matters: It decides whether 'round once, then billiard' beats CRHMC for large sample counts.
+  - where to look: Deposited Recon3D samples at https://zenodo.org/records/10423335. Boundary version: arXiv 2612.10874, Table 2. For hopsy, run_multiphase_sampling. I found no interior ESS for a human model above d = 2,430.
+  - priority: medium
+- **How can a Recon3D-size polytope be rounded without Gurobi in reasonable time?**
+  - why it matters: CHRR and the billiard walk both depend on it, and so does any cross-check of CRHMC at full size. The published figure is about 14 h with an old version, and the newest GLPK attempt did not finish in 9 h.
+  - where to look: I found no candidate with a converged result on a human model of this size: volesti pull request 520 plus sample-and-whiten, volestipy barrier rounding, Rashevsky's covariance rounding, and the one-LP sparse warm-up of PolytopeSamplers.jl (9.7 s at 12,341 variables, food webs). Warning: naja's barrier whitening on Recon3D took about 2 minutes but its run ended at R-hat 2.01.
+  - priority: medium
+- **Can PolytopeSamplers.jl settle CRHMC against billiard on Recon3D?**
+  - why it matters: It holds CRHMC, the billiard walk and CHRR with one ESS estimator, and it comes from outside the competing groups. The finders cite its food-web tests only.
+  - where to look: https://gabrielgellner.github.io/PolytopeSamplers.jl/dev/samplers/ (function sparse_warmup). It needs every variable bounded, which holds for the baseline's model file. The sampler page I read has no metabolic model.
+  - priority: medium
+- **How reliable are volesti's billiard walks?**
+  - why it matters: The strongest evidence for the billiard walk comes from this code family. Issue 456 (an uninitialised variable) has been open since February 2026. One raw log shows 0 hits in 2,000,000 points for volesti's plain billiard walk on e_coli_core, where hit-and-run found about 5,700. A bug in the accelerated walk was fixed on 18 December 2026; it concerns polytopes cut by a ball (volume code), not plain flux sampling. The finders list only the first item.
+  - where to look: https://github.com/GeomScale/volesti/issues/456, volesti pull request 542, and results/laptop/e15_sucdi_direct.txt in GeomScale/DynamicVolumeUpdates.
+  - priority: medium
+- **How good is Rashevsky's CHRR at human scale?**
+  - why it matters: It is a pip-installable net-flux sampler for Python with built-in diagnostics, and it rounds by sample covariance instead of an ellipsoid, so it needs no Gurobi. Its validation stops at d = 24 (0.49 s) and d = 45 (5.3 s).
+  - where to look: https://github.com/draconitic-labs/rashevsky, docs/MODEL.md and docs/VALIDATION.md, section 'Flux sampling'. I found no timing on Recon1 or larger.
+  - priority: medium
+- **How does CRHMC scale over 12 CPU cores?**
+  - why it matters: The published timings use one thread or 3-4 cores. Burn-in is paid by every chain, and memory bandwidth may limit 12 parallel chains, so a 12-fold gain cannot be assumed.
+  - where to look: raven-toolbox options simd_len (default 4), run_parallel and n_workers; volesti's simdLen. I found no published scaling test on a flux model.
+  - priority: medium
+- **How large is the split-variable effect on net fluxes in a human model?**
+  - why it matters: If it is large, results from OptGP, ACHR and cobrapy 'chrr' cannot be mixed with results from CRHMC or PolyRound plus hopsy.
+  - where to look: Finders derived it by hand and from code. I found no measurement. Compare both samplers on a model of a few hundred reactions, flux by flux.
+  - priority: medium
+- **Should loops be removed before sampling, and does tightening bounds change mixing?**
+  - why it matters: loopless#2 shows converged samples dominated by loops. Tighter bounds could also make the polytope easier or harder to sample.
+  - where to look: Plain FVA is not the obstacle: naja ran it on Recon3D in 134 s with GLPK and 16 workers. Loopless FVA on all of Human-GEM without Gurobi is still untimed (start from loopless#9, #10 and #12). I found no study of the effect on mixing.
+  - priority: medium
+- **Does lossless network compression speed up CRHMC?**
+  - why it matters: It removes columns but does not lower d, so it could cut the cost per step at no loss.
+  - where to look: StrainDesign and NetworkReducer compress losslessly. I found no sampling test after compression. Time CRHMC on the same model before and after.
+  - priority: low
+- **Did the citing literature add a sampler that everybody missed?**
+  - why it matters: Citing-paper searches were a rule of the task, so I ran them. Europe PMC gave 61 papers citing CHRR, 159 optGpSampler, 90 the 2019 flux-sampling study, 14 PolyRound, 5 hopsy and 1 dingo. Semantic Scholar gave 56 citing the CRHMC paper. Judging by titles from 2024 on, none is a new sampler for human-scale models.
+  - where to look: Two uncovered method papers remain: a comparison of R packages including samplelim (Communications in Statistics 2026, https://hal.science/hal-04455831v1, abstract only) and Higher-Order Hit-and-Run (arXiv 2602.14616, for non-uniform densities). OpenAlex citing lists failed with rate-limit errors.
+  - priority: low
+- **Are piecewise-deterministic samplers (zig-zag, bouncy particle) usable on flux polytopes?**
+  - why it matters: No finder lists the papers I found. They avoid rejections and could suit sparse constraints, but nothing shows this for metabolic models.
+  - where to look: arXiv 2202.09129, 2303.08023, 2508.05462 and 2607.28413. I found no metabolic application.
+  - priority: low
+- **Will hopsy release its GPU samplers and its expectation-propagation module?**
+  - why it matters: Either would add a maintained Python option. Branches for GPU coordinate hit-and-run, a second GPU sampler (MHAR) and GPU packaging had commits in November 2026, and an expectation-propagation draft exists. None is in release 1.7.0.
+  - where to look: hopsy issue 200 and merge requests 148 to 150 (GPU) and 134 (expectation propagation) at https://jugit.fz-juelich.de/IBG-1/ModSim/hopsy.
+  - priority: low
