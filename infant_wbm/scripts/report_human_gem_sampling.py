@@ -219,7 +219,7 @@ class Numbers:
 
     def corrections_table(self) -> str:
         why = dict(authors="Removed by the authors on their development branch after 2.2.0", test="Closes an impossible conversion or a false route, found with a test",
-                   energy="Direction fixed by the reaction energies that the model publishes", judgement="Judgement, with its reason in the table")
+                   energy="Direction fixed by the energy of the reaction: 13 with the energies that the model publishes, and MAR08987 with our own estimate", judgement="Judgement, with its reason in the table")
         n = self.corrections()["kind"].value_counts()
         return table(["Kind", "Reactions", "Reason"], [[k, n[k], w] for k, w in why.items() if k in n])
 

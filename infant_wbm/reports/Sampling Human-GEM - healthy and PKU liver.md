@@ -34,7 +34,7 @@ A steady state of a metabolic network is a set of fluxes that leaves no metaboli
 | --- | --- | --- |
 | authors | 61 | Removed by the authors on their development branch after 2.2.0 |
 | test | 113 | Closes an impossible conversion or a false route, found with a test |
-| energy | 14 | Direction fixed by the reaction energies that the model publishes |
+| energy | 14 | Direction fixed by the energy of the reaction: 13 with the energies that the model publishes, and MAR08987 with our own estimate |
 | judgement | 4 | Judgement, with its reason in the table |
 
 **Added.** Three reactions that the release lacks (glycogen phosphorylase, VLDL triglyceride made from fatty acids and glycerol 3-phosphate, and VLDL triglyceride from the fat stored in the liver) and five totals that measurements report as one number or that tie fluxes together: amino-acid uptake, ketone output, gluconeogenesis, the triglyceride of VLDL that does not come from the store, and the ATP spent above 45 % of ATP synthase.
