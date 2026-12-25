@@ -55,4 +55,10 @@ repository.
 
 ## Runs
 
-None yet.
+| Group | done | running | failed | stale | to do |
+|---|---|---|---|---|---|
+| average | 9 | 0 | 0 | 0 | 0 |
+| people | 2 | 3 | 0 | 0 | 35 |
+| hepg2 | 0 | 0 | 0 | 0 | 2 |
+| sensitivity | 0 | 0 | 0 | 0 | 8 |
+| prediction | 0 | 0 | 0 | 0 | 23 |
