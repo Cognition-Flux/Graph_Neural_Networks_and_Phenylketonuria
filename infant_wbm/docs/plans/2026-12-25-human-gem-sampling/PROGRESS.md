@@ -61,9 +61,7 @@ repository.
 | Group | done | running | failed | stale | to do |
 |---|---|---|---|---|---|
 | average | 9 | 0 | 0 | 0 | 0 |
-| people | 39 | 0 | 1 | 0 | 0 |
-| hepg2 | 2 | 0 | 0 | 0 | 0 |
-| sensitivity | 8 | 0 | 0 | 0 | 0 |
-| prediction | 21 | 0 | 2 | 0 | 0 |
-
-Failed: `p10_pku_s1` (attempts), `loo_MAR09048_s1` (attempts), `loo_MAR09061_s1` (attempts).
+| people | 2 | 3 | 0 | 34 | 1 |
+| hepg2 | 0 | 0 | 0 | 2 | 0 |
+| sensitivity | 0 | 0 | 0 | 8 | 0 |
+| prediction | 0 | 0 | 0 | 21 | 2 |
