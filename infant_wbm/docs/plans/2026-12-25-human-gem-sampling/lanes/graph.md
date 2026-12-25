@@ -38,22 +38,32 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G2 `core.py`, `formula.py` (2026-12-25). 0 differences: 278,632 YAML lines (compared without quotes), the three annotation
       tables byte for byte, nine more tables cell by cell, 7,512 rules (6,029 minimal gene sets, 3,804,092 states). Builds in 2.7 s,
       checks in 0.6 s. Also the 4,316 rows of the metabolic tasks and the 7,912 of the curation history
-- [ ] G7 `bundle.py`, `runs.py`, `schema.py`, `card.py`: **ready for phase 3** with the parts that are missing listed as absent
-      (table `part`). `proto` with its 2 runs: built and checked in 15 s, 14 checks pass, 4 wait for G3 to G5; largest |S v| 4e-7.
-      11 planted errors found; 5 more are written and wait for G3 to G5 (among them the two isomers). To close it: those 5
-- [ ] G8 `pyg.py`: **ready for phase 3**. A heterogeneous network trains, 3 layers carry the proteins to the reactions and 2 do not,
-      `NeighborLoader` works with `pyg-lib`, 128,000 draws per second with `gather` and 21,000 graphs per second one by one. To
-      close it: the 3D network, which waits for G3
-- [ ] G1 `download.py` and the downloads by identifier
-- [ ] G3 `compounds.py`
-- [ ] G4 `proteins.py`
-- [ ] G5 `thermo.py`
-- [ ] G6 `describe.py`
-- [ ] G9 `tests/test_results_graph.py`
+- [x] G7 `bundle.py`, `runs.py`, `schema.py`, `card.py` (2026-12-25): **ready for phase 3**. A part that is not built is left out and
+      listed as absent in the table `part`. `proto` with its 2 runs, with energies and texts: built and checked in 25 s, 0
+      differences with the release over 5,750,510 items, largest |S v| 4e-7. The 16 planted errors are found (the 10 of the plan, two
+      isomers and two stereoisomers among them)
+- [x] G8 `pyg.py` (2026-12-25): **ready for phase 3**. A heterogeneous network trains, 3 layers carry the proteins to the reactions and
+      2 do not, SchNet trains on the compounds and does not change with a rotation, `NeighborLoader` works with `pyg-lib`, 128,000
+      draws per second with `gather` and 21,000 graphs per second one by one
+- [ ] G1 `download.py`: done for UniProt 2026_04 (2,851 of 2,852; Q3LFD5 was deleted), Rhea (2,992 of 2,993), Reactome (191 of 203) and
+      MetaNetX. **AlphaFold is running**: one model at a time, about 25 per minute, because the server answered 429 with four at once
+- [x] G3 `compounds.py` (2026-12-25): structures for 3,349 compounds before MetaNetX (37 filled from reactions, 425 zwitterions), as
+      planned. Blocks 0 and 2000: 41 s with one process and 9 s with two, no wrong atoms, same bytes with 1 and 2 processes
+- [x] G4 `proteins.py` (2026-12-25): blocks 0 and 100 in 1.6 s each, same bytes twice, 195 models, none with another sequence. PAH also
+      has its measured structures 6N1K and 6HYC
+- [x] G5 `thermo.py` (2026-12-25): 1,574 compounds and 6,975 reactions, equal to the prototype within 1e-11; 7,884 reactions with a usable
+      energy once the release fills the gaps. PAH stays unknown
+- [x] G6 `describe.py` (2026-12-25): **6,298 reactions without a text of their own; 4,485 if the summary of a catalysing gene counts.**
+      Both published numbers were right and counted different things. ChEBI for 2,692 compounds, MetaNetX for 3,848, 2,903 links
+      between genes and diseases, now with the articles behind those of Orphadata
+- [ ] G9 `tests/test_results_graph.py`: 40 tests pass. To close it: the whole file once more with every part built
 
 ## How to build it
 
 ```bash
+poc/.venv/bin/python scripts/build_results_graph.py --part download                     # goes on where it stopped
+poc/.venv/bin/python scripts/build_results_graph.py --part thermo                       # 11 s
+poc/.venv/bin/python scripts/build_results_graph.py --part describe                     # 10 s
 poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance proto     # or v0, v1; ends with the checks
 poc/.venv/bin/python scripts/build_results_graph.py --part check --instance proto
 poc/.venv/bin/python -m pytest tests/test_results_graph.py
@@ -65,7 +75,11 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 
 ## Next step
 
-G1.
+**For the supervisor: the campaign can run the 41 blocks of `compounds` now** (`run_unit` tested on two). Those of `proteins` can run
+when AlphaFold is complete: a block stops with an error, and does not invent an absence, while one of its models is missing.
+Then `--part bundle` picks up both parts.
+
+For this lane: finish AlphaFold (G1), then the whole test file (G9).
 
 ## Decisions
 
@@ -86,6 +100,16 @@ G1.
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
 - Metadata of the safetensors files go in one key, as JSON: with several keys the library writes them in random order.
 
+- The parts `thermo` and `describe` run in `poc/.venv`. `thermo` reads by path the two data files of eQuilibrator that only `.venv` has;
+  the matching needs RDKit, which only `poc/.venv` has. No code of eQuilibrator runs.
+- 3D coordinates are bounded by attempts (40 per way of trying), not by seconds as in the prototype: with a limit in seconds the
+  result would depend on how busy the machine is. Insulin has no 3D: it is a protein.
+- A model of AlphaFold enters only if its residues are the sequence of UniProt 2026_04.
+- The text of a reaction (`description`) is the first of: Reactome, ENZYME, note of the release, Rhea equation, enzyme name, summary of
+  a catalysing gene (never those of OMIM, which are under copyright). `description_source` says which.
+- MetaNetX fills an identifier only when the atoms other than hydrogen are the same.
+
 ## Open problems
 
-None yet.
+- AlphaFold DB limits the rate. If 25 models per minute is too slow, its official bulk file of the human proteome (4.8 GB) holds the
+  same models; the plan chose single files.

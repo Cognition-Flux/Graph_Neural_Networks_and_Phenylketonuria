@@ -105,20 +105,59 @@ def _example_runs():
     return (io.instance_dir("proto") / "INSTANCE.json").exists() and (io.run_dir("proto", "avg_pku_s1") / "DONE.json").exists()
 
 
+NAMES = ("phenylalanine tyrosine leucine isoleucine glucose galactose ATP ADP AMP CoA cholesterol cholesterol-ester-13-eicose H2O H+ O2 heme "
+         "tRNA-queuine BH4 dihydrobiopterin phenylpyruvate palmitate glycogenin lysosomal-enzyme-N-acetyl-D-glucosaminyl-phospho-D-mannose").split()
+
+
 @pytest.fixture(scope="module")
-def folder(core, tmp_path_factory):
+def structures():
+    pytest.importorskip("rdkit")
+    from pku_wbm.graph import compounds as K
+    return K.load_structures()
+
+
+@pytest.fixture(scope="module")
+def molecules(structures):
+    """Block of the compounds in NAMES."""
+    from pku_wbm.graph import compounds as K
+    ids = sorted(i for i, r in structures.row.items() if r["name"] in NAMES)
+    return K.block(structures, ids, threads=2)
+
+
+@pytest.fixture(scope="module")
+def some_proteins():
+    """Block of PAH, TH, HPD and an accession that UniProt has deleted."""
+    pytest.importorskip("h5py")
+    from pku_wbm.graph import download as D, proteins as P
+    ids = ["P00439", "P07101", "P32754", "Q3LFD5"]
+    if not all(D.alphafold_file(a).exists() for a in ids[:3]) or not D.uniprot_store().records():
+        pytest.skip("the proteins are not downloaded")
+    return P.block(ids)
+
+
+@pytest.fixture(scope="module")
+def thermo(core):
+    pytest.importorskip("rdkit")
+    from pku_wbm.graph import thermo as H
+    try:
+        H._package_file("equilibrator_cache_data", "mini_compounds.sqlite")
+    except RuntimeError as e:
+        pytest.skip(str(e))
+    return H.energies(core)
+
+
+@pytest.fixture(scope="module")
+def folder(core, molecules, some_proteins, thermo, tmp_path_factory):
     pytest.importorskip("torch_geometric")
     if not _example_runs():
         pytest.skip("the instance proto is not on this machine")
-    import importlib
     from pku_wbm import campaign_io as io
-    from pku_wbm.graph import bundle as B, runs as R
+    from pku_wbm.graph import bundle as B, compounds as K, describe as W, proteins as P, runs as R, thermo as H
 
     layer = R.build_layer(core, "proto", limit=512)
-    parts = {}
-    for name in B.PARTS:
-        load = getattr(importlib.import_module(f"pku_wbm.graph.{name}"), "load_part", None)
-        parts[name] = load(io.base_dir() / "v1" / "graph_parts" / name) if load else None
+    parts = dict(compounds=K.to_part([molecules]), proteins=P.to_part([some_proteins[:3]]), thermo=H.to_part(thermo))
+    if load := getattr(W, "load_part", None):
+        parts["describe"] = load(io.base_dir() / "v1" / "graph_parts" / "describe")
     tables = dict(history=C.curation_history(), metabolic_task=C.metabolic_tasks(core))
     built = B.assemble(core, layer, parts, R.tissue_expression(), tables)
     return B.write(built, layer, tmp_path_factory.mktemp("graph") / "bundle")
@@ -133,10 +172,7 @@ def graph(folder):
 
 def verdict(graph, name):
     from pku_wbm.graph import bundle as B
-    ok, note = B.check(graph, [name])[name]
-    if ok is None:
-        pytest.skip(note)
-    return ok
+    return B.check(graph, [name])[name][0]
 
 
 @pytest.mark.data
@@ -144,7 +180,7 @@ def verdict(graph, name):
 def test_every_check_passes(graph):
     from pku_wbm.graph import bundle as B
     report = B.check(graph)
-    assert {k: v for k, v in report.items() if v[0] is False} == {}
+    assert {k: v for k, v in report.items() if v[0] is not True} == {}
     assert len(graph.runs) == 2 and graph.num["num_nodes/reaction"][0] == 12683
     assert (np.bincount(graph.num["node/reaction/status_run"][:, 0]) == [8914, 8, 76, 1569, 421, 1695]).all()
 
@@ -158,17 +194,23 @@ RESIDUES, ENERGIES = "residues of the model = sequence of the protein", "reactio
 BOUNDS, SCHEMA = "the changes of the bounds lead from the release to every case", "the schema covers every attribute, and nothing from the fluxes is an input"
 
 
+def exchange(g, kind, what, a, b):
+    """Exchange the lists of two nodes (rows a and b): atoms, bonds or residues, with their pointers."""
+    s, group = g.structures, f"ragged/{kind}/{what}_"
+    ptr = s[group + "ptr"]
+    order = list(range(len(ptr) - 1))
+    order[a], order[b] = b, a
+    take = np.concatenate([np.arange(ptr[i], ptr[i + 1]) for i in order])
+    for name in s:
+        if name.startswith(group) and name != group + "ptr":
+            s[name] = s[name][take]
+    s[group + "ptr"] = np.r_[0, np.cumsum(np.diff(ptr)[order])]
+
+
 def swap_molecules(g, a, b):
-    """Exchange the atoms and bonds of two compounds with as many atoms and bonds each."""
-    row = {n: i for i, n in enumerate(g.table("compound")["name"])}
-    s = g.structures
+    names = g.table("compound")["name"].tolist()
     for what in ("atom", "bond"):
-        ptr = s[f"ragged/compound/{what}_ptr"]
-        x, y = (slice(ptr[row[n]], ptr[row[n] + 1]) for n in (a, b))
-        assert x.stop - x.start == y.stop - y.start > 0
-        for name, v in s.items():
-            if name.startswith(f"ragged/compound/{what}_") and not name.endswith("_ptr"):
-                v[x], v[y] = v[y].copy(), v[x].copy()
+        exchange(g, "compound", what, names.index(a), names.index(b))
 
 
 def unsigned(g):
@@ -240,32 +282,17 @@ PLANTED = {
     "identifiers moved one row": (move_names, RELEASE), "bound changed": (widen_bound, BOUNDS),
     "role of a flux changed": (leak, SCHEMA), "residues moved by one": (shift_residues, RESIDUES),
     "energies of ATP and ADP exchanged": (swap_energies, ENERGIES),
-    "atoms of phenylalanine and tyrosine exchanged": (lambda g: swap_atoms_of_phe_and_tyr(g), ATOMS),
+    "atoms of phenylalanine and tyrosine exchanged": (lambda g: swap_molecules(g, "phenylalanine", "tyrosine"), ATOMS),
     "two isomers exchanged": (lambda g: swap_molecules(g, "leucine", "isoleucine"), MOLECULES),
     "two stereoisomers exchanged": (lambda g: swap_molecules(g, "glucose", "galactose"), MOLECULES)}
-
-
-def swap_atoms_of_phe_and_tyr(g):
-    """They have as many C and H each, and differ in one O: the pointers move with them."""
-    names, s = g.table("compound")["name"].tolist(), g.structures
-    a, b = names.index("phenylalanine"), names.index("tyrosine")
-    ptr = s["ragged/compound/atom_ptr"]
-    order = list(range(len(names)))
-    order[a], order[b] = b, a
-    take = np.concatenate([np.arange(ptr[i], ptr[i + 1]) for i in order])
-    for name in ("feat", "pos", "partial_charge"):
-        s[f"ragged/compound/atom_{name}"] = s[f"ragged/compound/atom_{name}"][take]
-    s["ragged/compound/atom_ptr"] = np.r_[0, np.cumsum(np.diff(ptr)[order])]
 
 
 @pytest.mark.data
 @needs_release
 @pytest.mark.parametrize("error", PLANTED)
 def test_planted_errors_are_found(graph, error):
-    from pku_wbm.graph import bundle as B
     spoil, name = PLANTED[error]
-    if B.CHECKS[name](graph)[0] is None:
-        pytest.skip("the part is not built")
+    assert verdict(graph, name) is True
     spoil(graph)
     assert verdict(graph, name) is False
 
@@ -312,14 +339,14 @@ def test_a_heterogeneous_network_trains(graph):
     net = HeteroNet(data, {k: v.shape[1] for k, v in x.items()}, hidden=16)
     best, weight = torch.optim.Adam(net.parameters(), 1e-2), edge_weights(data)
     losses = []
-    for _ in range(12):
+    for _ in range(40):
         loss = torch.nn.functional.mse_loss(net(x, data.edge_index_dict, weight), y)
         best.zero_grad()
         loss.backward()
         assert all(bool(p.grad.isfinite().all()) for p in net.parameters() if p.grad is not None)
         best.step()
         losses.append(float(loss.detach()))
-    assert losses[-1] < 0.8 * losses[0]
+    assert losses[-1] < 0.92 * float(y.var())      # clearly better than answering the mean of all the reactions
 
 
 @pytest.mark.data
@@ -400,3 +427,101 @@ def test_croissant_is_valid(folder):
     assert {"tables/reaction.parquet", "graph.safetensors"} <= {f.id for f in data.metadata.distribution}
     first = next(iter(data.records("enzyme")))
     assert first["enzyme/id"] in (b"ENZ00001", "ENZ00001")
+
+
+@pytest.mark.data
+@needs_release
+def test_networks_on_structures(graph):
+    """SchNet on compounds, unchanged by a rotation, and a graph network on the residues of PAH."""
+    from torch_geometric.data import Batch
+    from torch_geometric.nn import GCNConv, SchNet
+    from pku_wbm.graph.pyg import compound_graph, protein_graph, radius_edges
+    torch.manual_seed(0)
+    s, table = graph.structures, graph.table("compound")
+    rows = np.flatnonzero(np.nan_to_num(graph.num["node/compound/geometry"]) > 0)
+    batch = Batch.from_data_list([compound_graph(s, int(i)) for i in rows])
+    assert batch.num_graphs == len(rows) >= 15 and batch.validate()
+    net = SchNet(hidden_channels=16, num_filters=16, num_interactions=2, num_gaussians=20, cutoff=6.0, interaction_graph=radius_edges)
+    turn = torch.linalg.qr(torch.randn(3, 3))[0]
+    y = net(batch.z, batch.pos, batch.batch)
+    assert bool(y.isfinite().all()) and torch.allclose(y, net(batch.z, batch.pos @ turn + 5, batch.batch), atol=1e-3)
+    best, target, losses = torch.optim.Adam(net.parameters(), 1e-2), torch.randn(len(rows), 1), []
+    for _ in range(15):
+        loss = torch.nn.functional.mse_loss(net(batch.z, batch.pos, batch.batch), target)
+        best.zero_grad()
+        loss.backward()
+        best.step()
+        losses.append(float(loss.detach()))
+    assert losses[-1] < losses[0]
+    with pytest.raises(KeyError):
+        compound_graph(s, int(np.flatnonzero(table["smiles"].isna())[0]))
+    pah = protein_graph(s, graph.ids("protein").index("P00439"))
+    assert pah.num_nodes == 452 and pah.is_undirected() and pah.validate() and abs(float(pah.plddt.mean()) - 88.68) < 0.01
+    assert GCNConv(3, 4)(pah.pos, pah.edge_index).isfinite().all()
+
+
+# ---------------------------------------------------------------- compounds
+
+def test_protonation():
+    pytest.importorskip("rdkit")
+    from rdkit import Chem
+    from pku_wbm.graph.compounds import fit
+    same = lambda mol, smiles: Chem.MolToSmiles(mol) == Chem.CanonSmiles(smiles)
+    mol, kind, how = fit("N[C@@H](Cc1ccccc1)C(=O)O", "C9H11NO2", 0)
+    assert kind == "identical" and how == "zwitterion x1" and same(mol, "[NH3+][C@@H](Cc1ccccc1)C(=O)[O-]")
+    mol, kind, how = fit("CC(=O)C(=O)O", "C3H3O3", -1)
+    assert kind == "protons" and how == "-1 H+" and same(mol, "CC(=O)C(=O)[O-]")
+    assert fit("OP(=O)(O)O", "HO4P", -2)[1] == "protons" and fit("CCO", "C2H6O2", 0)[1] == "different"
+    assert fit("*C(=O)O", "C2H3OR", 0)[1] == "generic" and fit("", "H2O", 0)[1] == "missing" and same(fit("[1H+]", "H", 1)[0], "[H+]")
+
+
+@pytest.mark.data
+@needs_release
+def test_structures(structures, molecules):
+    table, tensors = molecules
+    row = table.set_index(table["id"].map(lambda i: structures.row[i]["name"]))
+    assert row.loc["cholesterol-ester-13-eicose", "structure_action"] == "acyl + cholesterol"
+    assert row.loc["heme", "geometry"] == 4 and row.loc["H+", "geometry"] == 1 and row.loc["ATP", "geometry"] == 2
+    generic = row.loc["tRNA-queuine"]
+    atom = tensors["atom_feat"][slice(*tensors["atom_ptr"][table["id"].tolist().index(generic["id"]):][:2])]
+    assert generic["structure_class"] == "generic" and (atom[atom[:, 6] == 1][:, 0] == 0).all() and atom[:, 6].any()
+    assert np.isnan(generic["mw_structure"]) and generic["inchikey"] is None
+    assert row.loc["phenylalanine", "inchikey"].startswith("COLNVLDHVKWLRT-QMMMGPOBSA")     # L-phenylalanine
+    assert row["stereo_kept"].dropna().all()
+
+
+@pytest.mark.data
+@needs_release
+def test_a_block_does_not_depend_on_the_processes(structures, molecules):
+    from pku_wbm.graph import compounds as K
+    ids = molecules[0]["id"].tolist()[:8]
+    a, b = K.block(structures, ids, threads=1), K.block(structures, ids, threads=2)
+    assert a[0].equals(b[0]) and all(a[1][k].tobytes() == b[1][k].tobytes() for k in a[1])
+
+
+# ---------------------------------------------------------------- proteins and energies
+
+@pytest.mark.data
+@needs_release
+def test_proteins(some_proteins):
+    table, notes, tensors, checks = some_proteins
+    pah = table.set_index("id").loc["P00439"]
+    assert pah["length"] == 452 and pah["ec"] == "1.14.16.1" and pah["reviewed"] and "DI-02159" in pah["disease"]
+    assert notes[(notes["protein"] == "P00439") & (notes["type"] == "DISEASE")]["text"].str.contains("phenylketonuria").any()
+    assert checks["not_served"] == ["Q3LFD5"] and checks["models"] == 3 and checks["broken_backbone"] == 0
+    assert np.isfinite(tensors["emb_prott5"][:3]).all() and np.isnan(tensors["emb_prott5"][3]).all()
+    glycine = tensors["residue_aa"] == 7
+    assert (np.isnan(tensors["residue_xyz"][:, 4]).any(1) == glycine).all()
+
+
+@pytest.mark.data
+@needs_release
+def test_energies(core, thermo):
+    r, c = thermo["reaction"].set_index("id"), thermo["compound"].set_index("id")
+    assert c["dGf0"].notna().sum() == 1574 and r["dG0_prime"].notna().sum() == 6975
+    assert (r["dG0_prime"].notna() == r["dG_skip_reason"].isna()).all()
+    assert r.loc["MAR08539", "dG_skip_reason"] == "outside group contribution"    # PAH stays unknown: no measurement fixes its pterins
+    assert (r["dG_min"].dropna() <= r["dG_max"].dropna()).all()
+    names = core.nodes["reaction"].set_index("id")["equation"]
+    hydrolysis = names.index[names.eq("ATP[c] + H2O[c] => ADP[c] + H+[c] + Pi[c]")]
+    assert len(hydrolysis) and abs(r.loc[hydrolysis[0], "dG0_prime"] + 30) < 6      # kJ/mol, textbook value near -30

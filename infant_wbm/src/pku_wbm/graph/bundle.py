@@ -67,7 +67,8 @@ class Part:
     ragged: dict[str, tuple[str, Sequence[str], np.ndarray, dict[str, np.ndarray]]] = field(default_factory=dict)
     tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     vocab: dict[str, Sequence[str]] = field(default_factory=dict)
-    loose: dict[str, np.ndarray] = field(default_factory=dict)      # arrays that belong to no node type, by full name
+    loose: dict[str, Any] = field(default_factory=dict)             # by full name: an array, or (node type, identifiers, array) with 0 = absent
+    as_table: Sequence[str] = ()        # columns with whole numbers that are identifiers: they go to Parquet
     note: str = ""
 
 
@@ -140,6 +141,8 @@ class Builder:
             if column == key or column in drop:
                 continue
             values, name = table[column], names.get(column, column)
+            if values.isna().all():
+                values = pd.Series([None] * len(values), dtype=object)     # nothing known: a text column, whatever its type
             if values.dtype == object:
                 present = np.array([x is not None and x == x and x != "" for x in values], bool)
                 numeric = present.any() and all(isinstance(x, (bool, int, float, np.number, np.bool_)) for x in values[present])
@@ -172,7 +175,7 @@ class Builder:
 
     def join(self, part: Part) -> None:
         for kind, table in part.nodes:
-            self.frame(kind, table)
+            self.frame(kind, table, as_table=part.as_table)
         for (kind, name), (ids, values) in part.arrays.items():
             row = self.where(kind, ids)
             self.put(f"node/{kind}/{name}", values[row], row >= 0)
@@ -189,6 +192,10 @@ class Builder:
                 raise ValueError(f"the table {name} is defined twice")
             self.tab[name] = table.astype(object).where(table.notna() & (table != ""), None).infer_objects()
         for name, values in part.loose.items():
+            if isinstance(values, tuple):
+                kind, ids, array = values
+                row = self.where(kind, ids)
+                values = np.where((row >= 0).reshape((-1,) + (1,) * (array.ndim - 1)), array[row], 0).astype(array.dtype)
             self.num[name] = values
         self.vocab.update({k: list(v) for k, v in part.vocab.items()})
 

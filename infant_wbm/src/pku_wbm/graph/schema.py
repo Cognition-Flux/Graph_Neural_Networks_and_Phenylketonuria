@@ -112,7 +112,7 @@ RULES: list[tuple[str, str, str, str, str]] = [
     (r"node/compound/eq_similarity", "input", "", "eq", "1 = the same molecule; below 1 = Tanimoto similarity of the isomer used in its place"),
     (r"node/metabolite/dGf_prime", "input", "kJ/mol", "eq", "transformed formation energy in the compartment"),
     (r"node/metabolite/mean_(bound_H|bound_Mg|charge)", "input", "per molecule", "eq", "average over the protonation states in the compartment; not the charge of the model"),
-    (r"ragged/compound/(pka|microspecies)", "input", "", "eq", "acid constants; forms as charge, H, Mg, ddG/RT, is_major"),
+    (r"ragged/compound/(pka|microspecies)(_ptr)?", "input", "", "eq", "acid constants; forms as charge, H, Mg, ddG/RT, is_major"),
     (r"ragged/compound/dGf_cov_factor", "input", "kJ/mol", "eq", "U: the covariance of the reaction energies is (S U)(S U)^T; 0 where dGf0 is unknown"),
     (r"node/compartment/conditions", "input", "pH; M; mV", "eq", "pH, ionic strength and potential relative to the cytosol used for the energies"),
     # molecules

@@ -2,7 +2,7 @@
 
     poc/.venv/bin/python scripts/build_results_graph.py --part core                     # the release, rebuilt with 0 differences
     poc/.venv/bin/python scripts/build_results_graph.py --part download                 # sources asked by identifier
-    .venv/bin/python     scripts/build_results_graph.py --part thermo                   # the only part that needs .venv
+    poc/.venv/bin/python scripts/build_results_graph.py --part thermo                   # reads the eQuilibrator data of .venv
     poc/.venv/bin/python scripts/build_results_graph.py --part describe
     poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v1     # joins what is built and the finished runs
     poc/.venv/bin/python scripts/build_results_graph.py --part check --instance v1
