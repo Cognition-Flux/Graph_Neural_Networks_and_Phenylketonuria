@@ -24,6 +24,8 @@ CORRECTION_COLUMNS = ("id", "kind", "reason", "source", "old_lb", "old_ub", "new
 ATP_SYNTHASE, ATP_HYDROLYSIS = "MAR06916", "MAR03964"
 ATP_SHARE = 0.45  # of the ATP made by the synthase that maintenance takes at least
 
+TAG_PER_VLDL = 10385.0  # triacylglycerol molecules per particle in Human-GEM
+
 # Amino acids whose exchanges add up to LIV_AA, by exchange reaction.
 AMINO_ACIDS = {
     "alanine": "MAR09061", "phenylalanine": "MAR09043", "tyrosine": "MAR09064", "arginine": "MAR09066",
@@ -144,7 +146,12 @@ def energy_directions(network: Network) -> dict[str, tuple[int, float, float]]:
 # ---------------------------------------------------------------- the liver
 
 def liver(model: Network, stage: str = "v1") -> Network:
-    """campaign_io.Network with LIV_PYGL, LIV_VTAG and the four totals, named liver22 or liver211."""
+    """campaign_io.Network with LIV_PYGL, LIV_VTAG and the four totals, named liver22 or liver211.
+
+    From v1 on, VLDL has a second source, the fat that the liver already stores: LIV_VSTORE. One fatty acid of each
+    triacylglycerol is split off and put back (ATP -> AMP + PPi). The store is not a compound of the model; the total
+    LIV_VNET >= 0 keeps it below the triacylglycerol that leaves in VLDL, so it can never be fuel.
+    """
     at, col = metabolite_index(model), model.index
     m = lambda name, compartment="c": at[name, compartment]
     exchange = lambda name: exchange_column(model, name)
@@ -154,6 +161,12 @@ def liver(model: Network, stage: str = "v1") -> Network:
     added.reaction("LIV_VTAG", "VLDL triacylglycerol from plasma NEFA (ACSL, GPAT, AGPAT, LPIN, DGAT, MTTP lumped)",
                    {m("NEFA blood pool in", "e"): -3, m("sn-glycerol-3-phosphate"): -1, m("ATP"): -3, m("H2O"): -1,
                     m("TAG-VLDL pool", "r"): 1, m("Pi"): 1, m("AMP"): 3, m("PPi"): 3, m("H+"): 3})
+    if stage != "v0":
+        store = added.reaction(
+            "LIV_VSTORE", "VLDL triacylglycerol from the fat stored in the liver (one fatty acid re-esterified)",
+            {m("ATP"): -1, m("H2O"): -1, m("TAG-VLDL pool", "r"): 1, m("AMP"): 1, m("PPi"): 1, m("H+"): 1})
+        added.total("LIV_VNET", "VLDL triacylglycerol that did not come from the liver store",
+                    {exchange("VLDL"): TAG_PER_VLDL, store: -1.0})
     added.total("LIV_AA", "total amino acid uptake", {col[r]: -1.0 for r in AMINO_ACIDS.values()})
     added.total("LIV_KB", "total ketone output",
                 {exchange("acetoacetate"): 1.0, exchange("(R)-3-hydroxybutanoate"): 1.0})
@@ -173,10 +186,12 @@ class _Additions:
         self.reactions: list[tuple[str, str]] = []
         self.totals: list[tuple[str, str]] = []
 
-    def reaction(self, rid: str, name: str, coefficients: dict[int, float]) -> None:
+    def reaction(self, rid: str, name: str, coefficients: dict[int, float]) -> int:
+        """Add a column and return its number."""
         j = self.n + len(self.reactions)
         self.entries += [(i, j, float(x)) for i, x in coefficients.items()]
         self.reactions.append((rid, name))
+        return j
 
     def total(self, rid: str, name: str, fluxes: dict[int, float]) -> None:
         i = self.m + len(self.totals)

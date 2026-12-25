@@ -18,7 +18,7 @@ import scipy.sparse as sp
 from ..campaign_io import Network
 from ..paths import CONFIG_DIR, raw_dir
 from . import linalg
-from .model import STAGES
+from .model import STAGES, TAG_PER_VLDL
 
 BOUNDS = CONFIG_DIR / "liver_fasting_bounds.csv"
 CONDITIONS = {"healthy": ("all", "healthy"), "mild": ("all", "mild"), "pku": ("all", "pku"),
@@ -28,7 +28,6 @@ BODY_KG = 70.0
 DRY_SHARE = 0.27  # 1 - 0.734 of water (PMC2661039)
 LIVER_GDW = 1500.0 * DRY_SHARE  # wet liver: men 1561 g PMID 22182984, women 1288 g PMID 26108038
 BLOOD_FLOW = 1.5  # L/min, splanchnic 0.66-1.33 PMID 16373281, 1.1 PMID 34330201, rounded up
-TAG_PER_VLDL = 10385.0  # triacylglycerol molecules per particle in Human-GEM
 PER_LIVER = 60.0 / LIVER_GDW  # mmol/min per liver -> mmol/gDW/h
 UNITS = {
     "mmol/gDW/h": 1.0,

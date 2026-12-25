@@ -219,6 +219,28 @@ def test_second_curation_pass(raw):
         assert acceptance.lost_functions(without, error, "v1") == ["NEFA blood pool in"]
 
 
+@has_model
+@pytest.mark.data
+def test_the_liver_store_lets_the_mean_vldl_fit(raw):
+    """With VLDL held at its measured mean, no other measured flux of the healthy liver moves by 1 sd; without the store, NEFA does by 3."""
+    network = model.liver(model.corrected(raw, "v1"), "v1")
+    table = bounds.read_bounds("healthy", "v1")
+    target = table[table["mean"].notna()]
+    columns = np.array([network.index[r] for r in target.index])
+    vldl, store = network.index["MAR09049"], network.index["LIV_VSTORE"]
+
+    def scores(with_store):
+        lb, ub = bounds.table_bounds(network, table)
+        bounds.close_unexpressed(network, lb, ub)
+        ub[store] = ub[store] if with_store else 0.0
+        bounds.close_blocked(network.S, lb, ub)
+        lb[vldl] = target["mean"]["MAR09049"]
+        value = bounds.nearest(network.S, lb, ub, columns, target["mean"].to_numpy(), target["sd"].to_numpy())
+        return ((value - target["mean"]) / target["sd"]).abs()
+
+    assert scores(True).max() < 1 < 3 < scores(False)["MAR09033"]
+
+
 @pytest.mark.skipif(not (raw_dir() / "HepG2_exchange").exists(), reason="the HepG2 rates are not on disk")
 @has_model
 @pytest.mark.data

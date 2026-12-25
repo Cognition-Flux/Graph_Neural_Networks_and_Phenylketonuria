@@ -50,7 +50,9 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] L7 second curation pass (12 minutes of 45): 84 rows and one bound with `since=v1`. 12 of 17 inborn errors now lose a measured
       function (PC and HMGCS2 are new), with 0 of 9 impossible conversions, 57 of 57 and 265 of 265 functions, and a healthy liver
       that loses nothing. Average person at v1: dimension 2,721, 1,780 blocked, room 0.184 healthy, 0.175 mild, 0.162 PKU.
-- [ ] L8 liver fat store as a second source of VLDL
+- [x] L8 liver fat store: with VLDL held at its measured mean (0.054 mmol TAG/min), every other measured flux of the healthy liver stays
+      within 1 sd (O2 0.94, NEFA 0.83); without the store NEFA had to move 3.8 sd and O2 1.6. The nearest set of values, a compromise
+      over all 23 fluxes, puts VLDL at -0.86, -0.88 and -0.90 sd (it was -1.27, -1.28 and -1.29).
 - [ ] L9 instance `v1` on disk, with every case of `config/human_gem_campaign.yaml`
 
 ## Next step
@@ -92,7 +94,14 @@ conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s w
   PPi and the acyl-CoAs, those left open are folates (SLC25A32 exists), nucleotides (SLC25A33, SLC25A36), putrescine and a lipid
   pool, all under 0.011 mmol/gDW/h. MAR04665 (8e-5), MAR04095 and MAR03971 stay: a real side reaction, a hydrolysis and an exchange
   without net charge.
+- L8: `LIV_VSTORE` (v1 only) makes VLDL fat from stored fat for one ATP -> AMP + PPi, one fatty acid split off and put back (at least 70 %
+  of VLDL fat comes through lipolysis of stored fat, PMID 1599431). The store is not a compound of the model, so the reaction does not
+  balance carbon. The total `LIV_VNET` >= 0 keeps it below the fat that leaves in VLDL: it cannot be fuel.
+- L8, share of the store: people take 77.2 +- 14.0 % of fasting VLDL fat from plasma NEFA (PMID 16449340). A cap of 51 % on the store (2 sd)
+  leaves the mean VLDL 2.3 sd of NEFA away, so the only cap is the VLDL itself. The sources come from different people and do not agree.
 
 ## Open problems
 
-None yet.
+- VLDL stays 0.9 sd under its mean in the average person. The rest of the gap is the cholesterol and phospholipid of the particle: with 10
+  times the cholesterol uptake of the table the gap falls to 0.2 sd. Human-GEM fixes 10,385 TAG per particle, so 0.054 mmol TAG/min asks for
+  about 4 g of apoB-100 a day. A source for the cholesterol that returns to the liver in lipoproteins would settle it.
