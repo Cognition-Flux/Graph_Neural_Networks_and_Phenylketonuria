@@ -22,7 +22,8 @@ from .model import STAGES, TAG_PER_VLDL
 
 BOUNDS = CONFIG_DIR / "liver_fasting_bounds.csv"
 CONDITIONS = {"healthy": ("all", "healthy"), "mild": ("all", "mild"), "pku": ("all", "pku"),
-              "altpku": ("all", "pku", "altpku")}  # rows of the table that apply, the later ones win
+              "altpku": ("all", "pku", "altpku"),
+              "ceiling": ("ceiling",)}  # rows of the table that apply, the later ones win
 
 BODY_KG = 70.0
 DRY_SHARE = 0.27  # 1 - 0.734 of water (PMC2661039)
@@ -53,7 +54,8 @@ REACH = 2.0  # a virtual person stays within 2 sd of every mean
 def read_bounds(condition: str, stage: str = "v1") -> pd.DataFrame:
     """Rows of the table for a condition, indexed by reaction, with min, max, mean, sd as fluxes in mmol/gDW/h.
 
-    Uptake through an exchange is negative there; an empty min or max keeps the bound of the model.
+    Uptake through an exchange is negative there. An empty min or max keeps the bound of the model in a reaction, and
+    closes that side of an exchange (`table_bounds`).
     """
     table = pd.read_csv(BOUNDS)
     order = CONDITIONS[condition]
@@ -162,6 +164,23 @@ def person_scores(person: int, stage: str = "v1") -> dict[str, float]:
     return {r: float(np.clip(rng.normal(), -REACH, REACH)) for r in names}
 
 
+def without_measurement(table: pd.DataFrame, skip: Iterable[str], stage: str = "v1") -> pd.DataFrame:
+    """The table without what was measured of some fluxes: neither mean nor range.
+
+    An uptake keeps the ceiling of the rows `ceiling`, all that the blood brings. The other fluxes keep only their
+    direction and CAP, because nothing physical limits them but the balances.
+    """
+    skip = list(skip)
+    if strange := set(skip) - set(_measured(table).index):
+        raise ValueError(f"not measured: {sorted(strange)}")
+    table, ceiling = table.copy(), read_bounds("ceiling", stage)
+    for rid in skip:
+        uptake = table.at[rid, "positive"] == "uptake"
+        table.loc[rid, ["min", "max"]] = ceiling.loc[rid, ["min", "max"]].to_numpy(dtype=float) if uptake else (0.0, CAP)
+        table.loc[rid, ["mean", "sd"]] = np.nan
+    return table
+
+
 def _measured(table: pd.DataFrame) -> pd.DataFrame:
     return table[table["mean"].notna()]
 
@@ -170,10 +189,7 @@ def person_bounds(network: Network, condition: str, person: int | None = None, w
                   skip: Iterable[str] = (), stage: str = "v1") -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
     """(lb, ub, info). person None is the average person; k draws every measured flux with default_rng([k, 7]).
     skip: measured fluxes that keep only their physical ceiling. info: dimension, closed_by_genes, blocked, inputs."""
-    table = read_bounds(condition, stage)
-    skip = set(skip)
-    if skip:
-        raise NotImplementedError("physical ceilings")
+    table = without_measurement(read_bounds(condition, stage), skip, stage)
     lb, ub = table_bounds(network, table)
     closed_by_genes = close_unexpressed(network, lb, ub) if genes else 0
     dimension, blocked = close_blocked(network.S, lb, ub)

@@ -110,3 +110,11 @@ MAR09391,phenylacetylglutamine,pku,release,0,10.4,,,"plasma uM, 25 % of flow",,j
 MAR09010,4-hydroxyphenylpyruvate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
 MAR10184,4-hydroxyphenyllactate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
 MAR06285,adipoyl-CoA oxidation (last step of omega-oxidation),all,forward,0,0.0153,,,mmol/min,,judgement,"At most 14 % of the NEFA uptake (0.109 mmol/min): omega-oxidation takes 5-10 %, and starvation raises it by 40 %, PMC3675900. Without it, fat became succinyl-CoA and PC was not needed",v1
+MAR08539,PAH,altpku,forward,0.0481,3.4,1.8,0.8,umol/kg/h,,measured,"Classic PKU, whole body 4.8 +- 2.2 umol/kg/h PMID 2365821 x 0.37, the share of the liver; lower end as in the other study",v1
+MAR09048,O2,ceiling,uptake,0,8800,,,"plasma uM, all of flow",,judgement,"Arterial blood carries about 8.8 mmol O2 per L: 150 g/L of haemoglobin x 1.34 mL/g x 0.98 / 22.4 mL/mmol (textbook arithmetic, no measurement)",v1
+MAR09135,L-lactate,ceiling,uptake,0,1489.4,,,"plasma uM, all of flow",,judgement,Plasma 1489 +- 371 uM: Psychogios 2011 PMC3040193,v1
+MAR09061,alanine,ceiling,uptake,0,427.2,,,"plasma uM, all of flow",,judgement,Plasma 427 +- 84 uM: Psychogios 2011 PMC3040193,v1
+MAR09085,glycerol,ceiling,uptake,0,431.6,,,"plasma uM, all of flow",,judgement,"Plasma 432 +- 100 uM by NMR, the highest of the three values of Psychogios 2011 PMC3040193",v1
+MAR09033,NEFA blood pool,ceiling,uptake,0,600,,,"plasma uM, all of flow",,judgement,"About 600 uM of NEFA in fasting plasma: usual textbook value, not taken from a paper of this project",v1
+MAR09043,phenylalanine,ceiling,uptake,0,78.1,,,"plasma uM, all of flow",,judgement,Plasma 78 +- 21 uM: Psychogios 2011 PMC3040193,v1
+MAR09064,tyrosine,ceiling,uptake,0,54.5,,,"plasma uM, all of flow",,judgement,Plasma 55 +- 10 uM: Psychogios 2011 PMC3040193,v1

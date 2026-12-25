@@ -1,4 +1,4 @@
-"""The liver instance: tables, exact algebra, corrections, functions, inborn errors, HepG2 and the frozen v0."""
+"""The liver instance: tables, exact algebra, corrections, functions, inborn errors, HepG2 and the frozen v0 and v1."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pku_wbm.paths import raw_dir
 CONDITIONS = ("healthy", "mild", "pku")
 has_model = pytest.mark.skipif(not (raw_dir() / "Human-GEM-2.2.0").exists(), reason="Human-GEM 2.2.0 is not on disk")
 has_v0 = pytest.mark.skipif(not (campaign_io.instance_dir("v0") / "INSTANCE.json").exists(), reason="no instance v0")
+has_v1 = pytest.mark.skipif(not (campaign_io.instance_dir("v1") / "INSTANCE.json").exists(), reason="no instance v1")
 
 
 # ---------------------------------------------------------------- tables
@@ -49,6 +50,21 @@ def test_measured_fluxes_lie_in_their_range(condition, measured):
     known = table[table["mean"].notna()]
     assert len(known) == measured and (known["sd"] > 0).all()
     assert (known["mean"] >= known["min"]).all() and (known["mean"] <= known["max"]).all()
+
+
+def test_a_flux_left_out_is_free_up_to_its_ceiling():
+    table = bounds.read_bounds("healthy", "v1")
+    measured = table.index[table["mean"].notna()]
+    assert len(measured) == 23
+    for rid in measured:
+        row, old = bounds.without_measurement(table, [rid]).loc[rid], table.loc[rid]
+        assert np.isnan(row["mean"]) and np.isnan(row["sd"])
+        if old["positive"] == "uptake":
+            assert -1.0e3 < row["min"] < old["min"] and row["max"] == 0  # more than was measured, and not without end
+        else:
+            assert row["min"] == 0 and row["max"] == bounds.CAP
+    with pytest.raises(ValueError, match="not measured"):
+        bounds.without_measurement(table, ["MAR09083"])
 
 
 def test_units_of_the_table():
@@ -284,3 +300,45 @@ def test_v0_can_be_rebuilt():
     for name, (lb, ub) in limits.items():
         case = campaign_io.load_case("v0", name)
         assert np.allclose(lb, case.lb, rtol=1e-6, atol=1e-11) and np.allclose(ub, case.ub, rtol=1e-6, atol=1e-11)
+
+
+@has_v1
+@pytest.mark.data
+def test_v1_holds_every_case_of_the_campaign():
+    from pku_wbm import campaign
+
+    cases, inputs = campaign_io.load_cases("v1").set_index("case"), campaign_io.load_inputs("v1")
+    named = {name for group in campaign.load_config()["sampling"]["groups"].values()
+             for pattern in (group["cases"] if isinstance(group["cases"], list) else [group["cases"]])
+             for name in campaign.expand(pattern) if "*" not in name}
+    left_out = {c for c in cases.index if c.startswith("loo_")}
+    assert set(cases.index) == named | left_out and len(named) == 53 and len(left_out) == 23
+    assert cases["room"].min() > 0.05
+    ours = cases[(cases["network"] == "liver22") & ~cases.index.str.startswith("nogenes")]
+    assert set(ours["dimension"]) == {2722} and set(ours["closed_by_genes"]) == {421}
+    listed = inputs.groupby("case")["reaction"].agg(set)
+    assert set(listed.index) == set(cases.index)
+    for case in left_out:  # every measured flux but the one to predict
+        assert listed["avg_healthy"] - listed[case] == {case.removeprefix("loo_")}
+
+
+@has_v1
+@pytest.mark.data
+def test_v1_leaves_the_predicted_flux_free():
+    healthy = campaign_io.load_case("v1", "avg_healthy")
+    for case in (c for c in campaign_io.load_cases("v1")["case"] if c.startswith("loo_")):
+        body, j = campaign_io.load_case("v1", case), healthy.network.index[case.removeprefix("loo_")]
+        assert body.lb[j] <= healthy.lb[j] and body.ub[j] >= healthy.ub[j]
+        assert body.ub[j] - body.lb[j] > 5 * (healthy.ub[j] - healthy.lb[j])
+
+
+@has_v1
+@pytest.mark.data
+@pytest.mark.parametrize("names", [("avg_pku", "p11_healthy"), ("hepg2_pku",), ("gem211_healthy", "loo_MAR09034")])
+def test_v1_can_be_rebuilt(names):
+    nets, wanted = build.networks("v1"), {spec.case: spec for spec in build.specs("v1")}
+    for name in names:
+        lb, ub, row, _ = build._bounds(nets, "v1", wanted[name])
+        frozen = campaign_io.load_case("v1", name)
+        assert abs(frozen.S - nets[row["network"]].S).max() == 0
+        assert np.allclose(lb, frozen.lb, rtol=1e-6, atol=1e-11) and np.allclose(ub, frozen.ub, rtol=1e-6, atol=1e-11)
