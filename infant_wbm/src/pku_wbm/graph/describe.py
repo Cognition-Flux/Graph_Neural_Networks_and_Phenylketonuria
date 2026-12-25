@@ -336,7 +336,7 @@ def build(folder: Path, log: Callable[[str], None] = print) -> None:
         part = folder / f"part-{name}.parquet"
         tables[name].to_parquet(part, index=False, compression="zstd")
         io.publish(part, folder / f"{name}.parquet")
-    counts = count(tables)
+    counts = dict(count(tables), asked=dict(Rhea=D.rhea_store().date(), MetaNetX=D.metanetx_store("compounds").date(), Reactome=D.reactome_store().date()))
     io.write_json(folder / "DONE.json", dict(counts, sha256={f"{n}.parquet": io.sha256(folder / f"{n}.parquet") for n in TABLES}))
     log(json.dumps(counts, ensure_ascii=False))
 
@@ -347,5 +347,6 @@ def load_part(folder: Path) -> Any:
     if not (folder / "DONE.json").exists():
         return None
     table = {name: pd.read_parquet(folder / f"{name}.parquet") for name in TABLES}
+    asked = "; ".join(f"{k} asked on {v}" for k, v in json.loads((folder / "DONE.json").read_text(encoding="utf-8"))["asked"].items())
     return Part("describe", nodes=[(k, table[k]) for k in ("compound", "reaction", "gene")], tables={k: table[k] for k in TABLES[3:]},
-                as_table=("chebi_stars", "summary_public"), note=f"{table['reaction']['description'].notna().sum()} reactions with text")
+                as_table=("chebi_stars", "summary_public"), note=f"{table['reaction']['description'].notna().sum()} reactions with text; {asked}")

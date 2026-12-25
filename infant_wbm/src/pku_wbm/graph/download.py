@@ -116,6 +116,11 @@ class Store:
         for path in sorted(self.folder.glob(f"{self.name}_[0-9]*.json.gz")):
             yield json.loads(gzip.decompress(path.read_bytes()))
 
+    def date(self) -> str:
+        """Day, or first and last day, on which the source answered."""
+        days = sorted({r["date"][:10] for r in self.records()})
+        return " to ".join(dict.fromkeys((days[0], days[-1]))) if days else "never"
+
     def records(self) -> list[dict[str, Any]]:
         return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(self.folder.glob(f"{self.name}_[0-9]*.json"))]
 
