@@ -32,7 +32,8 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Done
 
-- [ ] S1 `polytope.py`
+- [x] S1 `polytope.py`: dimensions 24, 582, 2,758 (twice), 4,207, 4,624 and 4,563, all proved in rational arithmetic; 24 tests pass.
+      The liver takes 2.5 s with one thread (programs 0.6, elimination 1.4, proof 0.6)
 - [ ] S2 `_sweeps.cpp`, `sparse_chr.py`
 - [ ] S3 `loops.py`
 - [ ] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **Phase 3 waits for S1 to S4: do them first and fast**
@@ -43,11 +44,14 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Next step
 
-The first task that is not ticked.
+S2: `_sweeps.cpp` and `sparse_chr.py`, on `polytope.Problem`.
 
 ## Decisions
 
-None yet.
+- `polytope.prepare` returns a `Problem`; its `basis` is centred at the interior point, and the sampler asks for others with
+  `problem.recentred(point)`. The proof runs once, in `prepare`: a later basis changes the centre, not the theorem.
+- Numba functions use `cache=True` and are compiled at the first call, never during an import.
+- Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
 
