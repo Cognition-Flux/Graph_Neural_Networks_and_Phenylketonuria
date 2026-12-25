@@ -257,9 +257,9 @@ class Numbers:
         t = self.saved("prediction_left_out")
         if t is None or not (t["state"] == "done").all():
             return ""
-        return table(["Flux left out", "Published mean ± SD, µmol/gDW/h", "Sampled median (5–95 %)", "Median off by, SD", "Range / mean"], [
-            [f"{x['name']} ({x['reaction']})", f"{num(1000 * x['measured'])} ± {num(1000 * x['measured_sd'], 2)}", f"{num(1000 * x['median'])} ({num(1000 * x['q05'])} to {num(1000 * x['q95'])})", f"{x['z']:+.1f}",
-             num(x["interval_over_measured"], 2)] for _, x in t.sort_values("interval_over_measured").iterrows()])
+        plain = pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv").drop_duplicates("reaction").set_index("reaction")["name"]
+        return table(["Flux left out", "Published mean ± SD, µmol/gDW/h", "Sampled median (5–95 %)", "Median off by, SD"], [
+            [f"{plain.get(x['reaction'], x['name'])} ({x['reaction']})", f"{num(1000 * x['measured'])} ± {num(1000 * x['measured_sd'], 2)}", f"{num(1000 * x['median'])} ({num(1000 * x['q05'])} to {num(1000 * x['q95'])})", f"{x['z']:+.1f}"] for _, x in t.sort_values("z", key=np.abs).iterrows()])
 
     def inborn_text(self) -> str:
         t = self.saved("inborn_errors")

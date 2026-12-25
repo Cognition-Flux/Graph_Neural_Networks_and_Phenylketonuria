@@ -174,31 +174,31 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. 22 react
 
 **So the sampler does not predict what nobody measured.** The measured values are possible in the model, because the main runs hold them. But the uniform law puts a flux where the body of states has most room, not where a liver keeps it. The narrow ranges show how the draws concentrate in thousands of dimensions; they are neither the range of what is possible nor an error bar. A flux is as good as the measurements that tie it: tyrosine breakdown is tied by the balance of two inputs, while a flux far from every input shows only what the bounds allow.
 
-| Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD | Range / mean |
-| --- | --- | --- | --- | --- |
-| gluconeogenesis = glucose output - glycogen used (LIV_GNG) | 63.7 ± 5.9 | 32.9 (32.9 to 33.0) | -5.2 | 0.0021 |
-| total ketone output (LIV_KB) | 37.0 ± 7.4 | 18.1 (18.1 to 18.2) | -2.6 | 0.0030 |
-| Exchange of VLDL (MAR09049) | 0.000770 ± 0.00050 | 0.000137 (0.000136 to 0.000138) | -1.3 | 0.0035 |
-| Pyruvate:carbon-dioxide ligase (ADP-forming) (MAR04143) | 133 ± 24 | 101 (101 to 101) | -1.3 | 0.0053 |
-| Exchange of albumin (MAR09730) | 0.0149 ± 0.0030 | 0.0170 (0.0169 to 0.0170) | +0.7 | 0.0059 |
-| Exchange of O2 (MAR09048) | -296 ± 44 | -411 (-411 to -410) | -2.6 | 0.0059 |
-| Exchange of phenylalanine (MAR09043) | -1.41 ± 0.18 | -1.29 (-1.30 to -1.28) | +0.7 | 0.012 |
-| acetyl-CoA:oxaloacetate C-acetyltransferase (thioester-hydrolysing) (MAR04145) | 95.6 ± 8.9 | 54.7 (53.9 to 55.6) | -4.6 | 0.018 |
-| Exchange of urea (MAR09438) | 41.8 ± 3.3 | 0.498 (0.135 to 1.21) | -12.6 | 0.026 |
-| Exchange of tyrosine (MAR09064) | -2.12 ± 0.19 | -0.0268 (-0.0607 to -0.00556) | +10.9 | 0.026 |
-| Exchange of glycerol (MAR09085) | -11.9 ± 4.4 | -95.8 (-95.9 to -95.6) | -18.9 | 0.027 |
-| total amino acid uptake (LIV_AA) | 34.2 ± 6.5 | 66.1 (65.6 to 66.9) | +4.9 | 0.037 |
-| Exchange of fibrinogen (MAR04117) | 0.000549 ± 0.000069 | 0.00121 (0.00121 to 0.00123) | +9.7 | 0.041 |
-| L-phenylalanine,tetrahydrobiopterin:oxygen oxidoreductase(4-hydroxylating) (MAR08539) | 0.444 ± 0.10 | 0.544 (0.537 to 0.556) | +1.0 | 0.042 |
-| Exchange of alanine (MAR09061) | -18.7 ± 1.0 | -0.195 (-0.817 to -0.0143) | +17.8 | 0.043 |
-| Exchange of NEFA blood pool in (MAR09033) | -16.1 ± 8.9 | -21.7 (-22.4 to -21.3) | -0.6 | 0.071 |
-| Exchange of apoA1 (MAR04110) | 0.00286 ± 0.00059 | 0.0105 (0.0104 to 0.0107) | +13.1 | 0.080 |
-| Exchange of antitrypsin (MAR04104) | 0.00237 ± 0.00049 | 0.00532 (0.00513 to 0.00539) | +6.0 | 0.11 |
-| Exchange of L-lactate (MAR09135) | -59.1 ± 7.3 | -240 (-244 to -236) | -24.9 | 0.14 |
-| Exchange of [apotransferin] (MAR04140) | 0.000672 ± 0.000065 | 0.00297 (0.00292 to 0.00303) | +35.5 | 0.16 |
-| L-Phenylalanine:2-oxoglutarate aminotransferase (MAR06725) | 0.112 ± 0.056 | 0.218 (0.204 to 0.234) | +1.9 | 0.26 |
-| Exchange of glucose (MAR09034) | 108 ± 12 | 115 (95.0 to 135) | +0.6 | 0.37 |
-| Exchange of (R)-3-hydroxybutanoate (MAR09134) | 18.5 ± 4.4 | 7.57 (3.31 to 22.2) | -2.5 | 1.0 |
+| Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD |
+| --- | --- | --- | --- |
+| glucose (MAR09034) | 108 ± 12 | 115 (95.0 to 135) | +0.6 |
+| NEFA blood pool (MAR09033) | -16.1 ± 8.9 | -21.7 (-22.4 to -21.3) | -0.6 |
+| phenylalanine (MAR09043) | -1.41 ± 0.18 | -1.29 (-1.30 to -1.28) | +0.7 |
+| albumin (MAR09730) | 0.0149 ± 0.0030 | 0.0170 (0.0169 to 0.0170) | +0.7 |
+| PAH (MAR08539) | 0.444 ± 0.10 | 0.544 (0.537 to 0.556) | +1.0 |
+| VLDL (MAR09049) | 0.000770 ± 0.00050 | 0.000137 (0.000136 to 0.000138) | -1.3 |
+| pyruvate carboxylase (MAR04143) | 133 ± 24 | 101 (101 to 101) | -1.3 |
+| phenylalanine transamination (MAR06725) | 0.112 ± 0.056 | 0.218 (0.204 to 0.234) | +1.9 |
+| (R)-3-hydroxybutanoate (MAR09134) | 18.5 ± 4.4 | 7.57 (3.31 to 22.2) | -2.5 |
+| ketone bodies, total (LIV_KB) | 37.0 ± 7.4 | 18.1 (18.1 to 18.2) | -2.6 |
+| O2 (MAR09048) | -296 ± 44 | -411 (-411 to -410) | -2.6 |
+| citrate synthase (MAR04145) | 95.6 ± 8.9 | 54.7 (53.9 to 55.6) | -4.6 |
+| amino acids, total (LIV_AA) | 34.2 ± 6.5 | 66.1 (65.6 to 66.9) | +4.9 |
+| gluconeogenesis, total (LIV_GNG) | 63.7 ± 5.9 | 32.9 (32.9 to 33.0) | -5.2 |
+| antitrypsin (MAR04104) | 0.00237 ± 0.00049 | 0.00532 (0.00513 to 0.00539) | +6.0 |
+| fibrinogen (MAR04117) | 0.000549 ± 0.000069 | 0.00121 (0.00121 to 0.00123) | +9.7 |
+| tyrosine (MAR09064) | -2.12 ± 0.19 | -0.0268 (-0.0607 to -0.00556) | +10.9 |
+| urea (MAR09438) | 41.8 ± 3.3 | 0.498 (0.135 to 1.21) | -12.6 |
+| apoA-I (MAR04110) | 0.00286 ± 0.00059 | 0.0105 (0.0104 to 0.0107) | +13.1 |
+| alanine (MAR09061) | -18.7 ± 1.0 | -0.195 (-0.817 to -0.0143) | +17.8 |
+| glycerol (MAR09085) | -11.9 ± 4.4 | -95.8 (-95.9 to -95.6) | -18.9 |
+| L-lactate (MAR09135) | -59.1 ± 7.3 | -240 (-244 to -236) | -24.9 |
+| transferrin (MAR04140) | 0.000672 ± 0.000065 | 0.00297 (0.00292 to 0.00303) | +35.5 |
 
 ![Measured fluxes against sampling without them](../docs/figures/human_gem_sampling_left_out.png)
 

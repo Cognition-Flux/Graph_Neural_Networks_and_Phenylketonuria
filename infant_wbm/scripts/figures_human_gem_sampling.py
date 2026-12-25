@@ -124,10 +124,14 @@ def left_out(table: pd.DataFrame) -> Path:
     ax.scatter(t["mid"], y, s=36, color=ORANGE, edgecolor=SURFACE, linewidth=1.2, zorder=3, label="Sampled without that measurement: median, 5 to 95 %")
     ax.axvline(1, color=INK2, lw=1.5, ls=(0, (4, 2.7)), zorder=1)
     ax.set_xscale("symlog", linthresh=2, linscale=1.2)
-    ax.set_yticks(y, [f"{str(n).replace('Exchange of ', '')[:44]}  {r}" for n, r in zip(t["name"], t["reaction"])], fontsize=7)
-    ax.set_xlabel("Flux relative to the measured mean (1: equal; linear up to 2, then logarithmic)")
+    plain = pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv").drop_duplicates("reaction").set_index("reaction")["name"]
+    ax.set_yticks(y, [f"{plain.get(r, n)}  {r}" for n, r in zip(t["name"], t["reaction"])], fontsize=7)
+    ax.set_xticks([0, .5, 1, 1.5, 2, 4, 8])
+    ax.minorticks_off()
+    ax.set_xlabel("Flux divided by the measured mean (linear up to 2, then logarithmic)")
     ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1), ncols=2, fontsize=7.5)
+    ax.set_ylim(-.8, len(t) - .2)
+    fig.legend(loc="outside upper center", ncols=2, fontsize=7.5)
     return keep(fig, "left_out")
 
 
