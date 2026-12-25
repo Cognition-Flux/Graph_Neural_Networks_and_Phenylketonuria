@@ -69,7 +69,7 @@ from the records of the planning session, which ended before it wrote anything t
 | Group | done | running | failed | stale | to do |
 |---|---|---|---|---|---|
 | average | 9 | 0 | 0 | 0 | 0 |
-| people | 22 | 4 | 0 | 0 | 14 |
+| people | 33 | 4 | 0 | 0 | 3 |
 | hepg2 | 0 | 0 | 0 | 0 | 2 |
 | sensitivity | 0 | 0 | 0 | 0 | 9 |
 | prediction | 0 | 0 | 0 | 0 | 23 |
