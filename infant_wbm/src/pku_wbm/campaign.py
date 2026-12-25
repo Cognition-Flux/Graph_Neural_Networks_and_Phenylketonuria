@@ -398,5 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+if __name__ == "__main__":  # run the imported module: units raise its CheckFailed, not the one of __main__
+    from pku_wbm import campaign
+
+    sys.exit(campaign.main())

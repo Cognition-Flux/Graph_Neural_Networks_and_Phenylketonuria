@@ -257,6 +257,11 @@ class Numbers:
         return PENDING if self.saved("sensitivity") is None else ("Each variant changes one choice and is compared with the matching average run. The columns give the mean flux in µmol/gDW/h, and "
                                                                   "the share of reactions whose mean moves by more than half of its spread between draws.")
 
+    def split_table(self) -> str:
+        t = self.saved("phenyl_acid_split")
+        return "" if t is None else table(["Corrections taken back", "Reactions", "Phenylpyruvate", "Phenyllactate", "Sum"], [
+            [x["taken_back"], x["reactions"], num(x["phenylpyruvate"], 2), num(x["phenyllactate"], 2), num(x["total"])] for _, x in t.iterrows()])
+
     def sensitivity_table(self) -> str:
         t = self.saved("sensitivity")
         if t is None:
@@ -288,11 +293,13 @@ class Numbers:
     def learning_text(self) -> str:
         c, f, out = self.saved("classifier"), self.saved("flux_completion"), []
         if c is not None:
-            x = c.set_index("reactions_used").loc["without the inputs"]
             strict = c.iloc[-1]
-            out.append(f"**Draws are not people.** Telling PKU from healthy is trivial with the flux of PAH, which is an input. Without the inputs, a linear classifier is right in {100 * x['accuracy_by_draw']:.0f} % of the draws "
-                       f"when draws are split at random and in {100 * x['accuracy_by_person']:.0f} % for people it has not seen. Without the fluxes that the inputs explain either, the figures are {100 * strict['accuracy_by_draw']:.0f} % "
-                       f"and {100 * strict['accuracy_by_person']:.0f} %. Always split by person; the graph carries the split.")
+            out.append("**Draws are not people.** A linear classifier tells PKU from healthy. The share of right answers depends on which fluxes it sees and on how the data are split:\n\n" + table(
+                ["Fluxes it sees", "Number", "Draws split at random", "People it has not seen", "Worst fifth of the people"],
+                [[x["reactions_used"].replace("R2 >= ", "R² ≥ "), f"{x['n']:,}", *(f"{100 * x[k]:.0f} %" for k in ("accuracy_by_draw", "accuracy_by_person", "worst_fold"))] for _, x in c.iterrows()])
+                + f"\n\nPAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, "
+                f"{strict['n']:,} fluxes are left and {100 * strict['accuracy_by_person']:.0f} % of the answers are right for unseen people (50 % is chance), against {100 * strict['accuracy_by_draw']:.0f} % when draws of the same "
+                "person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.")
         if f is not None:
             g = f[~f["shuffled_edges"]].groupby("hidden")[["least squares", "network", "network + balance"]].mean()
             out.append("**A small graph network does not replace algebra.** With hidden fluxes to fill in for unseen people, the mean squared error (1 is about the error of answering the mean) is:\n\n" + table(

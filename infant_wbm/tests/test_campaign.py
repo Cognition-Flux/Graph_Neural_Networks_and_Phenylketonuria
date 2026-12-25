@@ -125,6 +125,18 @@ def test_errors_are_tried_three_times_and_checks_once(toy):
     assert C.work(cfg, "toy", 3, log=log.append) == 0 and len(log) == 12  # nothing new was started: 4 + 1 + 1 tries, two lines each
 
 
+def test_a_failed_check_is_final_with_python_m(toy, tmp_path):
+    """`python -m pku_wbm.campaign` holds the module twice; the exception of a unit must still be recognised."""
+    _, cfg, path = toy
+    cfg["toy"]["units"] = [{"id": "u0", "params": {"seed": 0, "fail": True}}]
+    cfg["kinds"]["toy"]["code"] = [os.path.relpath(tmp_path / "toy_units.py", ROOT)]
+    path.write_text(yaml.safe_dump(cfg))
+    r = subprocess.run([sys.executable, "-m", "pku_wbm.campaign", "--config", str(path), "work", "--kind", "toy"], capture_output=True, text=True)
+    found = json.loads((folder(0) / "FAILED.json").read_text())
+    assert found["failed"] == ["rhat"] and found["checks"] == {"rhat_max": 1.2}, r.stdout + r.stderr
+    assert json.loads((folder(0) / "attempts.json").read_text())["count"] == 1
+
+
 def test_changes_make_a_unit_stale(toy):
     tmp, cfg, path = toy
     assert C.work(cfg, "toy", 3, log=lambda s: None) == 0

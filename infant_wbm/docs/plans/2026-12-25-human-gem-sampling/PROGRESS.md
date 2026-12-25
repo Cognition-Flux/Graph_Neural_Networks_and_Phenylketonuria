@@ -53,6 +53,9 @@ repository.
 
 - 2026-12-25: phase 4 waits. The sampler lane found that sums over many fluxes mixed far more slowly than single fluxes (R-hat up to 1.015 against 1.006), because every sweep took the directions in the same order. Now the order is random in every sweep and a new check, `collective`, watches such sums. The two runs of phase 3 are repeated with the new code.
 
+- 2026-12-25: run `p10_pku_s1` failed the check `loops_solved`, the limit of the loop removal that the sampler lane had found on iJO1366. The fix changes the signed code, so all 82 runs are repeated with it.
+- 2026-12-25: with `python -m`, the campaign took a failed check for an error and tried it again. Fixed, with a test.
+
 ## Runs
 
 | Group | done | running | failed | stale | to do |

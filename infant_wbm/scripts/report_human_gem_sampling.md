@@ -91,7 +91,9 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ sensitivity_table() }}
 
-**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. The second pass of curation was enough to turn it round (last rows of the table). Use the sum.
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. The second pass of curation was enough to turn it round (last rows of the table). Use the sum. The next table takes the corrections of that pass back, one group at a time, in the average PKU liver (mean output, µmol/gDW/h).
+
+{{ split_table() }}
 
 ## 9. The graph
 
