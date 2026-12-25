@@ -99,7 +99,7 @@ class ResultsGraph:
 class FluxRun:
     """The draws of a run, read from disk as they are asked for. mmol per gram of dry liver and hour, loops removed.
 
-    DataLoader(run, batch_size=32, shuffle=True, collate_fn=torch.stack) gives draws x reactions. Reactions outside `rows` are
+    DataLoader(run, batch_size=32, shuffle=True, collate_fn=run.collate) gives draws x reactions. Reactions outside `rows` are
     exactly 0. Draw i belongs to chain i % 64 and is its step i // 64. `uniform` are the uniform draws of the reactions
     `uniform_rows`, before loops were removed."""
 
@@ -137,6 +137,11 @@ class FluxRun:
 
     def __getitem__(self, draw: int) -> Any:
         return self.__getitems__([draw])[0]
+
+    @staticmethod
+    def collate(batch: Any) -> Any:
+        """The batch is already one tensor."""
+        return batch
 
 
 def balance(num: dict[str, np.ndarray], rows: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

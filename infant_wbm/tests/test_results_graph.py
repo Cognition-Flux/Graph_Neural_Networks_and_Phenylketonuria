@@ -365,7 +365,7 @@ def test_draws_as_graphs(graph):
     assert batch.num_graphs == 3 and batch["reaction"].flux.shape == (3 * 12683,)
     many = data.gather([0, 700, 3])
     assert torch.equal(many["flux"][1], data[700]["reaction"].flux) and many["y"].tolist() == [0, 1, 0]
-    assert next(iter(Plain(runs[0], batch_size=32, collate_fn=torch.stack))).shape == (32, 12683)
+    assert next(iter(Plain(runs[0], batch_size=32, collate_fn=runs[0].collate))).shape == (32, 12683)
     index, weight = hyperedges(graph.num)
     flow = torch.zeros(8349).index_add_(0, index[0], weight * runs[0][7][index[1]])
     assert float(flow.abs().max()) < 1e-5 and balance(graph.num, np.arange(12683), runs[0][7][:, None].numpy())[0].shape == (8353, 1)

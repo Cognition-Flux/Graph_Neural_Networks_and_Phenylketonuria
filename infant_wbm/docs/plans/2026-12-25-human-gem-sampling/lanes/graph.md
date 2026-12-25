@@ -37,10 +37,13 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 
 - [x] G2 `core.py`, `formula.py` (2026-12-25). 0 differences: 278,632 YAML lines (compared without quotes), the three annotation
       tables byte for byte, nine more tables cell by cell, 7,512 rules (6,029 minimal gene sets, 3,804,092 states). Builds in 2.7 s,
-      checks in 0.6 s. Also the 4,316 rows of the metabolic tasks and the 7,912 of the curation history. 10 tests, in both
-      environments
-- [ ] G7 `bundle.py`. **Phase 3 waits for G7 and G8**
-- [ ] G8 `pyg.py`
+      checks in 0.6 s. Also the 4,316 rows of the metabolic tasks and the 7,912 of the curation history
+- [ ] G7 `bundle.py`, `runs.py`, `schema.py`, `card.py`: **ready for phase 3** with the parts that are missing listed as absent
+      (table `part`). `proto` with its 2 runs: built and checked in 15 s, 14 checks pass, 4 wait for G3 to G5; largest |S v| 4e-7.
+      11 planted errors found; 5 more are written and wait for G3 to G5 (among them the two isomers). To close it: those 5
+- [ ] G8 `pyg.py`: **ready for phase 3**. A heterogeneous network trains, 3 layers carry the proteins to the reactions and 2 do not,
+      `NeighborLoader` works with `pyg-lib`, 128,000 draws per second with `gather` and 21,000 graphs per second one by one. To
+      close it: the 3D network, which waits for G3
 - [ ] G1 `download.py` and the downloads by identifier
 - [ ] G3 `compounds.py`
 - [ ] G4 `proteins.py`
@@ -48,15 +51,40 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [ ] G6 `describe.py`
 - [ ] G9 `tests/test_results_graph.py`
 
+## How to build it
+
+```bash
+poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance proto     # or v0, v1; ends with the checks
+poc/.venv/bin/python scripts/build_results_graph.py --part check --instance proto
+poc/.venv/bin/python -m pytest tests/test_results_graph.py
+```
+
+The graph goes to `results_dir()/human_gem_sampling/<instance>/graph/humangem-liver-pku-graph-<instance>/`, the report of the checks
+to `check.json` beside it. Every finished run of the instance enters, except the cases `loo_*` and those whose network is not
+Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files of draws whose run did not change.
+
 ## Next step
 
-G7: the layer of the instance and the runs (`runs.py`), then `bundle.py`.
+G1.
 
 ## Decisions
 
 - `stoich` is the signed entry of S from the start (`core.py`), not only in the bundle: with unsigned coefficients S v = 0 fails.
 - In Human-GEM, `Y` is the signal peptide of the GPI anchors, not yttrium: it is a group, like R and X, and has no mass.
 - The comparison of the rules uses the parser of Python for the reference, not `eval`.
+- Four modules more than the plan lists: `runs.py` (instance and runs), `schema.py` (data dictionary: role, unit, source, licence),
+  `card.py` (README, licences, Croissant). `load_bundle.py` of the bundle is a copy of `pyg.py`, which imports nothing of the project
+  and reads without PyTorch.
+- `is_input` marks the reactions of `inputs.parquet`; `is_input_run` says in which run. The coupled reactions are not marked.
+- Every attribute that depends on the runs (summaries, bounds of the run, `status_run`, `is_active`, `in_loop`, `is_input`) has the
+  role `target`; `ResultsGraph.inputs(type)` never lists them, and a check fails if one is marked as input.
+- `bound_change` explains every bound for the corrections and for the average person; the other cases carry only the arrays
+  `lb_run`, `ub_run` and `status_run`. With 58 runs the table would repeat the same 3,800 rows 50 times.
+- All the files of draws of a bundle have the same columns, `active_rows` (reactions that move in some draw of some run). The
+  uniform draws keep the reactions of each run, `uniform_rows`.
+- HepG2 has the split `none`: it is not a person. Its four totals are the sums of its fluxes, in float64.
+- Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
+- Metadata of the safetensors files go in one key, as JSON: with several keys the library writes them in random order.
 
 ## Open problems
 
