@@ -5,9 +5,12 @@ the first task that is not done.
 
 ## Now
 
-Phases 0 to 6 are done on instance `v2`, but for one step: closing the `hg-*` work spaces (6.4). The verification of section 10 of
-the plan passes: every fast, slow and data test, 18 of 18 checks of the graph, 83 of 83 runs with every check, and 153 finished
-units that agree with their SHA-256.
+The plan is finished: phases 0 to 6 are done on instance `v2`, and nothing is running. The verification of section 10 passes: every
+fast, slow and data test, 18 of 18 checks of the graph, 83 of 83 runs with every check, and 153 finished units that agree with
+their SHA-256.
+
+On disk, `v1/runs` and `v1/graph` (44 GB) are superseded and nothing reads them. Keep `v1/graph_parts` (compounds, proteins and
+energies, which the graph of `v2` uses), `v1/analysis` and `v0`, which the report reads.
 
 ## Tasks
 
@@ -38,7 +41,7 @@ units that agree with their SHA-256.
 | 6 | 6.2 independent review | done: 15 objections, 3 of them serious; answers in `lanes/review.md`. Its most serious one repeats phases 4 and 5 on instance `v2` |
 | 6 | 6.3 README, roadmap, progress | done |
 | 6 | 6.5 full specification in one file (added by the user) | done: `reports/Human-GEM liver graph - full specification.md`, written by `scripts/specification_human_gem.py`; its tables come from the data, and `--check` compares them. Two independent readers checked it; what they found is corrected, see `lanes/review.md` |
-| 6 | 6.4 close the work spaces | to do |
+| 6 | 6.4 close the work spaces | done: `hg-sampler`, `hg-graph`, `hg-liver` and `hg-runs` are closed; no process of the plan is left |
 
 ## Records outside git
 
