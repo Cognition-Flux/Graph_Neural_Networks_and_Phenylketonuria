@@ -312,10 +312,14 @@ class Specification(Numbers):
     def currency(self) -> str:
         return ", ".join(sorted(core.CURRENCY, key=str.lower))
 
-    def counts(self, node: str, column: str) -> str:
-        """The values of one column of a table and how often each occurs."""
-        x = self.rows_of(node)[column].value_counts()
-        return ", ".join(f"{plain(k)} {v:,}" for k, v in x.items())
+    def chains(self, entry: str) -> str:
+        """The chains of a measured structure with their number of residues."""
+        x = self.rows_of("experimental_structure")
+        return ", ".join(f"{r.chain} {r.residues}" for r in x[x["entry"] == entry].itertuples())
+
+    def how_many(self, table_name: str, column: str, value: Any) -> str:
+        """Rows of a table of the graph with this value in this column."""
+        return kb(int((self.rows_of(table_name)[column] == value).sum()))
 
     def patterns(self, name: str) -> str:
         """A table of SMARTS of graph/compounds.py, read from its source because the module needs RDKit."""
@@ -343,6 +347,49 @@ class Specification(Numbers):
         return cells(["Unit of the source", "Factor to mmol/gDW/h"], rows)
 
     # ---- results saved as tables
+    def residues(self) -> str:
+        """The codes of the amino acids in residue_aa."""
+        from pku_wbm.graph.proteins import RESIDUES
+
+        return ", ".join(f"{i} {r}" for i, r in enumerate(RESIDUES))
+
+    def ranges_table(self) -> str:
+        t = self.saved("ranges")
+        return cells(["Least and greatest value by linear programs", "Windows, SD", "Least, µmol/gDW/h", "Greatest"],
+                     [[plain(r.what), f"{r.window_sd:g}" if r.window_sd else "those of the run", short(1000 * r.low, 3), short(1000 * r.high, 3)] for r in t.itertuples()])
+
+    def scores_table(self) -> str:
+        """One row per flux with a mean, one column per person: (mean of the person - mean of the average person) / sd."""
+        x = self.inputs
+        base = x[x["case"] == "avg_healthy"].set_index("reaction")
+        who = [f"p{k:02d}" for k in range(20)]
+        score = {p: (x[x["case"] == f"{p}_healthy"].set_index("reaction")["mean"] - base["mean"]) / base["sd"] for p in who}
+        return cells(["Flux", *who], [[f"`{r}`", *(f"{score[p][r] + 0:.2f}" for p in who)] for r in base.index])
+
+    def expected_table(self) -> str:
+        """What another build must give: numbers that must be equal, then means with five standard errors of the difference of two runs."""
+        from report_human_gem_sampling import summary
+
+        t = self.tensors()
+        nodes = sum(int(self.tensor(k)[0]) for k in t if k.startswith("num_nodes/"))
+        edges = sum(v[1][1] for k, v in t.items() if k.endswith("/edge_index"))
+        c = lambda run: self.check(run)
+        dims = ", ".join(f"{c(r)['dimension']:,} ({n})" for n, r in (("liver", "avg_healthy_s1"), ("without gene rules", "nogenes_healthy_s1"), ("HepG2", "hepg2_healthy_s1"), ("release 2.1.1", "gem211_healthy_s1")))
+        loops = ", ".join(f"{c(r)['loop_reactions']:,} of dimension {c(r)['loop_dimension']:,} ({n})" for n, r in (("liver", "avg_healthy_s1"), ("without gene rules", "nogenes_healthy_s1"), ("HepG2", "hepg2_healthy_s1")))
+        equal = [["SHA-256 of the instance", f"`{self.instance()}`"], ["Nodes, edges", f"{nodes:,}, {edges:,}"], ["Reactions open in the average liver", "5,999"], ["Dimension d", dims],
+                 ["Reactions that can loop", loops], ["Reactions with some flux in some run of the graph", f"{t['node/reaction/is_active'][1][0] and int(self.tensor('node/reaction/is_active').sum()):,}"],
+                 ["Runs that pass every check", f"{len(self.done)} of {len(self.done)}"], ["Checks of the graph that pass", self.graph_check_count()]]
+        rows = []
+        for r, name in (("MAR08539", "PAH"), ("MAR06725", "transamination of phenylalanine"), ("MAR09064", "tyrosine exchange"), ("MAR09043", "phenylalanine exchange"), ("MAR06772", "tyrosine breakdown (HPD)"),
+                        ("MAR09048", "O₂ exchange"), ("MAR09034", "glucose exchange"), ("MAR09438", "urea exchange"), ("MAR06916", "ATP synthase"), ("MAR04145", "citrate synthase")):
+            row = [f"`{r}`", name]
+            for run in ("avg_healthy_s1", "avg_mild_s1", "avg_pku_s1"):
+                s = summary(self.V, run).loc[r]
+                row.append(f"{short(1000 * s['mean'], 4)} ± {short(5000 * s['sd'] * (2 / s['ess']) ** 0.5, 1)}")
+            rows.append(row)
+        return ("**Must be equal:**\n\n" + cells(["Quantity", "Value"], equal) + "\n\n**Mean fluxes of the average person,** in µmol/gDW/h, seed 1, with the tolerance for another run:\n\n"
+                + cells(["Reaction", "Flux", "Healthy", "Mild PKU", "Classic PKU"], rows))
+
     def saved_table(self, name: str, columns: dict[str, str], digits: int = 3, most: int | None = None) -> str:
         t = self.saved(name)
         t = t[list(columns)] if most is None else t[list(columns)].head(most)
@@ -373,7 +420,7 @@ def anchors(text: str) -> set[str]:
 
 def render(version: str, only: str | None = None) -> str:
     spec = Specification(version)
-    names = {k: getattr(spec, k) for k in dir(spec) if not k.startswith("_")}
+    names = dict(kb=kb, np=np) | {k: getattr(spec, k) for k in dir(spec) if not k.startswith("_")}
     files = sorted(p for p in PARTS.glob("*.md") if only is None or p.name.startswith(only))
     text = "\n\n".join(p.read_text().strip() for p in files) + "\n"
     text = re.sub(r"\{\{ (.+?) \}\}", lambda m: str(eval(m[1], dict(names))), text)

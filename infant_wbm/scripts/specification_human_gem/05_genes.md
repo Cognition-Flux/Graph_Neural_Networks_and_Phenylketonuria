@@ -53,7 +53,7 @@ stop    if words are left over or a gene is not in the release
 - Edge (`gene`, `part_of`, `enzyme`): the gene is in the set. Edge (`enzyme`, `catalyses`, `reaction`): the set is an alternative of the rule. A reaction has up to 192 alternative enzymes, and an enzyme catalyses up to 255 reactions.
 - A **protein** node is a UniProt entry. Edge (`gene`, `encodes`, `protein`) follows the accession in the release. 18 of the 2,864 edges carry `shared_accession`, because several genes have the same accession.
 
-So `node/reaction/n_isozymes` = |D(rule)| is the number of `catalyses` edges that reach the reaction, and check 8 of [section 18](#18-the-checks-of-the-graph) rebuilds every rule from the edges.
+So `node/reaction/n_isozymes` = |D(rule)| is the number of `catalyses` edges that reach the reaction, and the check "gene rules = enzyme and gene edges" of [section 18](#18-the-checks-of-the-graph) rebuilds every rule from the edges.
 
 ### 5.4 Expression, and which reactions the liver lacks
 
