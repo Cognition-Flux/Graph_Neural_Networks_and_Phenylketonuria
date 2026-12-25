@@ -62,6 +62,8 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 - **Draws are not people.** Split by person: the column `split` of the table `run` is fixed (`p00` to `p13` train, `p14` to `p16`
   validate, `p17` to `p19` test; the average person may only train).
 - **The summaries of the fluxes are the answer.** `schema.json` gives each attribute a role; `g.inputs(type)` lists only the inputs.
+- **The absolute size of small fluxes is a choice of the study.** Fluxes under about 1e-4 mmol/gDW/h share what the measurements leave
+  free, so they all grow with the width of the windows (±0.1 standard deviations). Compare them between runs of the same variant only.
 - **Use at least 3 layers.** With 2, what is known about proteins does not reach the reactions.
 - **Counts and masses span seven decades.** `features` takes their logarithm.
 - **Unknown is NaN on disk,** with a mask beside it (True = known). In the PyTorch view it is 0 with the same mask.

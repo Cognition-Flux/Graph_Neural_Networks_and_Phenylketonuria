@@ -20,7 +20,7 @@ import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_human_gem_sampling import people, summary  # noqa: E402
+from analyse_human_gem_sampling import people, save, summary  # noqa: E402
 from pku_wbm import campaign_io as io  # noqa: E402
 from pku_wbm.campaign import PLAN  # noqa: E402
 from pku_wbm.paths import PROJECT_ROOT  # noqa: E402
@@ -32,6 +32,12 @@ FIGURES = PROJECT_ROOT / "docs" / "figures"
 PANELS = [("MAR08539", "Phe hydroxylation (PAH)"), ("MAR06725", "Phe transamination"), ("MAR09043", "Phe uptake"), ("MAR09064", "Tyr uptake"),
           ("MAR06772", "Tyr breakdown (HPD)"), ("MAR03925", "BH4 recycling (QDPR, NADH)"), ("MAR11438", "Phenylpyruvate output"),
           ("MAR10440", "Phenyllactate output")]
+
+
+PLAIN = {"MAR09960": "Phenyllactate leaves the cell", "MAR10440": "Phenyllactate leaves the cell", "MAR11442": "Phenylpyruvate leaves the cell", "MAR05074": "Tyrosine enters the cell",
+         "MAR05099": "Tyrosine enters the mitochondrion", "MAR06781": "4-Hydroxyphenylpyruvate transport", "MAR06772": "4-Hydroxyphenylpyruvate dioxygenase (HPD)",
+         "MAR06768": "Tyrosine transaminase", "MAR04523": "Dihydropteridine reductase, NADPH", "MAR03925": "Dihydropteridine reductase, NADH",
+         "MAR08538": "Pterin-4a-carbinolamine dehydratase", "MAR02299": "Tyrosine to the mitochondrion, vesicular"}
 
 
 def style() -> None:
@@ -72,26 +78,36 @@ def phe_block(version: str) -> Path:
     return keep(fig, "phe_block")
 
 
-def effects(version: str, table: pd.DataFrame, top: int = 24) -> Path:
-    """The reactions, other than inputs, that change in the same direction in everybody: ratio PKU to healthy per person."""
+def effects(version: str, table: pd.DataFrame, top: int = 24, least: float = 1.1) -> Path:
+    """Reactions, other than inputs, whose flux changes by 10 % or more and in the same direction in everybody: ratio per person."""
     who = people(version)
     t = table[~table["is_input"] & (table[["people_up", "people_down"]].max(axis=1) == len(who)) & table["ratio"].gt(0) & (table["healthy"].abs() > 1e-5)]
-    t = t.assign(size=np.log2(t["ratio"]).abs()).sort_values("size", ascending=False)
-    t = t[~t["difference"].abs().round(9).duplicated()].head(top).sort_values("ratio")  # one of each group of coupled reactions
-    ids = t["id"].tolist()
-    h, p = (np.stack([summary(version, f"{q}_{c}_s1")["mean"].reindex(ids).to_numpy() for q in who]) for c in ("healthy", "pku"))
-    ratio = p / h
-    fig, ax = plt.subplots(figsize=(7.2, .21 * len(ids) + .9), layout="constrained")
-    y = np.arange(len(ids))
+    h, p = (np.stack([summary(version, f"{q}_{c}_s1")["mean"].reindex(t["id"]).to_numpy() for q in who]) for c in ("healthy", "pku"))
+    ratio = np.divide(p, h, out=np.full(p.shape, np.nan), where=np.abs(h) > 1e-9)
+    middle = np.median(ratio, 0)
+    keep_these = (ratio > 0).all(0) & (np.maximum(middle, 1 / np.where(middle > 0, middle, np.nan)) >= least)  # no turn of direction in anybody
+    t, ratio = t[keep_these].assign(middle=middle[keep_these]), ratio[:, keep_these]
+    group = t["difference"].abs().round(9)  # coupled reactions change by the same amount: show one of each group
+    first = ~group.duplicated().to_numpy()
+    save(version, "consistent_changes", pd.DataFrame(dict(
+        id=t["id"], name=[PLAIN.get(i, n) for i, n in zip(t["id"], t["name"])], ratio_median=t["middle"], ratio_min=ratio.min(0), ratio_max=ratio.max(0),
+        group=group.factorize()[0], shown=first)))
+    t, ratio = t[first], ratio[:, first]
+    order = np.argsort(-np.abs(np.log(t["middle"].to_numpy())))[:top]
+    order = order[np.argsort(t["middle"].to_numpy()[order])]
+    t, ratio = t.iloc[order], ratio[:, order]
+    fig, ax = plt.subplots(figsize=(7.2, .23 * len(t) + 1), layout="constrained")
+    y = np.arange(len(t))
     for k in range(len(who)):
-        ax.scatter(ratio[k], y, s=16, color=REST, linewidth=0, zorder=2)
-    ax.scatter(np.median(ratio, 0), y, s=44, color=BLUE, edgecolor=SURFACE, linewidth=1.2, zorder=3)
+        ax.scatter(ratio[k], y, s=16, color=REST, linewidth=0, zorder=2, label="One person" if k == 0 else None)
+    ax.scatter(t["middle"], y, s=44, color=BLUE, edgecolor=SURFACE, linewidth=1.2, zorder=3, label="Median")
     ax.axvline(1, color=INK2, lw=1.5, ls=(0, (4, 2.7)), zorder=1)
     ax.set_xscale("log", base=2)
-    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}×"))
-    names = [f"{(n or i)[:58]}  {i}" for n, i in zip(t["name"], ids)]
-    ax.set_yticks(y, names, fontsize=7)
-    ax.set_xlabel("Flux in PKU relative to the same person healthy (blue: median; grey: each person; dashed: no change)")
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"1/{1 / v:g}" if v < 1 else f"{v:g}"))
+    short = lambda n: n if len(n) <= 46 else n[:46].rsplit(" ", 1)[0] + " …"
+    ax.set_yticks(y, [f"{short(PLAIN.get(i, n or i))}  {i}" for n, i in zip(t["name"], t["id"])], fontsize=7)
+    ax.set_xlabel("Flux in PKU divided by the flux when healthy")
+    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1), ncols=2, fontsize=7.5)
     return keep(fig, "effects")
 
 

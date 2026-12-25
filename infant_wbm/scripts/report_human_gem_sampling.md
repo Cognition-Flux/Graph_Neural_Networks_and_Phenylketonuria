@@ -8,6 +8,7 @@
 - **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
 - **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to {{ percent('MAR06772') }} of the healthy flux and BH4 recycling with NADH to {{ percent('MAR03925') }}. Phenylpyruvate and phenyllactate output together are {{ times_ketoacids() }} times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set {{ times('MAR06725') }} times higher. How the two acids share that flux is not a finding (section 8).
 - **What we put in.** The fluxes of PAH, of phenylalanine transamination and of tyrosine uptake are inputs in both conditions, and partly a judgement in PKU. Their difference between healthy and PKU is not a finding.
+- **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the measured value in {{ left_out_close() }} cases. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, {{ small_share() }} of all, depends on the width of the windows that we chose (section 8).
 - **What is delivered.** All draws, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
 
 ## 1. The question
@@ -57,6 +58,8 @@ Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of
 
 {{ replicates_text() }}
 
+{{ figure('convergence', 'Convergence of every run', 'Convergence of all runs. Each dot is one run; the dashed lines are the limits a run must respect.') }}
+
 ## 6. Healthy against PKU
 
 ### The average person
@@ -73,6 +76,10 @@ Read the last column first. An input shows what we assumed. A result follows fro
 
 {{ people_table() }}
 
+{{ figure('phe_block', 'Phenylalanine and tyrosine fluxes of 20 virtual people', 'Mean flux of each virtual person, healthy and with classic PKU, joined by a line. Above each panel, whether the flux is an input or a result.') }}
+
+{{ figure('effects', 'Reactions that change most between healthy and PKU', 'The largest changes that are not inputs and have the same direction in everybody. One reaction stands for each group of coupled reactions.') }}
+
 ## 7. Tests against measurements
 
 **HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between {{ hepg2_range() }} µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
@@ -80,6 +87,8 @@ Read the last column first. An input shows what we assumed. A result follows fro
 **One flux left out.** {{ prediction_text() }}
 
 {{ prediction_table() }}
+
+{{ figure('left_out', 'Measured fluxes against sampling without them', 'Each measured flux next to what the network and the other bounds allow when that measurement is left out.') }}
 
 The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose is tied by gluconeogenesis and by the glycogen used, and 3-hydroxybutanoate by the ketone total. The ceilings of oxygen (8.8 mM in blood) and of fatty acids (600 µM) are textbook values without an article behind them.
 
@@ -91,6 +100,12 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ sensitivity_table() }}
 
+**The size of the small fluxes is our choice.** Each cell of the next table gives the median ratio to the base run and, in brackets, the share of reactions that differ by more than 10 %. Fluxes are grouped by their mean in the base run.
+
+{{ size_table() }}
+
+When the windows around the measurements are five times wider, the small fluxes all grow by about the same factor, {{ wide_factor() }}. They are {{ small_share() }} of the reactions, and they share what the measurements leave free, so the width of the window sets how much there is to share. Compare small fluxes with each other, or between conditions with the same window, and do not read their absolute size. The large fluxes keep theirs better: their median barely moves, although many of them differ by more than 10 %. The fluxes of phenylalanine, tyrosine and BH4 stay, as the table before shows, apart from the split that follows.
+
 **The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
 
 {{ split_table() }}
@@ -99,12 +114,25 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ graph_text() }}
 
+{{ graph_nodes() }}
+
 {{ graph_table() }}
+
+**The data dictionary** gives the role (input, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
+
+```python
+from load_bundle import ResultsGraph, run_view          # in the folder of the graph
+g = ResultsGraph(".")
+data = g.hetero(reverse=True)                           # PyTorch Geometric HeteroData
+run = g.run("p00_pku_s1")                               # run[i] is draw i: one flux per reaction
+one = run_view(data, run, draws=range(32))
+```
 
 {{ learning_text() }}
 
 ## 10. Limits
 
+- **The model is one organ of an adult after a night of fasting.** It says nothing about infants, about the brain, or about a fed state.
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
 - **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies {{ moved('MAR09049') }} standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
 - **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. It supplies {{ store_share() }} of the VLDL fat in the average person, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.

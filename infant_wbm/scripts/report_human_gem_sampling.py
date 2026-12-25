@@ -26,6 +26,7 @@ from pku_wbm.paths import PROJECT_ROOT  # noqa: E402
 
 TEXT = Path(__file__).with_suffix(".md")
 REPORT = PROJECT_ROOT / "reports" / "Sampling Human-GEM - healthy and PKU liver.md"
+DICTIONARY = REPORT.with_name("Sampling Human-GEM - data dictionary of the graph.md")
 PENDING = "*Not run yet.*"
 FLUXES = [("MAR08539", "Phe → Tyr (PAH)"), ("MAR06725", "Phe → phenylpyruvate (transamination)"), ("MAR09043", "Phe uptake"), ("MAR09064", "Tyr uptake"),
           ("MAR06772", "Tyr breakdown (HPD)"), ("MAR03925", "BH4 recycling, NADH (QDPR)"), ("MAR04523", "BH4 recycling, NADPH (QDPR)"),
@@ -95,6 +96,10 @@ class Numbers:
         got = io.read_run(io.run_dir(self.V, run))
         ids = summary(self.V, run).index
         return 1000 * sum(np.abs(got["v"][:, np.flatnonzero(got["rxn"] == ids.get_loc(r))[0]]) for r in ("MAR11438", "MAR10440"))
+
+    def left_out_close(self) -> str:
+        t = self.saved("prediction_left_out")
+        return "–" if t is None or "z" not in t else f"{(t['z'].abs() <= 2).sum()} of {len(t)}"
 
     def times_ketoacids(self) -> str:
         return f"{np.median(self.ketoacids('avg_pku_s1')) / np.median(self.ketoacids('avg_healthy_s1')):.0f}"
@@ -218,7 +223,10 @@ class Numbers:
             return PENDING
         n = len(people(self.V))
         same = t[(t[["people_up", "people_down"]].max(axis=1) == n) & ~t["is_input"]]
-        return (f"Each of the {n} virtual people was sampled healthy and with classic PKU. {len(same):,} reactions that are not inputs change in the same direction in everybody. "
+        big = self.saved("consistent_changes")
+        local = "" if big is None else (f"Only {len(big)} of them, in {big['group'].nunique()} groups of coupled reactions, change by 10 % or more, and all belong to the routes of phenylalanine, "
+                                        "tyrosine and BH4: in this model PKU stays local. ")
+        return (f"Each of the {n} virtual people was sampled healthy and with classic PKU. {len(same):,} reactions that are not inputs change in the same direction in everybody. {local}"
                 "The effect is the mean difference between PKU and healthy divided by its spread between people.")
 
     def people_table(self) -> str:
@@ -235,10 +243,15 @@ class Numbers:
         t = self.saved("prediction_left_out")
         if t is None or not (t["state"] == "done").all():
             return PENDING
-        near = (t["z"].abs() <= 2).sum()
-        return (f"For each of {len(t)} measured fluxes we removed its window and its measured range, kept only its physical ceiling, and sampled again. The published mean lies between the "
-                f"5th and 95th percentile in {t['covers'].sum()} of {len(t)}, and the sampled median lies within two published standard deviations in {near}. "
-                "A wide range that contains the measurement is weak evidence: it says that the other fluxes do not contradict it.")
+        near, m = (t["z"].abs() <= 2).sum(), t.set_index("reaction")
+        ratio = lambda r: m.loc[r, "median"] / m.loc[r, "measured"]
+        return (f"For each of {len(t)} measured fluxes we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard "
+                f"deviations of the measured mean in {near} of {len(t)}, and the measured mean lies between the 5th and the 95th percentile in {t['covers'].sum()}. PAH is among the close ones: {num(1000 * m.loc['MAR08539', 'median'])} "
+                f"against a measured {num(1000 * m.loc['MAR08539', 'measured'])} ± {num(1000 * m.loc['MAR08539', 'measured_sd'], 2)} µmol/gDW/h. Others are far off: urea falls to {100 * ratio('MAR09438'):.0f} % of its measured flux, and glycerol "
+                f"uptake rises to {ratio('MAR09085'):.0f} times.\n\n"
+                "**So the sampler does not predict what nobody measured.** The measured values are possible in the model, because the main runs hold them. But the uniform law puts a flux where the body of states has most room, "
+                "not where a liver keeps it. The narrow ranges show how the draws concentrate in thousands of dimensions; they are neither the range of what is possible nor an error bar. A flux is as good as the measurements "
+                "that tie it: tyrosine breakdown is tied by the balance of two inputs, while a flux far from every input shows only what the bounds allow.")
 
     def prediction_table(self) -> str:
         t = self.saved("prediction_left_out")
@@ -259,7 +272,31 @@ class Numbers:
 
     def sensitivity_text(self) -> str:
         return PENDING if self.saved("sensitivity") is None else ("Each variant changes one choice and is compared with the matching average run. The columns give the mean flux in µmol/gDW/h, and "
-                                                                  "the share of reactions whose mean moves by more than half of its spread between draws.")
+                                                                  "the share of reactions whose mean differs by more than 10 %. Two seeds of the same case differ that much in "
+                                                                  f"{100 * self.saved('replicates')['changed_by_a_tenth'].mean():.0f} % of the reactions, all of them noise.")
+
+    VARIANTS = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
+                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
+
+    def size_table(self) -> str:
+        t = self.saved("sensitivity_by_size")
+        if t is None:
+            return ""
+        cell = lambda x, k: f"× {x[f'{k}_ratio']:.2f} ({100 * x[f'{k}_differ']:.0f} %)"
+        n = t.iloc[0]
+        head = [f"{name} ({n[f'{k}_n']:,.0f})" for k, name in (("small", "Under 0.1 µmol/gDW/h"), ("medium", "0.1 to 1"), ("large", "Over 1"))]
+        return table(["Variant", *head], [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1].replace('pku', 'PKU')}", *(cell(x, k) for k in ("small", "medium", "large"))] for _, x in t.iterrows()])
+
+    def wide_factor(self) -> str:
+        t = self.saved("sensitivity_by_size")
+        return "–" if t is None else f"{t.set_index('run').loc['wide_healthy_s1', 'small_ratio']:.1f}"
+
+    def small_share(self) -> str:
+        t = self.saved("sensitivity_by_size")
+        if t is None:
+            return "–"
+        x = t.set_index("run").loc["wide_healthy_s1"]
+        return f"{100 * x['small_n'] / (x['small_n'] + x['medium_n'] + x['large_n']):.0f} %"
 
     def split_table(self) -> str:
         t = self.saved("phenyl_acid_split")
@@ -270,12 +307,10 @@ class Numbers:
         t = self.saved("sensitivity")
         if t is None:
             return ""
-        what = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
-                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
         shown = ["HPD", "QDPR (NADH)", "phenylpyruvate export", "phenyllactate export"]
         rows = [[f"Base, {c}", "", *(num(1000 * abs(summary(self.V, f"avg_{c}_s1").loc[r, 'mean'])) for r in ("MAR06772", "MAR03925", "MAR11438", "MAR10440"))] for c in ("healthy", "pku")]
-        rows += [[f"{what[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['shift_over_half_sd'] / x['reactions']:.0f} %", *(num(1000 * abs(x[k])) for k in shown)] for _, x in t.iterrows()]
-        return table(["Variant", "Reactions that move", "Tyr breakdown", "BH4 recycling, NADH", "Phenylpyruvate output", "Phenyllactate output"], [[str(c).replace("pku", "PKU") for c in r] for r in rows])
+        rows += [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['changed_by_a_tenth']:.0f} %", *(num(1000 * abs(x[k])) for k in shown)] for _, x in t.iterrows()]
+        return table(["Variant", "Reactions that differ", "Tyr breakdown", "BH4 recycling, NADH", "Phenylpyruvate output", "Phenyllactate output"], [[str(c).replace("pku", "PKU") for c in r] for r in rows])
 
     def graph_text(self) -> str:
         path = io.base_dir() / self.V / "graph" / "check.json"
@@ -293,6 +328,26 @@ class Numbers:
         if not path.exists():
             return ""
         return table(["Check", "Result", "Measured"], [[k, {True: "pass", False: "**fail**", None: "part not built"}[x["ok"]], x["note"].replace("[]", "").strip()] for k, x in json.loads(path.read_text()).items()])
+
+    def graph_folder(self) -> Path:
+        return io.base_dir() / self.V / "graph" / f"humangem-liver-pku-graph-{self.V}"
+
+    def graph_nodes(self) -> str:
+        path = self.graph_folder() / "schema.json"
+        if not path.exists():
+            return ""
+        from safetensors import safe_open
+
+        names = [a["name"].split("/")[1] for a in json.loads(path.read_text())["attributes"] if a["name"].startswith("num_nodes/")]
+        with safe_open(self.graph_folder() / "graph.safetensors", "np") as f:
+            counts = {n: int(np.ravel(f.get_tensor(f"num_nodes/{n}"))[0]) for n in names}
+        runs = pd.read_parquet(self.graph_folder() / "tables" / "run.parquet")
+        size = sum(p.stat().st_size for p in self.graph_folder().rglob("*") if p.is_file()) / 1e9
+        return table(["Node type", "Nodes"], [[k, f"{v:,}"] for k, v in counts.items()]) + f"\n\nIt carries {len(runs)} runs and takes {size:.0f} GB."
+
+    def figure(self, name: str, alt: str, caption: str) -> str:
+        path = PROJECT_ROOT / "docs" / "figures" / f"human_gem_sampling_{name}.png"
+        return f"![{alt}](../docs/figures/{path.name})\n\n*{caption}*" if path.exists() else ""
 
     def learning_text(self) -> str:
         c, f, out = self.saved("classifier"), self.saved("flux_completion"), []
@@ -329,6 +384,9 @@ def main() -> int:
         return int(not same)
     REPORT.write_text(text)
     print(REPORT)
+    if (card := Numbers(a.version).graph_folder() / "README.md").exists():  # the card of the graph is its data dictionary
+        DICTIONARY.write_text(card.read_text())
+        print(DICTIONARY)
     return 0
 
 

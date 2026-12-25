@@ -1,13 +1,14 @@
 # Sampling Human-GEM: a fasting adult liver, healthy and with PKU
 
-*Draft with 2 finished runs; the full campaign has 82. Every number that depends on a run is written by `scripts/report_human_gem_sampling.py` from the saved results; edit the text in `scripts/report_human_gem_sampling.md`, not here. Instance `v0`.*
+*82 finished runs. Every number that depends on a run is written by `scripts/report_human_gem_sampling.py` from the saved results; edit the text in `scripts/report_human_gem_sampling.md`, not here. Instance `v1`.*
 
 ## In short
 
 - **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy, with mild PKU and with classic PKU.
-- **What comes out.** Each run gives 10,240 draws of about 5,000 fluxes in about 59 s of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
-- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to 47 % of the healthy flux and BH4 recycling with NADH to 16 %. Phenylpyruvate output is 17 times the healthy flux and phenyllactate output 9 times. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set 11 times higher.
+- **What comes out.** Each run gives 10,240 draws of about 4,800 fluxes in about 70 s of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
+- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to 45 % of the healthy flux and BH4 recycling with NADH to 15 %. Phenylpyruvate and phenyllactate output together are 11 times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set 11 times higher. How the two acids share that flux is not a finding (section 8).
 - **What we put in.** The fluxes of PAH, of phenylalanine transamination and of tyrosine uptake are inputs in both conditions, and partly a judgement in PKU. Their difference between healthy and PKU is not a finding.
+- **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the measured value in 8 of 23 cases. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, 80 % of all, depends on the width of the windows that we chose (section 8).
 - **What is delivered.** All draws, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
 
 ## 1. The question
@@ -18,20 +19,20 @@ A steady state of a metabolic network is a set of fluxes that leaves no metaboli
 
 |  | Healthy average liver |
 | --- | --- |
-| Metabolites and totals × reactions | 8,353 × 12,683 |
-| Corrected bounds | 108 |
+| Metabolites and totals × reactions | 8,354 × 12,685 |
+| Corrected bounds | 192 |
 | Reactions closed by genes | 421 |
-| Reactions that cannot carry flux | 1,695 |
-| Reactions that move | 4,989 |
-| Dimension of the space of states | 2,758 |
+| Reactions that cannot carry flux | 1,780 |
+| Reactions that move | 4,791 |
+| Dimension of the space of states | 2,722 |
 
-**Corrections.** We change the bounds of 108 reactions of the release. Each row of `config/human_gem_corrections.csv` carries its reason and its source, and the equation is compared before the change is applied. With all exchanges closed, the release allows 7 of 9 conversions that should be impossible, such as NADH to NADPH for free or ATP from nothing; the corrected network allows 0. It keeps 57 of the 57 essential functions and 265 of the 265 functions of the full list of the authors. The full list needs free exchange of H⁺; without it 77 fail, only because protons do not balance.
+**Corrections.** We change the bounds of 192 reactions of the release. Each row of `config/human_gem_corrections.csv` carries its reason and its source, and the equation is compared before the change is applied. With all exchanges closed, the release allows 7 of 9 conversions that should be impossible, such as NADH to NADPH for free or ATP from nothing; the corrected network allows 0. It keeps 57 of the 57 essential functions and 265 of the 265 functions of the full list of the authors. The full list needs free exchange of H⁺; without it 77 fail, only because protons do not balance.
 
 | Kind | Reactions | Reason |
 | --- | --- | --- |
 | authors | 61 | Removed by the authors on their development branch after 2.2.0 |
-| test | 30 | Closes an impossible conversion or a false route, found with a test |
-| energy | 13 | Direction fixed by the reaction energies that the model publishes |
+| test | 113 | Closes an impossible conversion or a false route, found with a test |
+| energy | 14 | Direction fixed by the reaction energies that the model publishes |
 | judgement | 4 | Judgement, with its reason in the table |
 
 **Added.** Three reactions that the release lacks (glycogen phosphorylase, VLDL triglyceride made from fatty acids and glycerol 3-phosphate, and VLDL triglyceride from the fat stored in the liver) and four totals that measurements report as one number: amino-acid uptake, ketone output, gluconeogenesis, and the ATP spent above 45 % of ATP synthase.
@@ -44,7 +45,7 @@ The liver weighs 1,500 g, 27 % of it dry, in a person of 70 kg. Fluxes are per g
 
 | Flux | Condition | Published mean ± SD, µmol/gDW/h (uptake negative) | Moved, SD | Kind |
 | --- | --- | --- | --- | --- |
-| O2 (MAR09048) | both | -296 ± 44 | 0 | measured |
+| O2 (MAR09048) | both | -296 ± 44 | -0.05 | measured |
 | glucose (MAR09034) | both | 108 ± 12 | 0 | measured |
 | gluconeogenesis, total (LIV_GNG) | both | 63.7 ± 5.9 | 0 | measured |
 | L-lactate (MAR09135) | both | -59.1 ± 7.3 | 0 | measured |
@@ -60,12 +61,12 @@ The liver weighs 1,500 g, 27 % of it dry, in a person of 70 kg. Fluxes are per g
 | transferrin (MAR04140) | both | 0.000672 ± 0.000065 | 0 | measured |
 | apoA-I (MAR04110) | both | 0.00286 ± 0.00059 | 0 | measured |
 | antitrypsin (MAR04104) | both | 0.00237 ± 0.00049 | 0 | measured |
-| VLDL (MAR09049) | both | 0.000770 ± 0.00050 | -1.26 | measured |
+| VLDL (MAR09049) | both | 0.000770 ± 0.00050 | -0.86 | measured |
 | citrate synthase (MAR04145) | both | 95.6 ± 8.9 | 0 | measured |
 | pyruvate carboxylase (MAR04143) | both | 133 ± 24 | 0 | measured |
 | PAH (MAR08539) | healthy | 0.444 ± 0.10 | 0 | measured |
 | PAH (MAR08539) | PKU | 0.0691 ± 0.035 | 0 | measured |
-| phenylalanine (MAR09043) | healthy | -1.41 ± 0.18 | +0.75 | measured |
+| phenylalanine (MAR09043) | healthy | -1.41 ± 0.18 | +0.47 | measured |
 | tyrosine (MAR09064) | healthy | -2.12 ± 0.19 | 0 | measured |
 | tyrosine (MAR09064) | PKU | -1.36 ± 0.12 | 0 | judgement |
 | phenylalanine transamination (MAR06725) | healthy | 0.112 ± 0.056 | 0 | judgement |
@@ -75,38 +76,44 @@ Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of
 
 **PKU.** Classic PKU differs from healthy in four places: the flux of PAH, the transamination of phenylalanine, the uptake of tyrosine, and the uptake of phenylalanine, which is held near its measured mean only in the healthy liver and has a wide range in PKU.
 
-**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2), with the same draw for both conditions. They are draws from published spreads, not patients. 
+**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2), with the same draw for both conditions. They are draws from published spreads, not patients. Independent draws do not always fit together. In 32 of the 40 combinations at least one flux had to move by more than half a standard deviation from its draw: VLDL in 20, and phenylalanine uptake in 13 of the 20 healthy ones.
 
 ## 4. The sampler
 
 1. **Preparation.** Two linear programs find the fluxes that are always zero. Proportional fluxes are merged. The dimension of the body, and that the zero fluxes are truly zero, are proved in exact rational arithmetic in every run.
 2. **Walk.** Coordinate hit-and-run: pick one free flux, compute how far it can move before some bound stops it, and jump to a uniform point of that stretch. Written in dense coordinates, each move would touch thousands of fluxes. We use 12 sparse bases, chosen in a short pilot so that the dependent fluxes have the most room, then frozen; a move touches only a few fluxes. The law that the walk converges to is uniform in net flux.
 3. **Chains.** 64 chains. Half start at the centre of the body and half next to vertices, and both halves must agree.
-4. **Loops.** 1,851 reactions of the healthy liver can turn in closed circles without any net conversion, which thermodynamics forbids and the uniform law would fill with flux up to the bounds. In every draw their fluxes are replaced by the smallest ones that carry the same net conversion. The uniform draws from before this step are kept too.
+4. **Loops.** 1,815 reactions of the healthy liver can turn in closed circles without any net conversion, which thermodynamics forbids and the uniform law would fill with flux up to the bounds. In every draw their fluxes are replaced by the smallest ones that carry the same net conversion. The uniform draws from before this step are kept too.
 
 **Credit.** The idea of choosing by slack in a pilot run, freezing, and mixing several bases comes from network tomography: [Hazelton 2015](https://arxiv.org/abs/1501.02514) and [Hazelton, McVeagh and van Brunt 2021](https://doi.org/10.1093/biomet/asaa083). The exchange rule for the bases is that of [Schork and Gondzio 2020](https://doi.org/10.1007/s12532-020-00181-8). Coordinate hit-and-run for metabolic networks is due to [Haraldsdóttir and others 2017](https://doi.org/10.1093/bioinformatics/btx052), who round the body first. We found no earlier use of frozen sparse bases on a metabolic network. The literature is in `research_notes/Sampling Human-GEM/`.
 
 ## 5. Can the draws be trusted?
 
-| Check | Limit | healthy | classic PKU |
-| --- | --- | --- | --- |
-| Largest R̂ of any sampled flux | < 1.01 | 1.0052 | 1.0032 |
-| Effective draws of the slowest flux | ≥ 400 | 7,875 | 8,097 |
-| Largest R̂ of 13 sums over all free fluxes | < 1.01 | 1.0013 | 1.0023 |
-| Effective draws of those sums | ≥ 400 | 9,959 | 10,026 |
-| Largest R̂ after removing loops | < 1.01 | 1.0033 | 1.0030 |
-| Effective draws after removing loops | ≥ 400 | 8,787 | 8,847 |
-| Centre starts against vertex starts, RMS of z | < 1.25 | 1.016 | 1.000 |
-| The same, largest z | < 6 | 3.73 | 4.05 |
-| Place of the draw in its stretch, mean | 0.5 ± 0.003 | 0.5000 | 0.4999 |
-| The same, spread | 1 ± 0.015 | 0.9934 | 0.9980 |
-| Largest error of the balance S v = 0 | ≤ 1e-6 | 1e-09 | 1e-09 |
-| Bounds crossed by more than the tolerance | 0 | 0 | 0 |
-| Fluxes that never moved | 0 | 0 | 0 |
+| Check | Limit | healthy | mild | classic PKU |
+| --- | --- | --- | --- | --- |
+| Largest R̂ of any sampled flux | < 1.01 | 1.0033 | 1.0037 | 1.0041 |
+| Effective draws of the slowest flux | ≥ 400 | 7,675 | 9,128 | 7,796 |
+| Largest R̂ of 13 sums over all free fluxes | < 1.01 | 1.0012 | 1.0030 | 1.0012 |
+| Effective draws of those sums | ≥ 400 | 10,014 | 10,194 | 10,047 |
+| Largest R̂ after removing loops | < 1.01 | 1.0027 | 1.0037 | 1.0038 |
+| Effective draws after removing loops | ≥ 400 | 9,168 | 9,143 | 8,460 |
+| Centre starts against vertex starts, RMS of z | < 1.25 | 1.022 | 1.029 | 1.030 |
+| The same, largest z | < 6 | 4.07 | 4.83 | 4.14 |
+| Place of the draw in its stretch, mean | 0.5 ± 0.003 | 0.5003 | 0.5000 | 0.4998 |
+| The same, spread | 1 ± 0.015 | 1.0069 | 1.0051 | 0.9963 |
+| Largest error of the balance S v = 0 | ≤ 1e-6 | 1e-09 | 2e-09 | 1e-09 |
+| Bounds crossed by more than the tolerance | 0 | 0 | 0 | 0 |
+| Fluxes that never moved | 0 | 0 | 0 | 0 |
 
-Over the 2 finished runs, the largest R̂ is 1.0052 and the slowest flux has 7,875 effective draws; none of them needed more steps than planned. R̂ compares the chains with each other; at 1.00 they cannot be told apart. The effective draws say how many independent draws the correlated ones are worth. These checks can expose a bad sample; they cannot prove a good one. What is proved is that the target law is uniform and which dimension it has.
+Over the 82 finished runs, the largest R̂ is 1.0045 and the slowest flux has 6,771 effective draws; none of them needed more steps than planned. R̂ compares the chains with each other; at 1.00 they cannot be told apart. The effective draws say how many independent draws the correlated ones are worth. These checks can expose a bad sample; they cannot prove a good one. What is proved is that the target law is uniform and which dimension it has.
 
 **A defect that the usual checks did not see.** The first version of the sampler took its directions in the same order in every sweep. Every single flux passed, but a test with known moments gave a wrong answer: the slack that one move leaves is taken by the next flux of the list, so sums over many fluxes mixed far more slowly than any flux alone (R̂ up to 1.015). Now every sweep has its own random order, and 13 such sums are checked in every run. All results here come from the corrected version.
+
+**Three seeds.** The 9 pairs of runs of the same person and condition with different seeds differ as independent samples should: RMS of the standardised differences between 0.96 and 1.04 (1 is expected).
+
+![Convergence of every run](../docs/figures/human_gem_sampling_convergence.png)
+
+*Convergence of all runs. Each dot is one run; the dashed lines are the limits a run must respect.*
 
 ## 6. Healthy against PKU
 
@@ -116,84 +123,185 @@ Medians, with the range from the 5th to the 95th percentile, in µmol per gram o
 
 | Flux | Healthy | Classic PKU | PKU / healthy | Kind |
 | --- | --- | --- | --- | --- |
-| Phe → Tyr (PAH) (MAR08539) | 0.447 (0.440–0.454) | 0.0687 (0.0660–0.0722) | 0.15 | input |
-| Phe → phenylpyruvate (transamination) (MAR06725) | 0.114 (0.108–0.118) | 1.21 (1.21–1.24) | 11 | input |
-| Phe uptake (MAR09043) | 1.26 (1.26–1.27) | 1.98 (1.98–2.01) | 1.6 | input when healthy, result in PKU |
-| Tyr uptake (MAR09064) | 2.11 (2.10–2.13) | 1.36 (1.35–1.37) | 0.64 | input |
-| Tyr breakdown (HPD) (MAR06772) | 2.10 (2.06–2.14) | 0.994 (0.956–1.02) | 0.47 | **result** |
-| BH4 recycling, NADH (QDPR) (MAR03925) | 0.226 (0.0230–0.427) | 0.0350 (0.00341–0.0653) | 0.16 | **result** |
-| BH4 recycling, NADPH (QDPR) (MAR04523) | 0.220 (0.0197–0.424) | 0.0338 (0.00353–0.0653) | 0.15 | **result** |
-| Phenylpyruvate output (MAR11438) | 0.0446 (0.00453–0.0955) | 0.772 (0.114–1.16) | 17 | **result** |
-| Phenyllactate output (MAR10440) | 0.0472 (0.00510–0.0971) | 0.417 (0.0342–1.07) | 8.8 | **result** |
-| O₂ uptake (MAR09048) | 301 (301–301) | 301 (301–301) | 1.00 | input |
-| Glucose output (MAR09034) | 108 (107–109) | 108 (107–109) | 1.00 | input |
-| ATP synthase (MAR06916) | 1,200 (1,200–1,210) | 1,210 (1,210–1,220) | 1.0 | **result** |
+| Phe → Tyr (PAH) (MAR08539) | 0.451 (0.447–0.454) | 0.0682 (0.0659–0.0720) | 0.15 | input |
+| Phe → phenylpyruvate (transamination) (MAR06725) | 0.115 (0.111–0.118) | 1.21 (1.21–1.23) | 11 | input |
+| Phe uptake (MAR09043) | 1.31 (1.31–1.31) | 2.02 (2.01–2.04) | 1.5 | input when healthy, result in PKU |
+| Tyr uptake (MAR09064) | 2.10 (2.10–2.12) | 1.35 (1.35–1.37) | 0.64 | input |
+| Tyr breakdown (HPD) (MAR06772) | 2.07 (2.03–2.11) | 0.939 (0.900–0.977) | 0.45 | **result** |
+| BH4 recycling, NADH (QDPR) (MAR03925) | 0.229 (0.0228–0.430) | 0.0344 (0.00330–0.0650) | 0.15 | **result** |
+| BH4 recycling, NADPH (QDPR) (MAR04523) | 0.222 (0.0206–0.428) | 0.0340 (0.00328–0.0651) | 0.15 | **result** |
+| Phenylpyruvate output (MAR11438) | 0.0469 (0.00464–0.0997) | 0.204 (0.0152–0.805) | 4.3 | **result** |
+| Phenyllactate output (MAR10440) | 0.0555 (0.00609–0.103) | 0.998 (0.398–1.19) | 18 | **result** |
+| Phenylpyruvate + phenyllactate output | 0.107 (0.0814–0.115) | 1.20 (1.17–1.22) | 11 | **result** |
+| O₂ uptake (MAR09048) | 303 (303–303) | 301 (301–301) | 0.99 | input |
+| Glucose output (MAR09034) | 108 (107–109) | 108 (107–109) | 1.0 | input |
+| ATP synthase (MAR06916) | 1,160 (1,160–1,160) | 1,160 (1,160–1,170) | 1.0 | **result** |
 
 Read the last column first. An input shows what we assumed. A result follows from the inputs, the network and the other bounds.
 
 ### Between people
 
-*Not run yet.*
+Each of the 20 virtual people was sampled healthy and with classic PKU. 22 reactions that are not inputs change in the same direction in everybody. Only 18 of them, in 11 groups of coupled reactions, change by 10 % or more, and all belong to the routes of phenylalanine, tyrosine and BH4: in this model PKU stays local. The effect is the mean difference between PKU and healthy divided by its spread between people.
+
+| Flux | Healthy, µmol/gDW/h | PKU | PKU / healthy | Effect, SD | People up / down | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| Phe → Tyr (PAH) (MAR08539) | 0.419 | 0.0590 | 0.14 | -5.4 | 0 / 20 | input |
+| Phe → phenylpyruvate (transamination) (MAR06725) | 0.119 | 1.27 | 11 | +1.9 | 20 / 0 | input |
+| Phe uptake (MAR09043) | 1.27 | 2.05 | 1.6 | +1.3 | 17 / 3 | input when healthy, result in PKU |
+| Tyr uptake (MAR09064) | 2.17 | 1.39 | 0.64 | -11.8 | 0 / 20 | input |
+| Tyr breakdown (HPD) (MAR06772) | 2.10 | 0.985 | 0.47 | -10.2 | 0 / 20 | **result** |
+| BH4 recycling, NADH (QDPR) (MAR03925) | 0.215 | 0.0295 | 0.14 | -4.9 | 0 / 20 | **result** |
+| BH4 recycling, NADPH (QDPR) (MAR04523) | 0.204 | 0.0295 | 0.14 | -5.9 | 0 / 20 | **result** |
+| Phenylpyruvate output (MAR11438) | 0.0486 | 0.494 | 10 | +1.0 | 20 / 0 | **result** |
+| Phenyllactate output (MAR10440) | 0.0541 | 0.740 | 14 | +1.1 | 20 / 0 | **result** |
+| O₂ uptake (MAR09048) | 330 | 329 | 1.00 | -0.2 | 5 / 15 | input |
+| Glucose output (MAR09034) | 105 | 105 | 1.0 | +0.3 | 11 / 9 | input |
+| ATP synthase (MAR06916) | 1,240 | 1,250 | 1.0 | +0.4 | 17 / 3 | **result** |
+
+![Phenylalanine and tyrosine fluxes of 20 virtual people](../docs/figures/human_gem_sampling_phe_block.png)
+
+*Mean flux of each virtual person, healthy and with classic PKU, joined by a line. Above each panel, whether the flux is an input or a result.*
+
+![Reactions that change most between healthy and PKU](../docs/figures/human_gem_sampling_effects.png)
+
+*The largest changes that are not inputs and have the same direction in everybody. One reaction stands for each group of coupled reactions.*
 
 ## 7. Tests against measurements
 
-**HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between 5.2 and 5.8 µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
+**HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between 5.16 and 5.75 µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
 
-**One flux left out.** *Not run yet.*
+**One flux left out.** For each of 23 measured fluxes we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard deviations of the measured mean in 8 of 23, and the measured mean lies between the 5th and the 95th percentile in 2. PAH is among the close ones: 0.544 against a measured 0.444 ± 0.10 µmol/gDW/h. Others are far off: urea falls to 1 % of its measured flux, and glycerol uptake rises to 8 times.
+
+**So the sampler does not predict what nobody measured.** The measured values are possible in the model, because the main runs hold them. But the uniform law puts a flux where the body of states has most room, not where a liver keeps it. The narrow ranges show how the draws concentrate in thousands of dimensions; they are neither the range of what is possible nor an error bar. A flux is as good as the measurements that tie it: tyrosine breakdown is tied by the balance of two inputs, while a flux far from every input shows only what the bounds allow.
+
+| Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD | Range / mean |
+| --- | --- | --- | --- | --- |
+| gluconeogenesis = glucose output - glycogen used (LIV_GNG) | 63.7 ± 5.9 | 32.9 (32.9 to 33.0) | -5.2 | 0.0021 |
+| total ketone output (LIV_KB) | 37.0 ± 7.4 | 18.1 (18.1 to 18.2) | -2.6 | 0.0030 |
+| Exchange of VLDL (MAR09049) | 0.000770 ± 0.00050 | 0.000137 (0.000136 to 0.000138) | -1.3 | 0.0035 |
+| Pyruvate:carbon-dioxide ligase (ADP-forming) (MAR04143) | 133 ± 24 | 101 (101 to 101) | -1.3 | 0.0053 |
+| Exchange of albumin (MAR09730) | 0.0149 ± 0.0030 | 0.0170 (0.0169 to 0.0170) | +0.7 | 0.0059 |
+| Exchange of O2 (MAR09048) | -296 ± 44 | -411 (-411 to -410) | -2.6 | 0.0059 |
+| Exchange of phenylalanine (MAR09043) | -1.41 ± 0.18 | -1.29 (-1.30 to -1.28) | +0.7 | 0.012 |
+| acetyl-CoA:oxaloacetate C-acetyltransferase (thioester-hydrolysing) (MAR04145) | 95.6 ± 8.9 | 54.7 (53.9 to 55.6) | -4.6 | 0.018 |
+| Exchange of urea (MAR09438) | 41.8 ± 3.3 | 0.498 (0.135 to 1.21) | -12.6 | 0.026 |
+| Exchange of tyrosine (MAR09064) | -2.12 ± 0.19 | -0.0268 (-0.0607 to -0.00556) | +10.9 | 0.026 |
+| Exchange of glycerol (MAR09085) | -11.9 ± 4.4 | -95.8 (-95.9 to -95.6) | -18.9 | 0.027 |
+| total amino acid uptake (LIV_AA) | 34.2 ± 6.5 | 66.1 (65.6 to 66.9) | +4.9 | 0.037 |
+| Exchange of fibrinogen (MAR04117) | 0.000549 ± 0.000069 | 0.00121 (0.00121 to 0.00123) | +9.7 | 0.041 |
+| L-phenylalanine,tetrahydrobiopterin:oxygen oxidoreductase(4-hydroxylating) (MAR08539) | 0.444 ± 0.10 | 0.544 (0.537 to 0.556) | +1.0 | 0.042 |
+| Exchange of alanine (MAR09061) | -18.7 ± 1.0 | -0.195 (-0.817 to -0.0143) | +17.8 | 0.043 |
+| Exchange of NEFA blood pool in (MAR09033) | -16.1 ± 8.9 | -21.7 (-22.4 to -21.3) | -0.6 | 0.071 |
+| Exchange of apoA1 (MAR04110) | 0.00286 ± 0.00059 | 0.0105 (0.0104 to 0.0107) | +13.1 | 0.080 |
+| Exchange of antitrypsin (MAR04104) | 0.00237 ± 0.00049 | 0.00532 (0.00513 to 0.00539) | +6.0 | 0.11 |
+| Exchange of L-lactate (MAR09135) | -59.1 ± 7.3 | -240 (-244 to -236) | -24.9 | 0.14 |
+| Exchange of [apotransferin] (MAR04140) | 0.000672 ± 0.000065 | 0.00297 (0.00292 to 0.00303) | +35.5 | 0.16 |
+| L-Phenylalanine:2-oxoglutarate aminotransferase (MAR06725) | 0.112 ± 0.056 | 0.218 (0.204 to 0.234) | +1.9 | 0.26 |
+| Exchange of glucose (MAR09034) | 108 ± 12 | 115 (95.0 to 135) | +0.6 | 0.37 |
+| Exchange of (R)-3-hydroxybutanoate (MAR09134) | 18.5 ± 4.4 | 7.57 (3.31 to 22.2) | -2.5 | 1.0 |
+
+![Measured fluxes against sampling without them](../docs/figures/human_gem_sampling_left_out.png)
+
+*Each measured flux next to what the network and the other bounds allow when that measurement is left out.*
 
 The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose is tied by gluconeogenesis and by the glycogen used, and 3-hydroxybutanoate by the ketone total. The ceilings of oxygen (8.8 mM in blood) and of fatty acids (600 µM) are textbook values without an article behind them.
 
-**Inborn errors.** Without the enzyme, a faithful fasting liver must lose a function that was measured in people. The model does in 10 of 17 errors: PCK1+PCK2, FBP1, CPS1, OTC, ASS1, ASL, SLC25A15, HMGCL, ETFDH, APOB. It does not in 7: PCK1, PC, HMGCS2, CPT1A, CPT2, SLC25A20, G6PC1.
+**Inborn errors.** Without the enzyme, a faithful fasting liver must lose a function that was measured in people. The model does in 12 of 17 errors: PCK1+PCK2, PC, FBP1, CPS1, OTC, ASS1, ASL, SLC25A15, HMGCS2, HMGCL, ETFDH, APOB. It does not in 5: PCK1, CPT1A, CPT2, SLC25A20, G6PC1. Two of them (PC and HMGCS2) were won by closing detours that the first count exposed, so they are a repair and not a prediction.
 
 ## 8. How much depends on our choices?
 
-*Not run yet.*
+Each variant changes one choice and is compared with the matching average run. The columns give the mean flux in µmol/gDW/h, and the share of reactions whose mean differs by more than 10 %. Two seeds of the same case differ that much in 1 % of the reactions, all of them noise.
+
+| Variant | Reactions that differ | Tyr breakdown | BH4 recycling, NADH | Phenylpyruvate output | Phenyllactate output |
+| --- | --- | --- | --- | --- | --- |
+| Base, healthy |  | 2.07 | 0.228 | 0.0489 | 0.0547 |
+| Base, PKU |  | 0.939 | 0.0343 | 0.279 | 0.923 |
+| Cap on the total flux (250 mmol/gDW/h) instead of removing loops, healthy | 12 % | 2.07 | 0.231 | 0.0486 | 0.0549 |
+| Cap on the total flux (250 mmol/gDW/h) instead of removing loops, PKU | 12 % | 0.939 | 0.0346 | 0.279 | 0.922 |
+| No reaction closed by genes, healthy | 24 % | 2.06 | 0.230 | 0.0493 | 0.0549 |
+| No reaction closed by genes, PKU | 20 % | 0.933 | 0.0345 | 0.273 | 0.929 |
+| Window of ±0.5 SD instead of ±0.1, healthy | 94 % | 2.10 | 0.239 | 0.0473 | 0.0484 |
+| Window of ±0.5 SD instead of ±0.1, PKU | 94 % | 0.964 | 0.0336 | 0.412 | 0.527 |
+| The other published PAH flux in PKU, PKU | 1 % | 1.17 | 0.153 | 0.282 | 0.920 |
+| Human-GEM 2.1.1, healthy | 81 % | 2.02 | 0.227 | 0.0482 | 0.0544 |
+| Before the second pass of curation (v0), healthy | 91 % | 2.10 | 0.225 | 0.0468 | 0.0485 |
+| Before the second pass of curation (v0), PKU | 92 % | 0.992 | 0.0348 | 0.721 | 0.468 |
+
+**The size of the small fluxes is our choice.** Each cell of the next table gives the median ratio to the base run and, in brackets, the share of reactions that differ by more than 10 %. Fluxes are grouped by their mean in the base run.
+
+| Variant | Under 0.1 µmol/gDW/h (3,473) | 0.1 to 1 (382) | Over 1 (448) |
+| --- | --- | --- | --- |
+| Cap on the total flux (250 mmol/gDW/h) instead of removing loops, healthy | × 1.00 (5 %) | × 1.00 (14 %) | × 1.00 (25 %) |
+| Cap on the total flux (250 mmol/gDW/h) instead of removing loops, PKU | × 1.00 (5 %) | × 1.00 (15 %) | × 1.00 (25 %) |
+| No reaction closed by genes, healthy | × 0.92 (24 %) | × 1.00 (30 %) | × 1.00 (16 %) |
+| No reaction closed by genes, PKU | × 0.94 (18 %) | × 1.00 (36 %) | × 1.00 (18 %) |
+| Window of ±0.5 SD instead of ±0.1, healthy | × 4.68 (99 %) | × 1.78 (88 %) | × 0.94 (60 %) |
+| Window of ±0.5 SD instead of ±0.1, PKU | × 4.55 (99 %) | × 1.50 (87 %) | × 0.94 (60 %) |
+| The other published PAH flux in PKU, PKU | × 0.99 (1 %) | × 0.99 (2 %) | × 1.00 (0 %) |
+| Human-GEM 2.1.1, healthy | × 1.13 (89 %) | × 1.15 (85 %) | × 1.05 (68 %) |
+| Before the second pass of curation (v0), healthy | × 1.82 (98 %) | × 1.13 (86 %) | × 1.00 (40 %) |
+| Before the second pass of curation (v0), PKU | × 1.79 (98 %) | × 1.13 (87 %) | × 1.00 (45 %) |
+
+When the windows around the measurements are five times wider, the small fluxes all grow by about the same factor, 4.7. They are 80 % of the reactions, and they share what the measurements leave free, so the width of the window sets how much there is to share. Compare small fluxes with each other, or between conditions with the same window, and do not read their absolute size. The large fluxes keep theirs better: their median barely moves, although many of them differ by more than 10 %. The fluxes of phenylalanine, tyrosine and BH4 stay, as the table before shows, apart from the split that follows.
+
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
+
+| Taken back from v1 to v0 | Phenylpyruvate | Phenyllactate | Sum |
+| --- | --- | --- | --- |
+| nothing | 0.28 | 0.92 | 1.20 |
+| the corrections of the second pass | 0.34 | 0.86 | 1.20 |
+| the VLDL output | 0.38 | 0.82 | 1.20 |
+| the VLDL output and the fat store | 0.78 | 0.42 | 1.19 |
+| everything | 0.71 | 0.48 | 1.19 |
 
 ## 9. The graph
 
-The folder `humangem-liver-pku-graph-v0` holds the whole release, the instance and all draws as plain safetensors and Parquet files, plus a view for PyTorch Geometric. 15 of its 18 checks pass, 3 wait for parts that are not built yet. Everything is joined by identifier, never by position.
+*Not run yet.*
 
-| Check | Result | Measured |
-| --- | --- | --- |
-| Human-GEM is rebuilt without differences | pass | 5750510 items compared, differences: 0 |
-| PAH: gene, protein, liver and reaction agree | pass | 5 of 5 |
-| S v = 0, bounds, summaries and order of the runs | pass | 2 runs, largest /S v/ 4e-07, beyond a bound 7.9e-09, mean 5e-08, share 2.4e-08 |
-| an unknown number is NaN and has a mask | pass | 0 attributes wrong |
-| atoms and charge of every whole structure = formula and charge of the model | part not built | compounds not built |
-| atoms, mass and carbons follow the formula | pass | 0 differences |
-| checksums | pass | 157 files, 0 wrong, 0 not listed |
-| edges in range, none repeated | pass | all |
-| every structure is the molecule of its compound, stereochemistry included | part not built | compounds not built |
-| gene rules = enzyme and gene edges | pass | 7512 rules, 0 wrong |
-| healthy and PKU differ in PAH, and no person is on two sides of the split | pass | train 2 |
-| one table row per node, identifiers unique | pass | compartment 9, compound 4096, constraint 4, enzyme 2913, gene 2859, metabolite 8349, protein 2852, reaction 12683, subsystem 146 |
-| reaction energies = sum of the energies of the compounds | pass | 2357 reactions, largest difference 0.0019 kJ/mol |
-| residues of the model = sequence of the protein | part not built | proteins not built |
-| the PyTorch Geometric view opens safely and equals the arrays | pass | 162 attributes, 0 wrong |
-| the changes of the bounds lead from the release to every case | pass | 7646 changes, 2 runs rebuilt, 0 differences, 0 without reason |
-| the schema covers every attribute, and nothing from the fluxes is an input | pass | 406 attributes, 0 not matched, 0 leaks |
-| the uniform draws also balance | pass | largest /S v/ over the turnover 5.8e-08; runs under a cap, without them: 0 |
+**The data dictionary** gives the role (input, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
+
+```python
+from load_bundle import ResultsGraph, run_view          # in the folder of the graph
+g = ResultsGraph(".")
+data = g.hetero(reverse=True)                           # PyTorch Geometric HeteroData
+run = g.run("p00_pku_s1")                               # run[i] is draw i: one flux per reaction
+one = run_view(data, run, draws=range(32))
+```
+
+**Draws are not people.** A linear classifier tells PKU from healthy. The share of right answers depends on which fluxes it sees and on how the data are split:
+
+| Fluxes it sees | Number | Draws split at random | People it has not seen | Worst fifth of the people |
+| --- | --- | --- | --- | --- |
+| all reactions | 4,871 | 100 % | 99 % | 97 % |
+| PAH alone | 1 | 100 % | 98 % | 91 % |
+| without the inputs | 4,843 | 100 % | 99 % | 97 % |
+| also without fluxes that the inputs explain, R² ≥ 0.9 | 4,802 | 100 % | 97 % | 91 % |
+| also without fluxes that the inputs explain, R² ≥ 0.5 | 4,769 | 99 % | 98 % | 91 % |
+| also without fluxes that the inputs explain, R² ≥ 0.1 | 129 | 68 % | 59 % | 47 % |
+
+PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 129 fluxes are left and 59 % of the answers are right for unseen people (50 % is chance), against 68 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
 
 ## 10. Limits
 
+- **The model is one organ of an adult after a night of fasting.** It says nothing about infants, about the brain, or about a fed state.
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
-- **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies 1.3 standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
-- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon.
+- **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies 0.9 standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
+- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. It supplies 100 % of the VLDL fat in the average person, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.
 - **Uniform is an assumption.** It says that nothing beyond the bounds is known. A cell need not visit its possible states equally often.
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.
 - **The virtual people are not patients.** Differences between them come from published standard deviations. We give the size and the direction of the effects and no p-values, because with simulated draws any difference becomes significant.
-- **Phenylalanine in PKU.** The transamination and its spread in PKU are half of a published figure, by judgement. Phenylpyruvate and phenyllactate scale with it.
+- **Phenylalanine in PKU.** The transamination and its spread in PKU are half of a published figure, by judgement. The sum of phenylpyruvate and phenyllactate scales with it.
 
 ## 11. Repeat it
 
 ```bash
 cd infant_wbm
 .venv/bin/python scripts/fetch_inputs.py --only human_gem_2_2_0
-.venv/bin/python -m pku_wbm.liver.build v0
-.venv/bin/python scripts/run_flux_sampling.py --instance v0 --runs avg_healthy_s1 avg_pku_s1 --threads 3
-poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v0
-.venv/bin/python scripts/report_human_gem_sampling.py --version v0
+.venv/bin/python -m pku_wbm.liver.build v1
+.venv/bin/python scripts/run_flux_sampling.py --instance v1 --runs avg_healthy_s1 avg_pku_s1 --threads 3
+poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v1
+.venv/bin/python scripts/report_human_gem_sampling.py --version v1
 ```
 
 The same seed gives the same file, bit for bit, with any number of threads. The large files stay on the machine that made them; this repository holds the code, our own tables, the summaries and the notes.

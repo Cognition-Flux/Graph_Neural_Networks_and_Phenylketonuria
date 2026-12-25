@@ -1,7 +1,7 @@
 reactions_used,n,accuracy_by_draw,accuracy_by_person,worst_fold,people,draws_per_run
-all reactions,4867,1,0.9945,0.9725,19,100
-PAH alone,1,1,0.9933,0.9817,19,100
-without the inputs,4839,1,0.9933,0.9663,19,100
-"also without fluxes that the inputs explain, R2 >= 0.9",4799,0.9974,0.9503,0.8667,19,100
-"also without fluxes that the inputs explain, R2 >= 0.5",4770,0.9858,0.9728,0.925,19,100
-"also without fluxes that the inputs explain, R2 >= 0.1",126,0.6658,0.5663,0.5017,19,100
+all reactions,4871,1,0.9933,0.9688,20,100
+PAH alone,1,0.9995,0.9803,0.9062,20,100
+without the inputs,4843,1,0.9942,0.9712,20,100
+"also without fluxes that the inputs explain, R2 >= 0.9",4802,0.997,0.9745,0.91,20,100
+"also without fluxes that the inputs explain, R2 >= 0.5",4769,0.9905,0.9812,0.9137,20,100
+"also without fluxes that the inputs explain, R2 >= 0.1",129,0.675,0.5948,0.4675,20,100

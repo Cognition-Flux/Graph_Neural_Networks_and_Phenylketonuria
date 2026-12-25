@@ -123,8 +123,10 @@ def compare(version: str, a: str, b: str, other: str | None = None) -> dict[str,
     x, y = x[ok], y[ok]
     z = (x["mean"] - y["mean"]) / np.sqrt(x["sd"] ** 2 / x["ess"] + y["sd"] ** 2 / y["ess"])
     shift = (y["mean"] - x["mean"]).abs() / x["sd"].clip(lower=1e-12)
+    tenth = (y["mean"] - x["mean"]).abs() > .1 * np.maximum(x["mean"].abs(), y["mean"].abs())
     return dict(run=b, against=a, reactions=int(ok.sum()), z_rms=float(np.sqrt((z ** 2).mean())), z_max=float(z.abs().max()),
                 shift_median=float(shift.median()), shift_p95=float(shift.quantile(.95)), shift_over_half_sd=int((shift > .5).sum()),
+                changed_by_a_tenth=float(tenth.mean()),
                 **{f"{n}": float(y["mean"].get(r, np.nan)) for r, n in WATCH.items()})
 
 
@@ -134,15 +136,32 @@ def replicates(version: str) -> pd.DataFrame:
     return save(version, "replicates", pd.DataFrame(rows))
 
 
+SIZES = ((TINY, 1e-4, "small"), (1e-4, 1e-3, "medium"), (1e-3, np.inf, "large"))  # mean flux in the base run, mmol/gDW/h
+
+
+def by_size(x: pd.Series, y: pd.Series) -> dict[str, float]:
+    """How the mean fluxes y relate to x, for small, medium and large fluxes: number, median ratio, share that differs by over 10 %."""
+    k = x.index.intersection(y.index)
+    x, y, out = x.loc[k], y.loc[k], {}
+    same = (y.abs() > TINY) & (np.sign(x) == np.sign(y))
+    for lo, hi, name in SIZES:
+        ratio = (y / x)[same & (x.abs() >= lo) & (x.abs() < hi)]
+        out |= {f"{name}_n": len(ratio), f"{name}_ratio": float(ratio.median()), f"{name}_differ": float(((ratio - 1).abs() > .1).mean())}
+    return out
+
+
 def sensitivity(version: str) -> pd.DataFrame:
-    rows = []
+    rows, sizes = [], []
     for case in ("budget_healthy", "budget_pku", "nogenes_healthy", "nogenes_pku", "wide_healthy", "wide_pku", "altpku_pku", "gem211_healthy"):
         base = f"avg_{case.rsplit('_', 1)[1]}_s1"
         if finished(version, f"{case}_s1") and finished(version, base):
             rows.append(compare(version, base, f"{case}_s1"))
+            sizes.append(dict(run=f"{case}_s1") | by_size(summary(version, base)["mean"], summary(version, f"{case}_s1")["mean"]))
     for run in ("avg_healthy_s1", "avg_pku_s1"):  # the instance before the second pass of curation
         if version != "v0" and finished(version, run) and finished("v0", run):
             rows.append(compare(version, run, run, "v0") | dict(run=f"v0_{run.split('_')[1]}_s1"))
+            sizes.append(dict(run=f"v0_{run.split('_')[1]}_s1") | by_size(summary(version, run)["mean"], summary("v0", run)["mean"]))
+    save(version, "sensitivity_by_size", pd.DataFrame(sizes))
     return save(version, "sensitivity", pd.DataFrame(rows))
 
 

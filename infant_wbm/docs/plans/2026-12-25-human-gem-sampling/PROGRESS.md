@@ -27,9 +27,12 @@ repository.
 | 3 | 3.1 two runs on `v0` | done, and repeated with the corrected sampler: the twelve medians of section 14 within 3.5 %; every check passes |
 | 3 | 3.2 graph with the two runs | done: 14 checks pass, 0 fail, 4 wait for compounds, proteins and energies; largest S v 4.2e-7 |
 | 3 | 3.3 first draft of the report | done: written by `scripts/report_human_gem_sampling.py` from the saved results |
-| 4 | 4.1 campaign, 82 runs on `v1` | second round, with the final sampler (S8); in the first, 79 passed and 3 failed `loops_solved` |
-| 4 | 4.2 and 4.3 | to do |
-| 5 | 5.1 to 5.3 | to do |
+| 4 | 4.1 campaign, 82 runs on `v1` | done with the final sampler (S8): 82 of 82 pass every check, 152 units agree with their SHA-256. In a first round 79 passed and 3 failed `loops_solved` |
+| 4 | 4.2 prediction, one flux left out | done: 8 of 23 within two standard deviations, 2 of 23 inside the 5 to 95 % range. The sampler does not predict fluxes that nobody measured |
+| 4 | 4.3 contrast between people | done: 18 reactions in 11 groups change by 10 % or more in the same direction in all 20, all on the routes of Phe, Tyr and BH4 |
+| 5 | 5.1 graph with 58 runs | building |
+| 5 | 5.2 classifier and network | classifier done with 20 people; network running |
+| 5 | 5.3 dictionary, licences, Croissant | written by the builder of the graph; to check on the final one |
 | 6 | 6.1 to 6.4 | to do |
 
 ## Records outside git
@@ -54,6 +57,8 @@ repository.
 
 - 2026-12-25: run `p10_pku_s1` failed the check `loops_solved`, the limit of the loop removal that the sampler lane had found on iJO1366. The fix changes the signed code, so all 82 runs are repeated with it.
 - 2026-12-25: with `python -m`, the campaign took a failed check for an error and tried it again. Fixed, with a test.
+
+- 2026-12-25: the size of the small fluxes (80 % of the reactions, under 1e-4 mmol/gDW/h) follows the width of the windows: 4.7 times larger with ±0.5 instead of ±0.1 standard deviations. It is in the report and in the card of the graph.
 
 ## Runs
 
