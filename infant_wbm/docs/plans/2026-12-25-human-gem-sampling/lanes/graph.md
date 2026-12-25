@@ -35,9 +35,11 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Done
 
-- [ ] G2 `core.py`, `formula.py`. **Phase 3 waits for G2, G7 and G8: do them first and fast**, with the parts that are missing left out
-      of the graph and marked as absent
-- [ ] G7 `bundle.py`
+- [x] G2 `core.py`, `formula.py` (2026-12-25). 0 differences: 278,632 YAML lines (compared without quotes), the three annotation
+      tables byte for byte, nine more tables cell by cell, 7,512 rules (6,029 minimal gene sets, 3,804,092 states). Builds in 2.7 s,
+      checks in 0.6 s. Also the 4,316 rows of the metabolic tasks and the 7,912 of the curation history. 10 tests, in both
+      environments
+- [ ] G7 `bundle.py`. **Phase 3 waits for G7 and G8**
 - [ ] G8 `pyg.py`
 - [ ] G1 `download.py` and the downloads by identifier
 - [ ] G3 `compounds.py`
@@ -48,11 +50,13 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Next step
 
-The first task that is not ticked.
+G7: the layer of the instance and the runs (`runs.py`), then `bundle.py`.
 
 ## Decisions
 
-None yet.
+- `stoich` is the signed entry of S from the start (`core.py`), not only in the bundle: with unsigned coefficients S v = 0 fails.
+- In Human-GEM, `Y` is the signal peptide of the GPI anchors, not yttrium: it is a group, like R and X, and has no mass.
+- The comparison of the rules uses the parser of Python for the reference, not `eval`.
 
 ## Open problems
 
