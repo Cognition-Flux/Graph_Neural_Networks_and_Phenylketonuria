@@ -165,6 +165,10 @@ class Numbers:
         lo, hi = json.loads(self.cases.loc["hepg2_healthy", "options"])["pah_range"]
         return f"{1000 * lo:.2f} and {1000 * hi:.2f}"
 
+    def store_share(self) -> str:
+        m = summary(self.V, "avg_healthy_s1")["mean"]
+        return f"{100 * m['LIV_VSTORE'] / (m['LIV_VSTORE'] + m['LIV_VTAG']):.0f} %" if "LIV_VSTORE" in m else "none"
+
     def bounds_rows(self) -> int:
         return len(pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv"))
 
@@ -259,8 +263,8 @@ class Numbers:
 
     def split_table(self) -> str:
         t = self.saved("phenyl_acid_split")
-        return "" if t is None else table(["Corrections taken back", "Reactions", "Phenylpyruvate", "Phenyllactate", "Sum"], [
-            [x["taken_back"], x["reactions"], num(x["phenylpyruvate"], 2), num(x["phenyllactate"], 2), num(x["total"])] for _, x in t.iterrows()])
+        return "" if t is None else table(["Taken back from v1 to v0", "Phenylpyruvate", "Phenyllactate", "Sum"], [
+            [x["taken_back"], num(x["phenylpyruvate"], 2), num(x["phenyllactate"], 2), num(x["total"])] for _, x in t.iterrows()])
 
     def sensitivity_table(self) -> str:
         t = self.saved("sensitivity")

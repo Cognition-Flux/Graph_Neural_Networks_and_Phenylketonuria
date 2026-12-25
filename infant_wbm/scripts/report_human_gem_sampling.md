@@ -91,7 +91,7 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 {{ sensitivity_table() }}
 
-**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. The second pass of curation was enough to turn it round (last rows of the table). Use the sum. The next table takes the corrections of that pass back, one group at a time, in the average PKU liver (mean output, µmol/gDW/h).
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
 
 {{ split_table() }}
 
@@ -107,7 +107,7 @@ The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose 
 
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
 - **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies {{ moved('MAR09049') }} standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
-- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon.
+- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. It supplies {{ store_share() }} of the VLDL fat in the average person, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.
 - **Uniform is an assumption.** It says that nothing beyond the bounds is known. A cell need not visit its possible states equally often.
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.

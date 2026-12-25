@@ -199,40 +199,32 @@ def classifier(version: str, draws: int = 100, seed: int = 0) -> pd.DataFrame:
     return save(version, "classifier", pd.DataFrame(rows))
 
 
-# ---------------------------------------------------------------- which correction moves the split of the two phenyl acids?
-
-GROUPS = {"acyl-CoA carriers of the inner membrane": "The inner membrane has no carrier for acyl-CoA",
-          "carnitine acyltransferases of the endoplasmic reticulum": "Long-chain carnitine acyltransferase of the endoplasmic",
-          "transports that skip SLC25A20": "SLC25A20 exchanges|Acylcarnitine crosses",
-          "peroxisomal HMG-CoA lyase": "The peroxisomal HMG-CoA lyase", "uphill entry of PPi": "PPi 3- enters",
-          "two false sources of glucose": "Galactosylceramidase|Dolichyl phosphate glucose"}
-
+# ---------------------------------------------------------------- what moves the split of the two phenyl acids?
 
 def split(version: str, draws: int = 2560, threads: int = 3) -> pd.DataFrame:
-    """Phenylpyruvate and phenyllactate output of the average PKU liver when each group of corrections of the second pass is taken back.
+    """Phenylpyruvate and phenyllactate output of the average PKU liver when the changes since v0 are taken back.
 
-    The group and every reaction that nothing else closes get the bounds of v0; the inputs keep those of `version`."""
+    The instances differ in the corrections of the second pass, in the fat store of the liver, and in the VLDL output that the liver
+    can reach, which is an input. Short runs: enough for a mean, not for the convergence limits of the campaign."""
     from pku_wbm.sampling.polytope import prepare
     from pku_wbm.sampling.sparse_chr import sample
 
     new, old = io.load_case(version, "avg_pku"), io.load_case("v0", "avg_pku")
-    table = pd.read_csv(PLAN.parents[2] / "config" / "human_gem_corrections.csv").query("since == 'v1'")
-    table = table[table["versions"].str.contains("2.2.0")]
-    group = {name: table.loc[table["reason"].str.contains(text), "id"].tolist() for name, text in GROUPS.items()}
-    limit = pd.read_csv(PLAN.parents[2] / "config" / "liver_fasting_bounds.csv").query("since == 'v1'")["reaction"]
-    group["limit on omega-oxidation"] = [r for r in ("MAR06285",) if r in set(limit)]
-    held = {r for ids in group.values() for r in ids} | set(io.load_inputs(version).query("case == 'avg_pku'")["reaction"])
-    shared = [r for r in new.ids if r in old.network.index]
-    free = [r for r in shared if r not in held]
+    to, frm = new.network.index, old.network.index
+    inputs = set(io.load_inputs(version).query("case == 'avg_pku'")["reaction"])
+    shared = [r for r in new.ids if r in frm]
+    changes = {"corrections": [r for r in shared if r not in inputs], "VLDL": [r for r in shared if r in inputs]}
     rows = []
-    for name, reopened in {"none (v1)": [], **group, "all of them": [r for ids in group.values() for r in ids]}.items():
+    for name, back, store in (("nothing", (), True), ("the corrections of the second pass", ("corrections",), True), ("the VLDL output", ("VLDL",), True),
+                              ("the VLDL output and the fat store", ("VLDL",), False), ("everything", ("corrections", "VLDL"), False)):
         lb, ub = new.lb.copy(), new.ub.copy()
-        for r in ([*free, *reopened] if reopened else []):
-            j, k = new.network.index[r], old.network.index[r]
-            lb[j], ub[j] = old.lb[k], old.ub[k]
+        for r in (r for part in back for r in changes[part]):
+            lb[to[r]], ub[to[r]] = old.lb[frm[r]], old.ub[frm[r]]
+        if not store:
+            lb[to["LIV_VSTORE"]] = ub[to["LIV_VSTORE"]] = 0.0
         got = sample(prepare(new.S, lb, ub, new.ids), draws=draws, threads=threads, longer=0)
-        pyruvate, lactate = (np.abs(got.v[new.network.index[r]]) * 1000 for r in ("MAR11438", "MAR10440"))
-        rows.append(dict(taken_back=name, reactions=len(reopened), phenylpyruvate=float(pyruvate.mean()), phenyllactate=float(lactate.mean()),
+        pyruvate, lactate = (np.abs(got.v[to[r]]) * 1000 for r in ("MAR11438", "MAR10440"))
+        rows.append(dict(taken_back=name, phenylpyruvate=float(pyruvate.mean()), phenyllactate=float(lactate.mean()),
                          total=float((pyruvate + lactate).mean()), ess_min=got.checks["ess_min"], rhat_max=got.checks["rhat_max"], draws=draws))
         print(rows[-1], flush=True)
     return save(version, "phenyl_acid_split", pd.DataFrame(rows))
