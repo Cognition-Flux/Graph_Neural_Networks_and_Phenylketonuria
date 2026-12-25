@@ -177,7 +177,7 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 
 **HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to work, although the model is told nothing about PAH: with every rate free within two standard deviations of its measured value, PAH must carry between 3.5 and 8.2 µmol/gDW/h, and never zero. The two HepG2 runs use windows of 0.04 standard deviations around the nearest feasible rates, which narrow it to 5.2 to 5.7; that precision is ours and not of the data. In the PKU cell (`hepg2_pku`) PAH may carry 3 % of the middle of that range at most. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
 
-**One flux left out.** For each of the 23 fluxes that we hold near a published value we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard deviations of the measured mean in 8 of 23, and the measured mean lies between the 5th and the 95th percentile in 2. PAH is among the close ones: 0.544 against a measured 0.444 ± 0.10 µmol/gDW/h. But that is not independent evidence: phenylalanine uptake equals PAH plus the transamination plus protein synthesis, so the other two stay fixed and give back the third; all three are among the close ones, and the transamination is our judgement and not a measurement. Others are far off: urea falls to {100 * ratio('MAR09438'):.0f} % of its measured flux, and glycerol uptake rises to 8 times.
+**One flux left out.** For each of the 23 fluxes that we hold near a published value we removed its window and its measured range, kept only its physical ceiling, and sampled again. The sampled median lies within two published standard deviations of the measured mean in 8 of 23, and the measured mean lies between the 5th and the 95th percentile in 2. PAH is among the close ones: 0.544 against a measured 0.444 ± 0.10 µmol/gDW/h. But that is not independent evidence: phenylalanine uptake equals PAH plus the transamination plus protein synthesis, so the other two stay fixed and give back the third; all three are among the close ones, and the transamination is our judgement and not a measurement. Others are far off: urea falls to 1 % of its measured flux, and glycerol uptake rises to 8 times.
 
 **So the sampler does not predict what nobody measured.** The measured values are possible in the model, because the main runs hold them. But the uniform law puts a flux where the body of states has most room, not where a liver keeps it. The narrow ranges show how the draws concentrate in thousands of dimensions; they are neither the range of what is possible nor an error bar. A flux is as good as the measurements that tie it: tyrosine breakdown is tied by the balance of two inputs, while a flux far from every input shows only what the bounds allow.
 
@@ -267,17 +267,55 @@ When the windows around the measurements are five times wider, the small fluxes 
 
 ## 9. The graph
 
-*Not run yet.*
+The folder `humangem-liver-pku-graph-v2` holds the whole release, the instance and the draws of the runs of sections 5, 6 and 8 as plain safetensors and Parquet files, plus a view for PyTorch Geometric. 18 of its 18 checks pass. Everything is joined by identifier, never by position.
 
-**The data dictionary** gives the role (input, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
+| Node type | Nodes |
+| --- | --- |
+| metabolite | 8,349 |
+| compound | 4,096 |
+| gene | 2,859 |
+| protein | 2,852 |
+| enzyme | 2,913 |
+| compartment | 9 |
+| subsystem | 146 |
+| reaction | 12,685 |
+| constraint | 5 |
+
+It carries 59 runs and takes 25 GB.
+
+| Check | Result | Measured |
+| --- | --- | --- |
+| Human-GEM is rebuilt without differences | pass | 5750510 items compared, differences: 0 |
+| PAH: gene, protein, liver and reaction agree | pass | 6 of 6 |
+| S v = 0, bounds, summaries and order of the runs | pass | 59 runs, largest abs(S v) 1.9e-06, beyond a bound 1.1e-08, mean 0, share 2.4e-08; 0 states of a reaction that its draws deny; abs(S v) above 1e-06, judged against 1e-07 of the turnover of the metabolite: budget_healthy_s1 (1.9e-06, 2.3e-08 of the turnover), budget_pku_s1 (1.9e-06, 2.4e-08 of the turnover) |
+| an unknown number is NaN and has a mask | pass | 0 attributes wrong |
+| atoms and charge of every whole structure = formula and charge of the model | pass | 2948 structures, 0 wrong |
+| atoms, mass and carbons follow the formula | pass | 0 differences |
+| checksums | pass | 216 files, 0 wrong, 0 not listed |
+| edges in range, none repeated | pass | all |
+| every structure is the molecule of its compound, stereochemistry included | pass | 3353 rebuilt from atoms and coordinates, 0 wrong; 0 differ from Human-GEM |
+| gene rules = enzyme and gene edges | pass | 7512 rules, 0 wrong |
+| healthy and PKU differ in PAH, and no person is on two sides of the split | pass | train 45, val 6, test 6, none 2 |
+| one table row per node, identifiers unique | pass | compartment 9, compound 4096, constraint 5, enzyme 2913, gene 2859, metabolite 8349, protein 2852, reaction 12685, subsystem 146 |
+| reaction energies = sum of the energies of the compounds | pass | 2357 reactions, largest difference 0.0019 kJ/mol |
+| residues of the model = sequence of the protein | pass | 2807 models, 0 wrong; 0.980 of the steps between C-alphas near 3.8 A |
+| the PyTorch Geometric view opens safely and equals the arrays | pass | 218 attributes, 0 wrong |
+| the changes of the bounds lead from the release to every case | pass | 11757 changes, 9 runs rebuilt, 0 differences, 0 without reason |
+| the schema covers every attribute, and nothing from the fluxes is an input | pass | 506 attributes, 0 not matched, 0 leaks |
+| the uniform draws also balance | pass | largest abs(S v) over the turnover 5.9e-08; runs under a cap, without them: 2 |
+
+**The data dictionary** gives the role (input, condition of the run, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
 
 ```python
 from load_bundle import ResultsGraph, run_view          # in the folder of the graph
 g = ResultsGraph(".")
 data = g.hetero(reverse=True)                           # PyTorch Geometric HeteroData
 run = g.run("p00_pku_s1")                               # run[i] is draw i: one flux per reaction
-one = run_view(data, run, draws=range(32))
+one = run_view(data, run, draws=range(32))              # the graph with 32 draws and the bounds of that run
+names = g.inputs("reaction", run="p00_pku_s1")          # what a model may see: with run=, also the bounds of that run
 ```
+
+The bounds of a run (`lb_run`, `ub_run`) are all that tells one run from another before sampling. They carry the inputs of section 3, so they tell healthy from PKU by themselves.
 
 **Draws are not people.** A linear classifier tells PKU from healthy. The share of right answers depends on which fluxes it sees and on how the data are split:
 
@@ -291,6 +329,15 @@ one = run_view(data, run, draws=range(32))
 | also without fluxes that the inputs explain, R² ≥ 0.1 | 189 | 65 % | 57 % | 49 % |
 
 PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 189 fluxes are left and 57 % of the answers are right for unseen people (50 % is chance), against 65 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
+
+**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
+
+| Hidden | Least change that restores the balance | Network | Network, then balance | Network, edges shuffled | Edges shuffled, then balance |
+| --- | --- | --- | --- | --- | --- |
+| 50 % | 0.122 | 0.215 | 0.120 | 0.599 | 0.119 |
+| 90 % | 0.492 | 0.523 | 0.444 | 0.601 | 0.413 |
+
+The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 0.99 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). With shuffled edges the last figure is 0.84. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
 
 ## 10. Limits
 

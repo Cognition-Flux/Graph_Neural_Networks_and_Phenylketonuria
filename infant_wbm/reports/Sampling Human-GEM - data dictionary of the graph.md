@@ -1,4 +1,4 @@
-# humangem-liver-pku-graph-v1
+# humangem-liver-pku-graph-v2
 
 Human-GEM 2.2.0 as one heterogeneous graph, with the sampled steady-state fluxes of a fasting adult liver, healthy and with
 phenylketonuria (PKU). Research data: the fluxes are model predictions, the people are simulated, and nothing here is medical advice.
@@ -19,12 +19,17 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 
 ## Before you train on it
 
-- **Telling healthy from PKU is trivial.** The flux of PAH is an input of the study. `is_input` marks every reaction fixed beforehand.
-  Leaving those reactions out is not enough: the balances carry the same information to many others. The report of the study
-  measures it, with people that the classifier has not seen.
+- **Telling healthy from PKU is trivial.** The flux of PAH is an input of the study. `is_input` marks the reactions fixed beforehand in the
+  liver runs, each to a narrow window around one value, and `is_input_run` those of each run (HepG2 has others). The column `status` of
+  the table `measured_flux` says which values were measured and which the study chose. Leaving the `is_input`
+  reactions out is not enough: the balances carry the same information to many others. The report of the study measures it, with people that the
+  classifier has not seen.
 - **Draws are not people.** Split by person: the column `split` of the table `run` is fixed (`p00` to `p13` train, `p14` to `p16`
   validate, `p17` to `p19` test; the average person may only train).
-- **The summaries of the fluxes are the answer.** `schema.json` gives each attribute a role; `g.inputs(type)` lists only the inputs.
+- **The summaries of the fluxes are the answer.** `schema.json` gives each attribute a role: `g.inputs(type)` lists only the
+  inputs, the same for every run, and never a `target`.
+- **`status_run` separates what is open from what can move.** A reaction "open, but the balances and the directions hold it at zero" has
+  bounds that allow a flux, and never carries one, not even in the uniform draws. It is a `target`: that label is read from the draws.
 - **The absolute size of small fluxes is a choice of the study.** Fluxes under about 1e-4 mmol/gDW/h share what the measurements leave
   free, so they all grow with the width of the windows (±0.1 standard deviations). Compare them between runs of the same variant only.
 - **Use at least 3 layers.** With 2, what is known about proteins does not reach the reactions.
@@ -33,6 +38,54 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 - **The 3D structures are computed:** RDKit for the compounds, AlphaFold for the proteins, with its confidence per residue.
 - **Reactions that can loop** (`in_loop`) carry the smallest equivalent flux. Their uniform draws are in `flux_uniform`.
 - **The variant `budget` keeps its loops.** Its draws are uniform under a cap on the total flux (250 mmol/gDW/h, exchanges not counted), and `flux_uniform` is empty.
+
+## Condition on a person
+
+What tells a run from the others, before the sampling, are its bounds: `lb_run` and `ub_run`, with one column per run and the role
+`condition`. Ask for them with the name of the run, and read them from `run_view`, which keeps only its column:
+
+```python
+run = g.run("p00_healthy_s1")
+one = run_view(data, run, draws=range(32))
+x = features(one, "reaction", g.inputs("reaction", run="p00_healthy_s1"))       # the inputs, then the bounds of this run
+```
+
+`DrawDataset` does the same for many runs. **These bounds tell healthy from PKU by themselves**, so a model that sees them can say nothing
+about how well fluxes tell the two apart. Use them to predict fluxes for a person, and to compare such predictions.
+
+Before any flux is drawn, these 6 reactions have other bounds in PKU than in health (average person, mmol per gram of dry liver
+and hour; uptake is negative). The last column says in which of the two the flux was fixed to a narrow window (`is_input_run`).
+`is_input` does not mark the 2 with "none": they are ranges and ceilings.
+
+| Reaction | Name | Healthy | PKU | Fixed in |
+|---|---|---|---|---|
+| MAR06725 | L-Phenylalanine:2-oxoglutarate aminotransferase | 0.000107 to 0.000118 | 0.00121 to 0.00133 | both |
+| MAR08539 | L-phenylalanine,tetrahydrobiopterin:oxygen oxidoreductase(4-hydroxylating) | 0.000434 to 0.000455 | 6.57e-05 to 7.26e-05 | both |
+| MAR09043 | Exchange of phenylalanine | -0.00134 to -0.0013 | -0.0043 to -0.000593 | healthy |
+| MAR09064 | Exchange of tyrosine | -0.00214 to -0.0021 | -0.00137 to -0.00135 | both |
+| MAR09391 | Exchange of phenylacetylglutamine | 0 to 0.000222 | 0 to 0.000578 | none |
+| MAR10439 | Exchange of phenylacetate | -0.000222 to 0 | -0.000578 to 0 | none |
+
+The ceilings of phenylacetate uptake and of phenylacetylglutamine output follow the concentrations in plasma, higher in PKU. If those two
+fluxes differ, that is not a prediction either.
+
+## Conditions and variants
+
+- `healthy`: the adult liver after an overnight fast.
+- `mild`: mild PKU: phenylalanine hydroxylase (PAH) between the classic form and the most that is left in the mild one.
+- `pku`: classic PKU: PAH at 0.4 ± 0.2 µmol per kg of body and hour, a value that the study chose inside the published range.
+
+Variants:
+
+- `main`: the liver as the study defines it: the average person (`avg`, several seeds) and the simulated people (`p00`, `p01`, ...).
+- `altpku`: PKU with the PAH flux of another study, 1.8 ± 0.8 µmol per kg of body and hour.
+- `tyrpku`: PKU with the tyrosine uptake of the healthy liver.
+- `nogenes`: without closing the reactions whose genes the liver does not express.
+- `wide`: windows of ±0.5 standard deviations around the measured fluxes, instead of ±0.1.
+- `budget`: draws under a cap on the total flux, instead of removing the loops.
+- `hepg2`: the HepG2 cell line with its own measured growth and exchanges, not the liver; as PKU it keeps 3 % of PAH. It is not a person, so its split is `none`.
+- `loo`: one measured flux left out, to predict it. Not in the graph: 23 in the table `excluded_run`.
+- `gem211`: the healthy average person on the earlier release, Human-GEM 2.1.1. Not in the graph: 1 in the table `excluded_run`.
 
 ## What is inside
 
@@ -72,6 +125,7 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 | hepg2 | pku | 1 | 1 | 10240 |
 | nogenes | healthy | 1 | 1 | 10240 |
 | nogenes | pku | 1 | 1 | 10240 |
+| tyrpku | pku | 1 | 1 | 10240 |
 | wide | healthy | 1 | 1 | 10240 |
 | wide | pku | 1 | 1 | 10240 |
 
@@ -242,20 +296,20 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 | node/reaction/dGm_best | input | float32 | 12685 | kJ/mol | own estimate, otherwise the published one with an error below 100 kJ/mol; PAH and QDPR are unknown | 62.15 % |
 | node/reaction/dGm_best_sd | input | float32 | 12685 | kJ/mol | own estimate, otherwise the published one with an error below 100 kJ/mol; PAH and QDPR are unknown | 62.15 % |
 | node/reaction/dGm_best_source_code | input | int64 | 12685 | code | origin of dGm_best (labels in vocab; 0 = unknown) | 100 % |
-| node/reaction/flux_mean | target | float32 | 12685 x 58 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
-| node/reaction/flux_sd | target | float32 | 12685 x 58 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
-| node/reaction/p_forward | target | float32 | 12685 x 58 | share | share of the draws of each run with flux above 1e-9 in that direction | 100 % |
-| node/reaction/p_reverse | target | float32 | 12685 x 58 | share | share of the draws of each run with flux above 1e-9 in that direction | 100 % |
-| node/reaction/flux_quantiles | target | float32 | 12685 x 58 x 5 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
-| node/reaction/flux_ess | target | float32 | 12685 x 58 |  | effective draws and R-hat of the flux in each run; unknown where nothing moves | 38.45 % |
-| node/reaction/flux_rhat | target | float32 | 12685 x 58 |  | effective draws and R-hat of the flux in each run; unknown where nothing moves | 38.45 % |
-| node/reaction/lb_run | target | float64 | 12685 x 58 | mmol/gDW/h | bounds given to the sampler in each run; unknown where the network of the run lacks the reaction | 100 % |
-| node/reaction/ub_run | target | float64 | 12685 x 58 | mmol/gDW/h | bounds given to the sampler in each run; unknown where the network of the run lacks the reaction | 100 % |
+| node/reaction/flux_mean | target | float32 | 12685 x 59 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
+| node/reaction/flux_sd | target | float32 | 12685 x 59 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
+| node/reaction/p_forward | target | float32 | 12685 x 59 | share | share of the draws of each run with flux above 1e-9 in that direction | 100 % |
+| node/reaction/p_reverse | target | float32 | 12685 x 59 | share | share of the draws of each run with flux above 1e-9 in that direction | 100 % |
+| node/reaction/flux_quantiles | target | float32 | 12685 x 59 x 5 | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | 100 % |
+| node/reaction/flux_ess | target | float32 | 12685 x 59 |  | effective draws and R-hat of the flux in each run; unknown where nothing moves | 38.43 % |
+| node/reaction/flux_rhat | target | float32 | 12685 x 59 |  | effective draws and R-hat of the flux in each run; unknown where nothing moves | 38.43 % |
+| node/reaction/lb_run | condition | float64 | 12685 x 59 | mmol/gDW/h | bounds given to the sampler in each run (columns: runs); they tell healthy from PKU by themselves; unknown where the network of the run lacks the reaction | 100 % |
+| node/reaction/ub_run | condition | float64 | 12685 x 59 | mmol/gDW/h | bounds given to the sampler in each run (columns: runs); they tell healthy from PKU by themselves; unknown where the network of the run lacks the reaction | 100 % |
 | node/reaction/is_active | target | bool | 12685 |  | carries flux in some draw of some run | 100 % |
 | node/reaction/in_loop | target | bool | 12685 |  | can run in a loop in some run: its flux was set to the smallest equivalent one, except in the runs with a total_flux_cap | 100 % |
-| node/reaction/is_input | target | bool | 12685 |  | its flux was fixed beforehand from measurements: a difference between healthy and PKU is not a prediction | 100 % |
-| node/reaction/is_input_run | target | bool | 12685 x 58 |  | its flux was fixed beforehand from measurements: a difference between healthy and PKU is not a prediction | 100 % |
-| node/reaction/status_run | target | int8 | 12685 x 58 | code | why the reaction can or cannot carry flux in each run (labels in vocab) | 100 % |
+| node/reaction/is_input | info | bool | 12685 |  | its flux was fixed beforehand in some run of the liver, to a narrow window around one value; for HepG2, which has others, see is_input_run | 100 % |
+| node/reaction/is_input_run | info | bool | 12685 x 59 |  | its flux was fixed beforehand in each run, to a narrow window around one value (columns: runs): there it is not a prediction | 100 % |
+| node/reaction/status_run | target | int8 | 12685 x 59 | code | why the reaction can or cannot carry flux in each run (labels in vocab); one of the labels is read from the draws | 100 % |
 | fluxes/run_<run_id>.safetensors:flux | target | float32 |  | mmol/gDW/h | draws x active_rows, loops removed (kept in the runs with a total_flux_cap); every other reaction is exactly 0 | 100 % |
 | fluxes/run_<run_id>.safetensors:flux_uniform | target | float32 |  | mmol/gDW/h | uniform draws of uniform_rows, before loops were removed; empty in the runs with a total_flux_cap | 100 % |
 | fluxes/run_<run_id>.safetensors:active_rows | info | int64 |  |  | rows of the reaction nodes; number of reactions | 100 % |

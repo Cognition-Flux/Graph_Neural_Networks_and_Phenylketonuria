@@ -129,15 +129,18 @@ When the windows around the measurements are five times wider, the small fluxes 
 
 {{ graph_table() }}
 
-**The data dictionary** gives the role (input, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
+**The data dictionary** gives the role (input, condition of the run, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
 
 ```python
 from load_bundle import ResultsGraph, run_view          # in the folder of the graph
 g = ResultsGraph(".")
 data = g.hetero(reverse=True)                           # PyTorch Geometric HeteroData
 run = g.run("p00_pku_s1")                               # run[i] is draw i: one flux per reaction
-one = run_view(data, run, draws=range(32))
+one = run_view(data, run, draws=range(32))              # the graph with 32 draws and the bounds of that run
+names = g.inputs("reaction", run="p00_pku_s1")          # what a model may see: with run=, also the bounds of that run
 ```
+
+The bounds of a run (`lb_run`, `ub_run`) are all that tells one run from another before sampling. They carry the inputs of section 3, so they tell healthy from PKU by themselves.
 
 {{ learning_text() }}
 
