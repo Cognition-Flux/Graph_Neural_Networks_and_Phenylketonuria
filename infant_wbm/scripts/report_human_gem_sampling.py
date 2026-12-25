@@ -1,0 +1,293 @@
+"""Write the report of the Human-GEM sampling: the text of report_human_gem_sampling.md with the numbers of the saved results.
+
+    .venv/bin/python scripts/report_human_gem_sampling.py --version v1 [--check]
+
+The text calls the functions of `Numbers` between double braces. What has not run yet says so instead of a number.
+--check writes nothing and fails when the report on disk differs from what the saved results give.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analyse_human_gem_sampling import finished, people, summary  # noqa: E402
+from pku_wbm import campaign_io as io  # noqa: E402
+from pku_wbm.paths import PROJECT_ROOT  # noqa: E402
+
+TEXT = Path(__file__).with_suffix(".md")
+REPORT = PROJECT_ROOT / "reports" / "Sampling Human-GEM - healthy and PKU liver.md"
+PENDING = "*Not run yet.*"
+FLUXES = [("MAR08539", "Phe → Tyr (PAH)"), ("MAR06725", "Phe → phenylpyruvate (transamination)"), ("MAR09043", "Phe uptake"), ("MAR09064", "Tyr uptake"),
+          ("MAR06772", "Tyr breakdown (HPD)"), ("MAR03925", "BH4 recycling, NADH (QDPR)"), ("MAR04523", "BH4 recycling, NADPH (QDPR)"),
+          ("MAR11438", "Phenylpyruvate output"), ("MAR10440", "Phenyllactate output"), ("MAR09048", "O₂ uptake"), ("MAR09034", "Glucose output"),
+          ("MAR06916", "ATP synthase")]
+
+
+def table(head: list[str], rows: list[list[Any]]) -> str:
+    return "\n".join("| " + " | ".join(str(c).replace("|", "/") for c in r) + " |" for r in [head, ["---"] * len(head), *rows])
+
+
+def num(x: float, digits: int = 3) -> str:
+    """Three significant figures without exponents: 1,234; 12.3; 0.0123."""
+    if not np.isfinite(x):
+        return "–"
+    if x == 0:
+        return "0"
+    places = max(0, digits - 1 - int(np.floor(np.log10(abs(x)))))
+    return f"{round(x, places):,.{places}f}" if places else f"{round(x, digits - 1 - int(np.floor(np.log10(abs(x))))):,.0f}"
+
+
+class Numbers:
+    def __init__(self, version: str):
+        self.V = version
+        self.cases = io.load_cases(version).set_index("case")
+        self.inputs = io.load_inputs(version)
+        self.done = {p.parent.name: json.loads(p.read_text()) for p in sorted((io.base_dir() / version / "runs").glob("*/DONE.json"))}
+
+    # ---- helpers
+    def check(self, run: str) -> dict[str, Any]:
+        return self.done[run]["checks"]
+
+    def median(self, reaction: str, run: str) -> float:
+        return abs(float(summary(self.V, run).loc[reaction, "q50"]))
+
+    def saved(self, name: str) -> pd.DataFrame | None:
+        path = io.base_dir() / self.V / "analysis" / f"{name}.csv"
+        return pd.read_csv(path) if path.exists() else None
+
+    def kind(self, reaction: str, cases: tuple[str, str] = ("avg_healthy", "avg_pku")) -> str:
+        has = [not self.inputs[(self.inputs["reaction"] == reaction) & (self.inputs["case"] == c)].empty for c in cases]
+        return "input" if all(has) else "input when healthy, result in PKU" if has[0] else "input in PKU" if has[1] else "**result**"
+
+    # ---- text
+    def status(self) -> str:
+        want = 59 + 23
+        return f"{len(self.done)} finished runs." if len(self.done) >= want else f"Draft with {len(self.done)} finished runs; the full campaign has {want}."
+
+    def draws(self) -> str:
+        return f"{self.check('avg_healthy_s1')['draws']:,}"
+
+    def moving(self) -> str:
+        return f"{round(self.check('avg_healthy_s1')['reactions'], -2):,}"
+
+    def seconds(self) -> str:
+        t = [d["seconds"] for d in self.done.values()]
+        return f"about {np.median(t):.0f} s"
+
+    def percent(self, r: str) -> str:
+        return f"{100 * self.median(r, 'avg_pku_s1') / self.median(r, 'avg_healthy_s1'):.0f} %"
+
+    def times(self, r: str) -> str:
+        return f"{self.median(r, 'avg_pku_s1') / self.median(r, 'avg_healthy_s1'):.0f}"
+
+    def network_table(self) -> str:
+        c = self.cases.loc["avg_healthy"]
+        n = io.load_network(self.V, c["network"])
+        k = self.check("avg_healthy_s1")
+        return table(["", "Healthy average liver"], [
+            ["Metabolites and totals × reactions", f"{n.S.shape[0]:,} × {n.S.shape[1]:,}"], ["Corrected bounds", len(n.corrections)],
+            ["Reactions closed by genes", f"{c['closed_by_genes']:,}"], ["Reactions that cannot carry flux", f"{c['blocked']:,}"],
+            ["Reactions that move", f"{k['reactions']:,}"], ["Dimension of the space of states", f"{k['dimension']:,}"]])
+
+    def corrections(self) -> pd.DataFrame:
+        t = pd.read_csv(PROJECT_ROOT / "config" / "human_gem_corrections.csv")
+        return t[t["versions"].str.contains("2.2.0") & ((t["since"] == "v0") | (self.V != "v0"))]
+
+    def corrections_text(self) -> str:
+        return f"We change the bounds of {len(self.corrections())} reactions of the release."
+
+    def acceptance_text(self) -> str:
+        t = self.saved("acceptance")
+        if t is None:
+            return PENDING
+        n = {(x["test"], x["network"]): (x["count"], x["of"]) for _, x in t.iterrows()}
+        free, closed = n["full functions kept, H+ free", "corrected"], n["full functions kept, H+ closed", "corrected"]
+        essential, was, now = n["essential functions kept, H+ free", "corrected"], n["impossible conversions still possible", "release"], n["impossible conversions still possible", "corrected"]
+        return (f"With all exchanges closed, the release allows {was[0]} of {was[1]} conversions that should be impossible, such as NADH to NADPH for free or ATP from nothing; the corrected network allows {now[0]}. "
+                f"It keeps {essential[0]} of the {essential[1]} essential functions and {free[0]} of the {free[1]} functions of the full list of the authors. The full list needs free exchange of H⁺; without it "
+                f"{closed[1] - closed[0]} fail, only because protons do not balance.")
+
+    def corrections_table(self) -> str:
+        why = dict(authors="Removed by the authors on their development branch after 2.2.0", test="Closes an impossible conversion or a false route, found with a test",
+                   energy="Direction fixed by the reaction energies that the model publishes", judgement="Judgement, with its reason in the table")
+        n = self.corrections()["kind"].value_counts()
+        return table(["Kind", "Reactions", "Reason"], [[k, n[k], w] for k, w in why.items() if k in n])
+
+    def inputs_table(self) -> str:
+        t = self.inputs[self.inputs["case"].isin(["avg_healthy", "avg_pku"])]
+        net = io.load_network(self.V, self.cases.loc["avg_healthy", "network"])
+        names = pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv").drop_duplicates("reaction").set_index("reaction")["name"]
+        rows = []
+        for r, g in t.groupby("reaction", sort=False):
+            g = g.set_index("case")
+            same = len(g) == 2 and np.allclose(*g[["mean", "sd"]].to_numpy(float))
+            for case, x in (g.iloc[:1] if same else g).iterrows():
+                who = "both" if same else case.removeprefix("avg_").replace("pku", "PKU")
+                rows.append([f"{names.get(r, net.reactions['name'][net.index[r]])} ({r})", who, f"{num(1000 * x['mean'])} ± {num(1000 * x['sd'], 2)}", f"{x['z']:+.2f}".replace("-0.00", "0").replace("+0.00", "0"), x["status"]])
+        return table(["Flux", "Condition", "Published mean ± SD, µmol/gDW/h (uptake negative)", "Moved, SD", "Kind"], rows)
+
+    def bounds_rows(self) -> int:
+        return len(pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv"))
+
+    def loops_text(self) -> str:
+        k = self.check("avg_healthy_s1")
+        return (f"{k['loop_reactions']:,} reactions of the healthy liver can turn in closed circles without any net conversion, which thermodynamics forbids and the "
+                "uniform law would fill with flux up to the bounds.")
+
+    def checks_table(self) -> str:
+        runs = [r for r in ("avg_healthy_s1", "avg_mild_s1", "avg_pku_s1") if r in self.done]
+        k = [self.check(r) for r in runs]
+        f = lambda key, form: [form.format(x[key]) for x in k]
+        return table(["Check", "Limit", *(self.cases.loc[r.removesuffix("_s1"), "condition"].replace("pku", "classic PKU") for r in runs)], [
+            ["Largest R̂ of any sampled flux", "< 1.01", *f("rhat_max", "{:.4f}")], ["Effective draws of the slowest flux", "≥ 400", *f("ess_min", "{:,.0f}")],
+            ["Largest R̂ after removing loops", "< 1.01", *f("loops_rhat_max", "{:.4f}")], ["Effective draws after removing loops", "≥ 400", *f("loops_ess_min", "{:,.0f}")],
+            ["Centre starts against vertex starts, RMS of z", "< 1.25", *f("start_rms", "{:.3f}")], ["The same, largest z", "< 6", *f("start_max", "{:.2f}")],
+            ["Place of the draw in its stretch, mean", "0.5 ± 0.003", *(f"{x['chord']['mean']:.4f}" for x in k)], ["The same, spread", "1 ± 0.015", *(f"{x['chord']['spread']:.4f}" for x in k)],
+            ["Largest error of the balance S v = 0", "≤ 1e-6", *f("loops_balance", "{:.0e}")], ["Bounds crossed by more than the tolerance", "0", *f("loops_violation", "{:g}")],
+            ["Fluxes that never moved", "0", *f("stopped", "{}")]])
+
+    def convergence_text(self) -> str:
+        r, e = max(self.check(x)["rhat_max"] for x in self.done), min(self.check(x)["ess_min"] for x in self.done)
+        again = sum(len(self.check(x).get("history", [])) > 1 for x in self.done)
+        return (f"Over the {len(self.done)} finished runs, the largest R̂ is {r:.4f} and the slowest flux has {e:,.0f} effective draws; "
+                f"{again or 'none'} of them needed more steps than planned.")
+
+    def replicates_text(self) -> str:
+        t = self.saved("replicates")
+        return "" if t is None else (f"**Three seeds.** The {len(t)} pairs of runs of the same person and condition with different seeds differ as independent samples should: "
+                                     f"RMS of the standardised differences between {t['z_rms'].min():.2f} and {t['z_rms'].max():.2f} (1 is expected).")
+
+    def phe_table(self) -> str:
+        s = {c: summary(self.V, f"avg_{c}_s1") for c in ("healthy", "pku")}
+
+        def cell(x: pd.Series) -> str:
+            lo, mid, hi = sorted(1000 * abs(x[q]) for q in ("q05", "q50", "q95"))
+            return f"{num(mid)} ({num(lo)}–{num(hi)})"
+        return table(["Flux", "Healthy", "Classic PKU", "PKU / healthy", "Kind"], [
+            [f"{n} ({r})", cell(s["healthy"].loc[r]), cell(s["pku"].loc[r]), num(abs(s["pku"].loc[r, "q50"] / s["healthy"].loc[r, "q50"]), 2), self.kind(r)] for r, n in FLUXES])
+
+    def people_text(self) -> str:
+        t = self.saved("contrast_pku_healthy")
+        if t is None:
+            return PENDING
+        n = len(people(self.V))
+        same = t[(t[["people_up", "people_down"]].max(axis=1) == n) & ~t["is_input"]]
+        return (f"Each of the {n} virtual people was sampled healthy and with classic PKU. {len(same):,} reactions that are not inputs change in the same direction in everybody. "
+                "The effect is the mean difference between PKU and healthy divided by its spread between people.")
+
+    def people_table(self) -> str:
+        t = self.saved("contrast_pku_healthy")
+        if t is None:
+            return ""
+        t = t.set_index("id")
+        return table(["Flux", "Healthy, µmol/gDW/h", "PKU", "PKU / healthy", "Effect, SD", "People up / down", "Kind"], [
+            [f"{n} ({r})", num(1000 * abs(x["healthy"])), num(1000 * abs(x["pku"])), num(x["ratio"], 2), f"{x['effect'] * np.sign(x['healthy']):+.1f}",
+             f"{x['people_up']} / {x['people_down']}" if x["healthy"] > 0 else f"{x['people_down']} / {x['people_up']}", self.kind(r, ("p00_healthy", "p00_pku"))]
+            for r, n in FLUXES for x in [t.loc[r]]])
+
+    def prediction_text(self) -> str:
+        t = self.saved("prediction_left_out")
+        if t is None or not (t["state"] == "done").all():
+            return PENDING
+        near = (t["z"].abs() <= 2).sum()
+        return (f"For each of {len(t)} measured fluxes we removed its window and its measured range, kept only its physical ceiling, and sampled again. The published mean lies between the "
+                f"5th and 95th percentile in {t['covers'].sum()} of {len(t)}, and the sampled median lies within two published standard deviations in {near}. "
+                "A wide range that contains the measurement is weak evidence: it says that the other fluxes do not contradict it.")
+
+    def prediction_table(self) -> str:
+        t = self.saved("prediction_left_out")
+        if t is None or not (t["state"] == "done").all():
+            return ""
+        return table(["Flux left out", "Published mean ± SD, µmol/gDW/h", "Sampled median (5–95 %)", "Median off by, SD", "Range / mean"], [
+            [f"{x['name']} ({x['reaction']})", f"{num(1000 * x['measured'])} ± {num(1000 * x['measured_sd'], 2)}", f"{num(1000 * x['median'])} ({num(1000 * x['q05'])} to {num(1000 * x['q95'])})", f"{x['z']:+.1f}",
+             num(x["interval_over_measured"], 2)] for _, x in t.sort_values("interval_over_measured").iterrows()])
+
+    def inborn_text(self) -> str:
+        t = self.saved("inborn_errors")
+        if t is None:
+            return PENDING
+        lost, kept = t[t["loses"].astype(bool)], t[~t["loses"].astype(bool)]
+        extra = " Two of them (PC and HMGCS2) were won by closing detours that the first count exposed, so they are a repair and not a prediction." if self.V != "v0" else ""
+        return (f"Without the enzyme, a faithful fasting liver must lose a function that was measured in people. The model does in {len(lost)} of {len(t)} errors: {', '.join(lost['error'])}. "
+                f"It does not in {len(kept)}: {', '.join(kept['error'])}.{extra}")
+
+    def sensitivity_text(self) -> str:
+        return PENDING if self.saved("sensitivity") is None else ("Each variant changes one choice and is compared with the matching average run. The columns give the mean flux in µmol/gDW/h, and "
+                                                                  "the share of reactions whose mean moves by more than half of its spread between draws.")
+
+    def sensitivity_table(self) -> str:
+        t = self.saved("sensitivity")
+        if t is None:
+            return ""
+        what = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
+                    altpku="The other published PAH flux in PKU", gem211="Human-GEM 2.1.1")
+        shown = ["HPD", "QDPR (NADH)", "phenylpyruvate export", "phenyllactate export"]
+        rows = [[f"Base, {c}", "", *(num(1000 * abs(summary(self.V, f"avg_{c}_s1").loc[r, 'mean'])) for r in ("MAR06772", "MAR03925", "MAR11438", "MAR10440"))] for c in ("healthy", "pku")]
+        rows += [[f"{what[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['shift_over_half_sd'] / x['reactions']:.0f} %", *(num(1000 * abs(x[k])) for k in shown)] for _, x in t.iterrows()]
+        return table(["Variant", "Reactions that move", "Tyr breakdown", "BH4 recycling, NADH", "Phenylpyruvate output", "Phenyllactate output"], [[str(c).replace("pku", "PKU") for c in r] for r in rows])
+
+    def graph_text(self) -> str:
+        path = io.base_dir() / self.V / "graph" / "check.json"
+        if not path.exists():
+            return PENDING
+        c = json.loads(path.read_text())
+        ok, absent = sum(x["ok"] is True for x in c.values()), [k for k, x in c.items() if x["ok"] is None]
+        wrong = [k for k, x in c.items() if x["ok"] is False]
+        text = (f"The folder `humangem-liver-pku-graph-{self.V}` holds the whole release, the instance and all draws as plain safetensors and Parquet files, plus a view for PyTorch Geometric. "
+                f"{ok} of its {len(c)} checks pass")
+        return text + (f", {len(absent)} wait for parts that are not built yet" if absent else "") + (f", and {len(wrong)} fail: {'; '.join(wrong)}" if wrong else "") + ". Everything is joined by identifier, never by position."
+
+    def graph_table(self) -> str:
+        path = io.base_dir() / self.V / "graph" / "check.json"
+        if not path.exists():
+            return ""
+        return table(["Check", "Result", "Measured"], [[k, {True: "pass", False: "**fail**", None: "part not built"}[x["ok"]], x["note"].replace("[]", "").strip()] for k, x in json.loads(path.read_text()).items()])
+
+    def learning_text(self) -> str:
+        c, f, out = self.saved("classifier"), self.saved("flux_completion"), []
+        if c is not None:
+            x = c.set_index("reactions_used").loc["without the inputs"]
+            strict = c.iloc[-1]
+            out.append(f"**Draws are not people.** Telling PKU from healthy is trivial with the flux of PAH, which is an input. Without the inputs, a linear classifier is right in {100 * x['accuracy_by_draw']:.0f} % of the draws "
+                       f"when draws are split at random and in {100 * x['accuracy_by_person']:.0f} % for people it has not seen. Without the fluxes that the inputs explain either, the figures are {100 * strict['accuracy_by_draw']:.0f} % "
+                       f"and {100 * strict['accuracy_by_person']:.0f} %. Always split by person; the graph carries the split.")
+        if f is not None:
+            g = f[~f["shuffled_edges"]].groupby("hidden")[["least squares", "network", "network + balance"]].mean()
+            out.append("**A small graph network does not replace algebra.** With hidden fluxes to fill in for unseen people, the mean squared error (1 is about the error of answering the mean) is:\n\n" + table(
+                ["Hidden", "Least change that restores the balance", "Network", "Network, then balance"], [[f"{100 * h:.0f} %", *(f"{v:.3f}" for v in r)] for h, r in g.iterrows()]))
+        return "\n\n".join(out)
+
+
+def render(version: str) -> str:
+    numbers = Numbers(version)
+    text = re.sub(r"\{\{ (.+?) \}\}", lambda m: str(eval(m[1], {k: getattr(numbers, k) for k in dir(numbers) if not k.startswith("_")})), TEXT.read_text())
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", default="v1")
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args()
+    text = render(a.version)
+    if a.check:
+        same = REPORT.exists() and REPORT.read_text() == text
+        print("the report agrees with the saved results" if same else "the report differs from the saved results")
+        return int(not same)
+    REPORT.write_text(text)
+    print(REPORT)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

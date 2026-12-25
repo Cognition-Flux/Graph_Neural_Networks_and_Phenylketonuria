@@ -196,9 +196,30 @@ def classifier(version: str, draws: int = 100, seed: int = 0) -> pd.DataFrame:
     return save(version, "classifier", pd.DataFrame(rows))
 
 
+# ---------------------------------------------------------------- tests of the network, without samples
+
+def acceptance(version: str, processes: int = 3) -> pd.DataFrame:
+    from pku_wbm.liver import acceptance as A
+    from pku_wbm.liver.model import corrected, liver, load_model
+
+    raw = load_model()
+    model = corrected(raw, version)
+    network = liver(model, version)
+    rows = []
+    for label, net in (("release", raw), ("corrected", model), ("liver", network)):
+        found = A.impossible_conversions(net)
+        rows.append(dict(test="impossible conversions still possible", network=label, count=sum(t > 1e-6 for t in found.values()), of=len(found)))
+    for which, protons in (("Essential", True), ("Full", True), ("Full", False)):
+        passed, total, _ = A.functions(model, which, protons, processes)
+        rows.append(dict(test=f"{which.lower()} functions kept, H+ {'free' if protons else 'closed'}", network="corrected", count=passed, of=total))
+    lost = A.inborn_errors(network, version, processes)
+    save(version, "inborn_errors", pd.DataFrame([dict(error=e, loses=bool(x), functions_lost="; ".join(x)) for e, x in lost.items()]))
+    return save(version, "acceptance", pd.DataFrame(rows))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = dict(contrast=contrast, prediction=prediction, replicates=replicates, sensitivity=sensitivity, classifier=classifier)
+    parts = dict(contrast=contrast, prediction=prediction, replicates=replicates, sensitivity=sensitivity, acceptance=acceptance, classifier=classifier)
     ap.add_argument("part", choices=[*parts, "all"])
     ap.add_argument("--version", default="v1")
     a = ap.parse_args()
@@ -210,5 +231,5 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # the test of the functions starts processes that import this file
     sys.exit(main())

@@ -24,7 +24,9 @@ repository.
 | 1 | 1.1 worker, 1.4 campaign | done: 9 tests; a worker killed with `kill -9` repeats only its unit, with the same SHA-256 |
 | 1 | 1.6 lanes | launched |
 | 2 | S1 to S6, L1 to L9, G1 to G9 | to do, see `lanes/` |
-| 3 | 3.1 to 3.3 | to do |
+| 3 | 3.1 two runs on `v0` | done: 75 s for both; the twelve medians of section 14 within 4 %; every check passes |
+| 3 | 3.2 graph with the two runs | done: 14 checks pass, 0 fail, 4 wait for compounds, proteins and energies; largest S v 4.2e-7 |
+| 3 | 3.3 first draft of the report | done: written by `scripts/report_human_gem_sampling.py` from the saved results |
 | 4 | 4.1 to 4.3 | to do |
 | 5 | 5.1 to 5.3 | to do |
 | 6 | 6.1 to 6.4 | to do |

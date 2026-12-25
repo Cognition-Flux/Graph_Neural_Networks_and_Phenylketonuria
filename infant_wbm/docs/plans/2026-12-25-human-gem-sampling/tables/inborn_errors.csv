@@ -1,0 +1,18 @@
+error,loses,functions_lost
+PCK1+PCK2,True,gluconeogenesis = glucose output - glycogen used
+PCK1,False,
+PC,False,
+FBP1,True,gluconeogenesis = glucose output - glycogen used; glucose
+CPS1,True,urea
+OTC,True,urea
+ASS1,True,urea
+ASL,True,urea
+SLC25A15,True,urea
+HMGCS2,False,
+HMGCL,True,total ketone output
+CPT1A,False,
+CPT2,False,
+SLC25A20,False,
+ETFDH,True,NEFA blood pool in
+APOB,True,VLDL
+G6PC1,False,
