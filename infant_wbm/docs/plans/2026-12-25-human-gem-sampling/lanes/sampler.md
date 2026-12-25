@@ -64,13 +64,16 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       | `gem211_healthy` | 2,754 | 8,480 | 1.0038 | 9,944; 1.0020 | 83 s |
       | `nogenes_pku` | 2,966 | 8,025 | 1.0033 | 9,817; 1.0022 | 133 s |
 
-      All 76 cases of `v1` (as its code was at 18:20 UTC): dimension proved and equal to the one of `cases.parquet`, and in a short chain
+      All 76 cases of `v1` (built between 18:26 and 18:35 UTC): dimension proved and equal to the one of `cases.parquet`, and in a short chain
       no failure of walls, balance, bounds, step or cap. Convergence was not judged there: those chains were too short for it
-- [ ] S6 `tests/test_sampling.py` complete
+- [x] S6 `tests/test_sampling.py` complete: 59 tests, all pass (53 quick ones; 6 marked `slow`, which need an instance). New: hopsy
+      1.7.0 goes on from our draws and must leave them as they are (E. coli core, 24 dimensions; iJO1366, 582: rms of z 0.93 to 1.05,
+      largest 3.9, in three repetitions of 500 draws); a fixed order of the directions fails `collective` while every check of single
+      fluxes passes; same SHA-256 with 1 and 3 threads, with and without a cap (E. coli core) and in the liver (PKU)
 
 ## Next step
 
-S6: the comparison with hopsy on E. coli core and iJO1366. It only touches `tests/test_sampling.py`.
+None: every task is ticked. `src/pku_wbm/sampling/` must stay as in commit 1c10195 while the campaign runs.
 
 ## Decisions
 
@@ -103,6 +106,9 @@ S6: the comparison with hopsy on E. coli core and iJO1366. It only touches `test
   are all of kind `total`), which only count others again. Spacing 30, burn-in 2,000 and 12 bases as without a cap; the prototype
   needed 40 and 48 bases. The chord test knows the cap. New check `cap`: no draw above it.
 - With a cap no loop is removed: `v` holds the draws, `v_uniform` is empty (draws x 0) and `in_loop` still marks the loop reactions.
+- hopsy is compared by invariance (360 draws of ours, one chain of hopsy from each, change before and after), not with one long chain.
+  A long chain from the interior point does not arrive in iJO1366 (540 standard deviations away), and from the centre of the largest
+  ball its rms of z was 1.01 to 1.34 with nothing wrong: it needs an estimated number of effective draws and a start to forget.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
@@ -112,3 +118,8 @@ S6: the comparison with hopsy on E. coli core and iJO1366. It only touches `test
   cases, HepG2 included, but 1.9e-6 and 2.0e-6 under the cap (`budget_healthy`, `budget_pku`), where internal fluxes reach 35. In double
   precision their balance is 1e-12. If those two runs enter the graph, the limit of 1e-6 from the edges (tasks 5.1) needs an exception or a
   limit relative to the turnover.
+- `remove_loops` asks for a balance of 1e-12 mmol, and the draws carry a rounding of their own from the basis (coefficients up to 5e8 in
+  iJO1366, about 1e7 in the liver). In iJO1366 what is left reaches 4e-12, so many programs end as infeasible and `run_unit` refuses the
+  run with `loops_solved`. In six cases of `v1` (512 draws each) every program is solved and the largest is 2.4e-13: a margin of 4. If
+  a run fails with `loops_solved` alone, this is why; trying again gives the same answer. Remedy, not applied because the campaign was
+  running: project the right-hand side on what the loop reactions can balance. It solved the 20 failed draws of iJO1366 tried.

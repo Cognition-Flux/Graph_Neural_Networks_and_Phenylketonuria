@@ -616,3 +616,105 @@ def test_sums_over_many_fluxes_mix_as_fast_as_single_ones():
     S, l, u, *_ = simplex(1000)
     c = sc.sample(pt.prepare(S, l, u), threads=THREADS, longer=0).checks
     assert c["collective_rhat_max"] < 1.005 and c["collective_ess_min"] > 8000
+
+
+# ---------------------------------------------------------------- S6: somebody else's sampler
+
+@pytest.mark.parametrize("name, points, steps, most", [("textbook.xml.gz", 2000, 500, 1.5), ("iJO1366.xml.gz", 360, 12000, 1.2)])
+def test_hopsy_leaves_the_draws_as_they_are(name, points, steps, most):
+    """hopsy (another code, another kernel, walls straight from the bounds) goes on from our draws, one chain each. If they are uniform,
+    the mean change of any function of a flux is zero. No start to forget and no effective number of draws to guess: comparing with
+    one long chain of hopsy needed both, and gave rms of 1.1 to 1.3 with nothing wrong. Our draws also give round coordinates, which
+    change the speed of hopsy and not its law."""
+    hopsy = pytest.importorskip("hopsy")
+    from pku_wbm.sampling import sparse_chr as sc
+
+    S, lb, ub, ids = cobra_body(name)
+    p = pt.prepare(S, lb, ub, ids)
+    r = sc.sample(p, threads=THREADS)
+    assert r.failed == []
+    b, inner = r.basis, p.inner
+    moving, free = inner.kept[b.moves], inner.kept[b.free]
+    N, t0 = b.N.toarray()[b.moves], b.t0[b.moves]
+    shift, spread = r.v[free].mean(1), r.v[free].std(1)
+    T = spread[:, None] * np.linalg.cholesky(np.corrcoef(r.v[free]))
+    A, rhs = np.vstack([N, -N]) @ T, np.r_[ub[moving] - t0 - N @ shift, t0 + N @ shift - lb[moving]]
+    size = np.linalg.norm(A, axis=1)
+    problem = hopsy.Problem(A / size[:, None], rhs / size)
+    pick = np.random.default_rng(3).choice(r.v.shape[1], points, replace=False)
+    start = np.linalg.solve(T, r.v[free][:, pick] - shift[:, None]).T
+    width = r.x.std((0, 1))
+
+    def change(y0):
+        "Standardised mean change of every group of fluxes: value, square, sign."
+        def go(i):
+            chain = hopsy.MarkovChain(problem, proposal=hopsy.UniformCoordinateHitAndRunProposal, starting_point=y0[i])
+            return hopsy.sample(chain, hopsy.RandomNumberGenerator(i + 1), 1, thinning=steps)[1][0, -1]
+        y1 = np.array([go(i) for i in range(points)])
+        one, two = ((b.group_t0 + (shift + y @ T.T) @ b.group_N.toarray().T - r.x.mean((0, 1))) / width for y in (y0, y1))
+        scores = []
+        for f in (lambda x: x, np.square, lambda x: x > 0):
+            e = f(two).astype(float) - f(one)
+            moved = e.std(0) > 0
+            scores.append(e[:, moved].mean(0) / (e[:, moved].std(0, ddof=1) / np.sqrt(points)))
+        return scores
+
+    scores = change(start)
+    assert max(np.sqrt(np.mean(z**2)) for z in scores) < most and max(np.abs(z).max() for z in scores) < 6
+    if p.dimension < 100:                               # the same draws, a little too close to the middle, are seen
+        assert np.sqrt(np.mean(change(0.9 * start)[1] ** 2)) > 2 * most
+
+
+# ---------------------------------------------------------------- S6: a fixed order, and the same bytes
+
+def test_only_checks_of_many_fluxes_see_a_fixed_order(monkeypatch):
+    """With the state of the shuffle at zero every sweep goes along the same list (turned by one place). R-hat and effective draws of
+    every single flux pass; the sums do not."""
+    from pku_wbm.sampling import kernel, sparse_chr as sc
+
+    good = kernel.get_kernel()
+
+    def in_order(x, seq, d, ptr, mid, idx, val, lu, state):
+        state[8] = 0
+        good.sweeps(x, seq, d, ptr, mid, idx, val, lu, state)
+
+    S, l, u, *_ = simplex(1000)
+    p = pt.prepare(S, l, u, proof=False)
+    assert sc.sample(p, threads=THREADS, longer=0).failed == []
+    monkeypatch.setattr(sc, "get_kernel", lambda: kernel.Kernel("fixed order", in_order, None))
+    failed = set(sc.sample(p, threads=THREADS, longer=0).failed)
+    assert "collective" in failed and not failed & {"ess", "rhat", "stopped", "starts"}
+
+
+def same_bytes(params, folder):
+    "run_unit with one and with three threads gives files of the same SHA-256, and another seed gives others."
+    import hashlib
+
+    from pku_wbm.sampling.run import run_unit
+
+    sums = []
+    for name, seed, threads in (("one", 1, 1), ("three", 1, 3), ("other seed", 2, 3)):
+        (out := folder / name).mkdir()
+        files = run_unit(dict(params, seed=seed), out, threads=threads)["files"]
+        sums.append([hashlib.sha256((out / f).read_bytes()).hexdigest() for f in files])
+    return sums[0] == sums[1] and sums[0][0] != sums[2][0]
+
+
+@pytest.mark.parametrize("cap", [{}, {"total_flux_cap": 400.0}])
+def test_run_unit_writes_the_same_bytes_with_one_and_three_threads(cap, tmp_path, monkeypatch):
+    import pandas as pd
+
+    from pku_wbm import campaign_io as cio
+
+    S, lb, ub, ids = cobra_body("textbook.xml.gz")
+    reactions = pd.DataFrame({"id": ids, "exchange": np.diff(S.indptr) == 1, "lb": lb, "ub": ub})
+    net = cio.Network("core", S, reactions, pd.DataFrame({"kind": ["metabolite"] * S.shape[0]}), pd.DataFrame())
+    monkeypatch.setattr(cio, "load_case", lambda *_: cio.Case("x", net, lb, ub))
+    assert same_bytes(dict(instance="none", case="x", draws=4096, **cap), tmp_path)
+
+
+@pytest.mark.data
+@pytest.mark.slow
+def test_the_liver_gives_the_same_bytes_with_one_and_three_threads(tmp_path):
+    liver_case("avg_pku")
+    assert same_bytes(dict(instance="proto", case="avg_pku", draws=4096), tmp_path)
