@@ -35,11 +35,15 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Done
 
-- [ ] L1 the two tables
-- [ ] L2 `model.py`
-- [ ] L3 `bounds.py`, `build.py`; instance `v0` on disk with cases `avg_healthy`, `avg_mild`, `avg_pku`. **Phase 3 waits for L1 to L3:
-      do them first and fast**
-- [ ] L4 `acceptance.py`
+- [x] L1 the two tables. `config/human_gem_corrections.csv`: 120 rows; 108 apply to Human-GEM 2.2.0 (61 authors, 30 test, 13 energy,
+      4 judgement) and 117 to 2.1.1. `config/liver_fasting_bounds.csv`: 110 rows, each in the unit of its source; converted, they
+      give the prototype's bounds with a relative difference of 2e-15 at most.
+- [x] L2 `model.py`: 8,353 x 12,683, matrix and bounds identical to the prototype (0 differences). Impossible conversions: 7 of 9 as
+      distributed, 0 of 9 corrected.
+- [x] L3 `bounds.py`, `build.py`, `linalg.py`. **Instance `v0` is on disk** (`avg_healthy`, `avg_mild`, `avg_pku`): dimension 2,758,
+      421 closed by genes, 1,695 blocked in the three; bounds within 4e-12 mmol/gDW/h of the prototype; common room 0.200, 0.192
+      and 0.179. Built in 3 s.
+- [x] L4 `acceptance.py`: 57 of 57 and 265 of 265 functions (188 of 265 without free H+), 10 of 17 inborn errors.
 - [ ] L5 `hepg2.py`
 - [ ] L6 `tests/test_liver_instance.py`, on `v0`
 - [ ] L7 second curation pass, 45 minutes at most
@@ -50,9 +54,23 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 
 The first task that is not ticked.
 
+How to run: `python -m pku_wbm.liver.build v0 --dry-run` rebuilds in memory; `python -m pku_wbm.liver.acceptance
+conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s with 3 processes).
+
 ## Decisions
 
-None yet.
+- The corrections table has a column `versions`: the same table corrects 2.2.0 and the 2.1.1 control. 12 rows are only for 2.1.1 (reactions
+  that 2.2.0 already fixed, turned round or rewrote). A row whose equation is not the one of the model stops the build.
+- Both tables have a column `since`; `stage="v0"` ignores later rows, so `v0` can always be rebuilt. New rows of L7 and L8 say `v1`.
+- The bounds table keeps numbers in the unit of the source, and `bounds.UNITS` converts. A row of a condition wins over `all`.
+- `altpku` is a condition of its own in `bounds.CONDITIONS`: the rows of `pku` plus those marked `altpku`.
+- The dimension and the blocked fluxes come from one elimination modulo a prime (0.3 s), not from least squares plus two ranks.
+- `cases.parquet` has an extra column `room`: the largest relative slack that all nonzero bounds can keep at once. The build stops
+  below 1e-5, where the sampler would refuse the body.
+- `reactions.parquet` has an extra column `gene_rule`, `rows.parquet` has `name` and `compartment`, `corrections.parquet` has `kind`. The
+  rows of the totals are named like their reaction (`LIV_AA`, ...).
+- `inputs.parquet` holds in `value` the nearest feasible value itself. In `proto` it is the middle of the clipped window.
+- The status of the transamination (all conditions) and of the tyrosine uptake in PKU is `judgement`: no direct measurement in PKU.
 
 ## Open problems
 
