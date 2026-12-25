@@ -64,4 +64,4 @@ repository.
 | people | 39 | 0 | 0 | 0 | 1 |
 | hepg2 | 2 | 0 | 0 | 0 | 0 |
 | sensitivity | 8 | 0 | 0 | 0 | 0 |
-| prediction | 8 | 2 | 0 | 0 | 13 |
+| prediction | 18 | 2 | 0 | 0 | 3 |
