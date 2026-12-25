@@ -5,7 +5,7 @@ the first task that is not done.
 
 ## Now
 
-Phase 1: tasks 1.1 and 1.4. Phase 0 was done by the executing session: the planning session ended before it wrote anything to the
+Phase 2: the three lanes are at work; the supervisor prepares the analyses. Phase 0 was done by the executing session: the planning session ended before it wrote anything to the
 repository.
 
 ## Tasks
@@ -19,9 +19,9 @@ repository.
 | 0 | 0.5 `scripts/checkpoint.sh` | done: 4 accepted and 6 refused calls in a throwaway clone |
 | 0 | 0.6 commit and push | done |
 | 1 | 1.2 dependencies | done: both environments import them; 82 and 19 older tests pass |
-| 1 | 1.3 sources | done: `human_gem_2_2_0`, `hepg2_exchange`; the annotation files are downloading |
+| 1 | 1.3 sources | done: `human_gem_2_2_0`, `hepg2_exchange`; the 15 annotation files are on disk |
 | 1 | 1.5 contract, stubs, campaign file, example runs | done: `src/pku_wbm/campaign_io.py`, instance `proto` |
-| 1 | 1.1 worker, 1.4 campaign | in progress |
+| 1 | 1.1 worker, 1.4 campaign | done: 9 tests; a worker killed with `kill -9` repeats only its unit, with the same SHA-256 |
 | 1 | 1.6 lanes | launched |
 | 2 | S1 to S6, L1 to L9, G1 to G9 | to do, see `lanes/` |
 | 3 | 3.1 to 3.3 | to do |
