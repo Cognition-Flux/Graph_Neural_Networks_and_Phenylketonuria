@@ -229,13 +229,13 @@ def test_the_setting_is_that_of_the_instance(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="module")
 def three_runs(core, tmp_path_factory):
-    """A small part of v1: the average person healthy and with PKU, and the HepG2 cell."""
+    """A small part of v2: the average person healthy and with PKU, and the HepG2 cell."""
     pytest.importorskip("torch_geometric")
     from pku_wbm.graph import bundle as B, runs as R
     names = ["avg_healthy_s1", "avg_pku_s1", "hepg2_pku_s1"]
-    if [n for n, *_ in R.finished("v1", names)] != names:
-        pytest.skip("the runs of v1 are not on this machine")
-    layer = R.build_layer(core, "v1", names, limit=128)
+    if [n for n, *_ in R.finished("v2", names)] != names:
+        pytest.skip("the runs of v2 are not on this machine")
+    layer = R.build_layer(core, "v2", names, limit=128)
     return B.write(B.assemble(core, layer, {}, R.tissue_expression(), {}), layer, tmp_path_factory.mktemp("three"), source=False)
 
 
