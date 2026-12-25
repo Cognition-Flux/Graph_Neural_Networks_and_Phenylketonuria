@@ -79,6 +79,9 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 **For the supervisor:** the 41 blocks of `compounds` are done and checked. Those of `proteins` can run when AlphaFold is complete: a block
 stops with an error, and does not invent an absence, while one of its models is missing. Then `--part bundle` picks them up.
 
+Five runs of `v1` (average person, both runs under a cap, one of HepG2) were built and checked in a scratch folder, all ok. It took 47 s to
+build and 0.38 GB a run: expect some 9 minutes plus the checks, and 21 GB, for the 56 runs.
+
 For this lane: finish AlphaFold (G1), then the whole test file (G9).
 
 ## Decisions
@@ -101,7 +104,7 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
 - S v = 0 has a second limit (asked by the supervisor, 2026-12-25). A run passes if no |S v| is above 1e-6, or if every one above it is
   at most 1e-7 of the turnover of its metabolite. Rounding the fluxes to single precision can move a balance by 2^-24 = 6e-8 of the
   turnover, so the limit lets nothing else through: one flux wrong by 0.01 % is still found. The note names the runs that needed it
-  and gives both numbers. Measured on `budget_pku` drawn again with the cap of 250: 2.0e-6, 2.4e-8 of the turnover.
+  and gives both numbers. In the runs of the campaign: `budget_healthy_s1` 2.0e-6 and `budget_pku_s1` 1.9e-6, both 2.3e-8 of the turnover.
 - The mean of the draws is compared with `flux_mean` in single precision: with fluxes above 32 the rounding alone reaches 1.9e-6.
 - The runs under a cap keep their loops and have no uniform draws. The table `run` gives `total_flux_cap` (empty for the others), the
   README says it, and the check of the uniform draws demands that they be missing in these runs and only in these.
