@@ -56,6 +56,67 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] L9 instance `v1` on disk (18 MB, built in 75 s, commit 520578a, instance SHA-256 `042c4015...aab15e4`): 76 cases, all feasible, for the 82
       runs of `config/human_gem_campaign.yaml`. 40 tests green. The sampler's own `prepare` takes the 11 hardest bodies and finds the
       same dimensions.
+- [x] L10 (asked after the review of the report) instance `v2` on disk: 77 cases, SHA-256 `0bc12d7e...dfae650`, built in 51 s. Healthy and PKU of
+      one person differ only in PAH, transamination, uptake of Tyr, Phe and phenylacetate, and release of phenylacetylglutamine. In `v1` each
+      condition looked for its own nearest values and the windows of O2, VLDL, NEFA and others moved apart. `v0` and `v1` rebuild with
+      difference 0. 50 tests green.
+
+### Control numbers of v2
+
+| Cases | Number | Dimension | Blocked | Closed by genes | Room |
+|---|---|---|---|---|---|
+| `avg_healthy`, `avg_mild`, `avg_pku` | 3 | 2,722 | 1,780 | 421 | 0.162, 0.171, 0.163 |
+| `p00_healthy` to `p19_healthy` | 20 | 2,722 | 1,780 | 421 | 0.052 (p04) to 0.329 |
+| `p00_pku` to `p19_pku` | 20 | 2,722 | 1,780 | 421 | 0.052 (p11) to 0.329 |
+| `hepg2_healthy`, `hepg2_pku` | 2 | 3,798 | 1,251 | 0 | 0.129, 0.136 |
+| `budget_healthy`, `budget_pku` | 2 | 2,722 | 1,780 | 421 | 0.162, 0.163 |
+| `nogenes_healthy`, `nogenes_pku` | 2 | 2,966 | 1,767 | 0 | 0.154, 0.155 |
+| `wide_healthy`, `wide_pku` | 2 | 2,722 | 1,780 | 421 | 0.337, 0.341 |
+| `altpku_pku`, `tyrpku_pku` | 2 | 2,722 | 1,780 | 421 | 0.158, 0.148 |
+| `gem211_healthy` | 1 | 2,754 | 1,858 | 425 | 0.162 |
+| `loo_*` | 23 | 2,722 | 1,780 | 421 | 0.067 to 0.386 |
+
+### Virtual people of v2 whose draw did not fit
+
+Fluxes moved by more than 0.5 sd from the drawn value, in sd (+ means more uptake, more release or more flux than drawn). The shared fluxes
+have the same value in both conditions. No flux that belongs to PKU alone moved that far. 32 of the 40 cases have at least one.
+
+| Person | Shared by healthy and PKU | Healthy only |
+|---|---|---|
+| p00 | NEFA +0.9 | Phe -0.5 |
+| p01 | NEFA +0.5, O2 +0.6, VLDL -1.6 | Phe +2.4 |
+| p02 | - | Phe -3.6 |
+| p03 | amino acids +1.0, VLDL -1.5 | Phe -0.8 |
+| p04 | amino acids +0.9, O2 +1.2, glycerol +0.5 | Phe -2.7 |
+| p05 | - | PAH +0.5, Phe -3.4 |
+| p06 | - | Phe -1.3 |
+| p07 | gluconeogenesis -0.7, VLDL -1.3 | Phe -2.1 |
+| p08 | gluconeogenesis -0.6, NEFA +3.0 | Phe -2.1 |
+| p09 | gluconeogenesis -1.1, VLDL -1.0 | Phe -1.4 |
+| p10 | O2 +1.3, VLDL -1.1 | - |
+| p11 | amino acids +0.5, VLDL -0.5 | - |
+| p12 | VLDL -1.8 | - |
+| p13 | amino acids +0.6 | Phe -2.8 |
+| p14 | - | Phe -1.2 |
+| p15 | glucose +0.8 | - |
+| p16 | - | - |
+| p17 | amino acids +1.0, O2 +0.8, VLDL -2.2 | Phe +0.6 |
+| p18 | O2 +0.8, VLDL -1.6 | Phe +1.0 |
+| p19 | - | - |
+
+In the average person VLDL is at -0.90 sd and O2 at -0.03 sd in every condition; Phe of the healthy one is at -0.49 sd.
+
+### Three facts for the report
+
+- **HepG2.** PAH is forced to 5.16-5.75 umol/gDW/h with windows of +-0.04 sd around the nearest feasible rates. With every measured rate free
+  within +-2 sd of its measured value: 3.50-8.23 (+-1 sd: 4.59-6.64; the published 95 % intervals: 3.62-8.15). It never reaches zero, also not
+  at +-3 sd (2.41-9.82), but the narrow range is the choice of the windows, not the precision of the data.
+- **VLDL.** The published mean is 0.00077 umol/gDW/h. The most that the healthy average liver can secrete with the other shared
+  measurements within +-0.1, 0.25, 0.5 and 1 sd of their means is 0.00046, 0.00063, 0.00090 and 0.00142 (PKU the same within 2 %). The mean is
+  reached as soon as the others may move 0.38 sd. "Cannot be reached" is false: it cannot be reached inside the windows of 0.1 sd.
+- **Ten times the cholesterol uptake.** It depends on what may move. When the nearest values are searched again, VLDL goes from -0.86 to
+  -0.20 sd (0.00034 to 0.00067), with NEFA 0.31 and O2 0.17 sd higher; without the fat store of L8 it does nothing (-1.26). Inside the
+  frozen windows of `avg_healthy` the most goes only from 0.00046 to 0.00053 (`v1`) or 0.00051 (`v2`), and the gap stays.
 
 ### Control numbers of v1
 
@@ -76,7 +137,7 @@ Networks: `liver22` 8,354 x 12,685 (192 corrected bounds), `hepg2` 8,349 x 12,67
 
 HepG2 at v1: the measured rates force PAH to carry 5.162 to 5.750 umol/gDW/h, as at v0; the PKU cell may carry 0.1637 at most.
 
-### Virtual people whose draw did not fit
+### Virtual people of v1 whose draw did not fit
 
 Fluxes moved by more than 0.5 sd from the drawn value, in sd (+ means more uptake, more release or more flux than drawn). 32 of 40 cases
 have at least one. VLDL moved in 20 of 40 (27 in the prototype) and phenylalanine in 13 of the 20 healthy ones (16 in the prototype).
@@ -109,10 +170,10 @@ In the average person only VLDL moves that far (-0.86 healthy, -0.88 mild, -0.90
 
 ## Next step
 
-None: the lane is finished. Phase 4 can sample `v1`, which must not be written again.
+None: the lane is finished. The campaign samples `v2`. No instance may be written again: a change needs a new stage.
 
 How to run: `python -m pku_wbm.liver.build v0 --dry-run` rebuilds in memory; `python -m pku_wbm.liver.acceptance
-conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s with 3 processes).
+conversions|functions|inborn --stage v0|v1|v2` runs the checks (2 s, 30 s and 5 s with 3 processes).
 
 ## Decisions
 
@@ -158,9 +219,23 @@ conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s w
 - L9, ceilings of O2 (8.8 mM in blood) and NEFA (600 uM): textbook values, without a paper. Both lie far over the measured ranges.
 - L9, `altpku_pku` has condition `pku` and `rows: altpku` in its options: PAH 1.8 +- 0.8, at most 3.4 umol/kg/h.
 - L9, `budget_*` has the bounds of the average person; its cap is a parameter of the run. `hepg2_*` stores the forced PAH range in options.
+- L10, one search per person (`bounds.centres`, `build.groups`): the least sum of |z| over the conditions, where a flux whose row says `all` takes
+  one value everywhere and counts once; PAH, transamination, Tyr and Phe are free in each condition. The average person searches over
+  healthy, mild, PKU, `altpku` and `tyrpku`; `budget_*` and `wide_*` use those values; `nogenes_*` has its own search. The column `centres` of
+  `cases.parquet` names the group. Every group had a solution and nothing was loosened.
+- L10, `gem211_healthy` takes the values of the average person, so that only the release changes. Searched alone, as in `v1`, its VLDL was at
+  -0.42 sd against -0.90. `loo_*` stay alone: the shared values were found with the flux that is left out.
+- L10, some `loo_*` windows differ a little from `v1` with the same sum of |z|: several sets of values are equally near.
+- L10, `tyrpku_pku`: PKU with the tyrosine uptake of healthy people, 14.3 +- 1.3 umol/min. The smaller uptake of the other PKU cases is a judgement.
+- L10, phenylpyruvate, phenyllactate and 2-hydroxyphenylacetate have the PKU ceiling in every condition. Each can reach the upper end of
+  the transamination window and no more, so the balance limits them and the ceiling does not.
+- L10, PAH in PKU is now `judgement`, same numbers. The source gives a range, 0.13-0.95 umol/kg/h in the whole body. Only our lower end is x 0.37;
+  the upper end is the whole-body value, and 0.4 +- 0.2 is our choice inside it. The whole range x 0.37 is 0.05-0.35, middle 0.20: about
+  half of what `avg_pku` carries, and no case tests that side.
 
 ## Open problems
 
-- VLDL stays 0.9 sd under its mean in the average person. The rest of the gap is the cholesterol and phospholipid of the particle: with 10
-  times the cholesterol uptake of the table the gap falls to 0.2 sd. Human-GEM fixes 10,385 TAG per particle, so 0.054 mmol TAG/min asks for
-  about 4 g of apoB-100 a day. A source for the cholesterol that returns to the liver in lipoproteins would settle it.
+- VLDL stays 0.9 sd under its mean in the average person because the sum of |z| puts the whole misfit on the least certain flux, not because
+  the mean is out of reach (see "Three facts for the report"). Human-GEM fixes 10,385 TAG per particle, so 0.054 mmol TAG/min asks for about
+  4 g of apoB-100 a day. More cholesterol from lipoproteins would help, and we have no source for how much returns to the liver.
+- PAH in PKU below 0.2 umol/kg/h, the liver share of the range that we cite, has no case of its own.
