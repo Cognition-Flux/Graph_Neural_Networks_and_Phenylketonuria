@@ -52,9 +52,7 @@ The sum is firm and the parts are not: use the sum.
 
 ### 20.8 Tests of the network
 
-{{ saved_table("acceptance", dict(test="Test", network="Network", count="Holds", of="Of"), 0) }}
-
-For "impossible conversions", fewer is better; for the functions, more.
+The corrected network allows none of the nine impossible conversions and keeps all the functions; the table is in [4.6](#46-tests-that-the-network-must-pass).
 
 {{ inborn_text() }}
 

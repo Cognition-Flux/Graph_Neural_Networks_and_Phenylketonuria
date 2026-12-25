@@ -59,8 +59,8 @@ def short(x: float, digits: int = 4) -> str:
 
 
 def plain(text: Any) -> str:
-    """Text for a table cell: one line, no pipes, no Markdown emphasis from identifiers."""
-    return "" if text is None or text != text else re.sub(r"\s+", " ", str(text)).replace("|", "/").strip()
+    """Text for a table cell: one line, with its pipes escaped."""
+    return "" if text is None or text != text else re.sub(r"\s+", " ", str(text)).replace("|", "\\|").strip()
 
 
 def cells(head: list[str], rows: list[list[Any]]) -> str:
@@ -264,7 +264,7 @@ class Specification(Numbers):
 
     def graph_checks(self) -> str:
         found = json.loads((io.base_dir() / self.V / "graph" / "check.json").read_text())
-        return cells(["#", "Check", "Passes", "What it found"], [[i + 1, plain(k), "yes" if v["ok"] else "NO", plain(v["note"])] for i, (k, v) in enumerate(found.items())])
+        return cells(["#", "Check", "Passes", "What it found"], [[i + 1, plain(k), "yes" if v["ok"] else "NO", plain(v["note"].replace("[]", ""))] for i, (k, v) in enumerate(found.items())])
 
     def graph_check_count(self) -> str:
         found = json.loads((io.base_dir() / self.V / "graph" / "check.json").read_text())
@@ -389,12 +389,6 @@ class Specification(Numbers):
             rows.append(row)
         return ("**Must be equal:**\n\n" + cells(["Quantity", "Value"], equal) + "\n\n**Mean fluxes of the average person,** in µmol/gDW/h, seed 1, with the tolerance for another run:\n\n"
                 + cells(["Reaction", "Flux", "Healthy", "Mild PKU", "Classic PKU"], rows))
-
-    def saved_table(self, name: str, columns: dict[str, str], digits: int = 3, most: int | None = None) -> str:
-        t = self.saved(name)
-        t = t[list(columns)] if most is None else t[list(columns)].head(most)
-        show = lambda x: ("yes" if x else "no") if isinstance(x, (bool, np.bool_)) else short(x, digits) if isinstance(x, (float, np.floating)) else f"{x:,}" if isinstance(x, (int, np.integer)) else plain(x)
-        return cells(list(columns.values()), [[show(x) for x in r] for r in t.itertuples(index=False)])
 
 
 def numbered(text: str, strict: bool) -> str:

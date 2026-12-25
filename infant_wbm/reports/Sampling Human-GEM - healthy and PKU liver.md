@@ -229,8 +229,8 @@ Each variant changes one choice and is compared with the matching average run. T
 | No reaction closed by genes, PKU | 68 % | 0.933 | 0.0684 | 0.268 | 0.934 | 1.20 |
 | Window of ±0.5 SD instead of ±0.1, healthy | 94 % | 2.09 | 0.470 | 0.0463 | 0.0478 | 0.0941 |
 | Window of ±0.5 SD instead of ±0.1, PKU | 94 % | 0.965 | 0.0668 | 0.412 | 0.526 | 0.939 |
-| The other published PAH flux in PKU, PKU | 1 % | 1.17 | 0.303 | 0.292 | 0.909 | 1.20 |
-| Tyrosine uptake in PKU as in the healthy liver, PKU | 2 % | 1.69 | 0.0684 | 0.287 | 0.915 | 1.20 |
+| The other published PAH flux in PKU | 1 % | 1.17 | 0.303 | 0.292 | 0.909 | 1.20 |
+| Tyrosine uptake in PKU as in the healthy liver | 2 % | 1.69 | 0.0684 | 0.287 | 0.915 | 1.20 |
 | Human-GEM 2.1.1, healthy | 93 % | 2.07 | 0.451 | 0.0456 | 0.0481 | 0.0937 |
 | Before the second pass of curation (v0), healthy | 91 % | 2.10 | 0.447 | 0.0468 | 0.0485 | 0.0953 |
 | Before the second pass of curation (v0), PKU | 91 % | 0.992 | 0.0689 | 0.721 | 0.468 | 1.19 |
@@ -245,8 +245,8 @@ Each variant changes one choice and is compared with the matching average run. T
 | No reaction closed by genes, PKU | × 0.88 (78 %) | × 0.98 (51 %) | × 1.00 (17 %) |
 | Window of ±0.5 SD instead of ±0.1, healthy | × 4.38 (99 %) | × 1.96 (88 %) | × 0.95 (58 %) |
 | Window of ±0.5 SD instead of ±0.1, PKU | × 4.34 (99 %) | × 1.82 (87 %) | × 0.95 (64 %) |
-| The other published PAH flux in PKU, PKU | × 0.97 (1 %) | × 0.98 (2 %) | × 1.00 (0 %) |
-| Tyrosine uptake in PKU as in the healthy liver, PKU | × 0.93 (2 %) | × 0.97 (4 %) | × 1.00 (2 %) |
+| The other published PAH flux in PKU | × 0.97 (1 %) | × 0.98 (2 %) | × 1.00 (0 %) |
+| Tyrosine uptake in PKU as in the healthy liver | × 0.93 (2 %) | × 0.97 (4 %) | × 1.00 (2 %) |
 | Human-GEM 2.1.1, healthy | × 2.27 (99 %) | × 1.51 (77 %) | × 1.06 (64 %) |
 | Before the second pass of curation (v0), healthy | × 1.72 (98 %) | × 1.16 (86 %) | × 1.00 (41 %) |
 | Before the second pass of curation (v0), PKU | × 1.69 (98 %) | × 1.15 (88 %) | × 1.00 (45 %) |

@@ -18,6 +18,8 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 
 ### D.3 `fluxes/run_<run_id>.safetensors`
 
+One file per run; the shapes are in [12.6](#126-the-files-of-draws).
+
 {{ dictionary('fluxes/') }}
 
 ## Appendix E. Dictionary of the tables

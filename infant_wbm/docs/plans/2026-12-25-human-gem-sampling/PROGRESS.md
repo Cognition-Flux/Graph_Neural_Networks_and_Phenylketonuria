@@ -5,9 +5,9 @@ the first task that is not done.
 
 ## Now
 
-Phases 0 to 6 are done on instance `v2`, but for the last steps: the independent check of the full specification
-(`reports/Human-GEM liver graph - full specification.md`, asked for by the user on 2026-12-25), the final verification of section
-10 of the plan, and closing the `hg-*` work spaces.
+Phases 0 to 6 are done on instance `v2`, but for one step: closing the `hg-*` work spaces (6.4). The verification of section 10 of
+the plan passes: every fast, slow and data test, 18 of 18 checks of the graph, 83 of 83 runs with every check, and 153 finished
+units that agree with their SHA-256.
 
 ## Tasks
 
@@ -37,7 +37,7 @@ Phases 0 to 6 are done on instance `v2`, but for the last steps: the independent
 | 6 | 6.1 figures and report | done on `v2`; `report_human_gem_sampling.py --check` agrees |
 | 6 | 6.2 independent review | done: 15 objections, 3 of them serious; answers in `lanes/review.md`. Its most serious one repeats phases 4 and 5 on instance `v2` |
 | 6 | 6.3 README, roadmap, progress | done |
-| 6 | 6.5 full specification in one file (added by the user) | written: `scripts/specification_human_gem.py` fills its tables from the data; every equation parses; under independent check |
+| 6 | 6.5 full specification in one file (added by the user) | done: `reports/Human-GEM liver graph - full specification.md`, written by `scripts/specification_human_gem.py`; its tables come from the data, and `--check` compares them. Two independent readers checked it; what they found is corrected, see `lanes/review.md` |
 | 6 | 6.4 close the work spaces | to do |
 
 ## Records outside git
@@ -63,10 +63,12 @@ Phases 0 to 6 are done on instance `v2`, but for the last steps: the independent
 - 2026-12-25: run `p10_pku_s1` failed the check `loops_solved`, the limit of the loop removal that the sampler lane had found on iJO1366. The fix changes the signed code, so all 82 runs are repeated with it.
 - 2026-12-25: with `python -m`, the campaign took a failed check for an error and tried it again. Fixed, with a test.
 
-- 2026-12-25: the size of the small fluxes (80 % of the reactions, under 1e-4 mmol/gDW/h) follows the width of the windows: 4.7 times larger with ±0.5 instead of ±0.1 standard deviations. It is in the report and in the card of the graph.
+- 2026-12-25: the size of the small fluxes (80 % of the reactions, under 1e-4 mmol/gDW/h) follows the width of the windows: 4.4 times larger with ±0.5 instead of ±0.1 standard deviations (4.7 on `v1`). It is in the report and in the card of the graph.
 
 - 2026-12-25: instance `v2` (a deviation from section 9.2 of the plan): the nearest feasible values are searched for all conditions of a person at once. With `v1`, 110 reactions changed in the average person and 1,434 per virtual person; with `v2`, 40 and 359.
 - 2026-12-25: added the case `tyrpku_pku` (classic PKU with the healthy tyrosine uptake): 83 runs, 59 of them in the graph.
+- 2026-12-25: added task 6.5 at the user's request: one file that defines the whole object, its algorithms, equations, sources and assumptions.
+- 2026-12-25: the limit of 1e-6 for S v holds in 57 of the 59 runs of the graph. The two runs under a cap on the total flux reach 1.9e-6, because the draws are stored with 24 bits and their loops carry up to 900 mmol/gDW/h. They are judged by the turnover of each metabolite instead, 1e-7 at most.
 
 ## Runs
 

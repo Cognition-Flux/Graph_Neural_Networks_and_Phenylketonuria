@@ -383,6 +383,11 @@ class Numbers:
     VARIANTS = dict(budget="Cap on the total flux (250 mmol/gDW/h) instead of removing loops", nogenes="No reaction closed by genes", wide="Window of ±0.5 SD instead of ±0.1",
                 altpku="The other published PAH flux in PKU", tyrpku="Tyrosine uptake in PKU as in the healthy liver", gem211="Human-GEM 2.1.1", v0="Before the second pass of curation (v0)")
 
+    def variant(self, run: str) -> str:
+        """What a run of the sensitivity group changes, and in whom unless the change itself says so."""
+        name, condition = run.split("_")[:2]
+        return self.VARIANTS[name] + ("" if "in PKU" in self.VARIANTS[name] else f", {condition.replace('pku', 'PKU')}")
+
     def size_table(self) -> str:
         t = self.saved("sensitivity_by_size")
         if t is None:
@@ -390,7 +395,7 @@ class Numbers:
         cell = lambda x, k: f"× {x[f'{k}_ratio']:.2f} ({100 * x[f'{k}_differ']:.0f} %)"
         n = t.iloc[0]
         head = [f"{name} ({n[f'{k}_n']:,.0f})" for k, name in (("small", "Under 0.1 µmol/gDW/h"), ("medium", "0.1 to 1"), ("large", "Over 1"))]
-        return table(["Variant", *head], [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1].replace('pku', 'PKU')}", *(cell(x, k) for k in ("small", "medium", "large"))] for _, x in t.iterrows()])
+        return table(["Variant", *head], [[self.variant(x['run']), *(cell(x, k) for k in ("small", "medium", "large"))] for _, x in t.iterrows()])
 
     def wide_factor(self) -> str:
         t = self.saved("sensitivity_by_size")
@@ -421,7 +426,7 @@ class Numbers:
         ids = {"HPD": "MAR06772", "QDPR (NADH)": "MAR03925", "QDPR (NADPH)": "MAR04523", "phenylpyruvate export": "MAR11438", "phenyllactate export": "MAR10440"}
         base = {c: summary(self.V, f"avg_{c}_s1")["mean"] for c in ("healthy", "pku")}
         rows = [[f"Base, {c}", "", *(num(1000 * sum(abs(base[c][ids[k]]) for k in ks)) for ks in columns.values())] for c in base]
-        rows += [[f"{self.VARIANTS[x['run'].split('_')[0]]}, {x['run'].split('_')[1]}", f"{100 * x['changed_by_a_tenth']:.0f} %", *(num(1000 * sum(abs(x[k]) for k in ks)) for ks in columns.values())] for _, x in t.iterrows()]
+        rows += [[self.variant(x['run']), f"{100 * x['changed_by_a_tenth']:.0f} %", *(num(1000 * sum(abs(x[k]) for k in ks)) for ks in columns.values())] for _, x in t.iterrows()]
         return table(["Variant", "Reactions that differ", *columns], [[re.sub(r"\bpku\b", "PKU", str(c)) for c in r] for r in rows])
 
     def graph_text(self) -> str:

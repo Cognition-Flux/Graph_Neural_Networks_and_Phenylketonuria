@@ -116,7 +116,7 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 - tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH + H⁺;
 - ADP + Pi + H⁺ → ATP + H₂O. Without a compartment named, the place is the cytosol.
 
-**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed.
+**Functions that must survive.** Human-GEM ships two lists of tasks, 57 essential ones and 265 in full: what may enter, what must leave. They are tested on the corrected network, without the reactions that we added for the liver. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed. Without that, 77 correct functions fail on protons alone.
 
 **Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy ranges [l_j, u_j] of the table of limits that are still open after the enzyme is removed, j ∈ M, are allowed to give way at a cost. Without any enzyme removed they are 84: 31 measured and 53 judged by us.
 
@@ -126,7 +126,7 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 \qquad\text{(E:inborn)}
 ```
 
-A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
+The fluxes in M also stay within the limits of the release, and all others keep l ≤ v ≤ u. A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
 
 | Test | Network | Result | Of |
 |---|---|---|---|

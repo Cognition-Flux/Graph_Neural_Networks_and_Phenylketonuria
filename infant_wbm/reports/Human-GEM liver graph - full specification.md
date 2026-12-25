@@ -101,10 +101,10 @@ The bundle is a folder of 25.1 GB named `humangem-liver-pku-graph-v2`. In this r
 | `fluxes/*.safetensors` | 59 | 24,769,553,192 | the draws: one file per run |
 | `tables/*.parquet` | 26 | 11,689,349 | identifiers, texts and records, one row per item |
 | `pyg/hetero_data.pt` | 1 | 73,440,556 | the same graph as a PyTorch Geometric `HeteroData` |
-| `schema.json` | 1 | 175,837 | name, type, shape, unit, meaning, role, source and licence of every attribute |
+| `schema.json` | 1 | 176,556 | name, type, shape, unit, meaning, role, source and licence of every attribute |
 | `load_bundle.py` | 1 | 19,766 | opens the bundle without this repository |
-| `croissant.json` | 1 | 153,984 | description for dataset tools (Croissant) |
-| `README.md` | 1 | 32,147 | card and data dictionary |
+| `croissant.json` | 1 | 154,589 | description for dataset tools (Croissant) |
+| `README.md` | 1 | 32,261 | card and data dictionary |
 | `LICENSES.md` | 1 | 2,888 | terms of every source |
 | `checksums.sha256` | 1 | 23,217 | SHA-256 of every other file |
 | `source/**/*` | 122 | 73,220,400 | the files of the Human-GEM release that the graph was read from |
@@ -479,7 +479,7 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 - tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH + H⁺;
 - ADP + Pi + H⁺ → ATP + H₂O. Without a compartment named, the place is the cytosol.
 
-**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed.
+**Functions that must survive.** Human-GEM ships two lists of tasks, 57 essential ones and 265 in full: what may enter, what must leave. They are tested on the corrected network, without the reactions that we added for the liver. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed. Without that, 77 correct functions fail on protons alone.
 
 **Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy ranges [l_j, u_j] of the table of limits that are still open after the enzyme is removed, j ∈ M, are allowed to give way at a cost. Without any enzyme removed they are 84: 31 measured and 53 judged by us.
 
@@ -489,7 +489,7 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 \qquad\text{(E8)}
 ```
 
-A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
+The fluxes in M also stay within the limits of the release, and all others keep l ≤ v ≤ u. A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
 
 | Test | Network | Result | Of |
 |---|---|---|---|
@@ -1416,7 +1416,7 @@ Human-GEM commit 142eb12c…  +  config/*.csv at a commit of this repository
 
 ### 12.1 From the release to nodes and edges
 
-The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if 13 of the 15 files can be written again from it without a single difference (check 4 of [section 18](#18-the-checks-of-the-graph)). The other two, the lists of retired identifiers, are kept as tables.
+The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if 13 of the 15 files can be written again from it without a single difference (the first check of [section 18](#18-the-checks-of-the-graph)). The other two, the lists of retired identifiers, are kept as tables.
 
 | Node type | Order of its nodes | How it is made |
 |---|---|---|
@@ -2136,8 +2136,8 @@ After the files are written, the function `check()` of `graph/bundle.py` reads t
 | --- | --- | --- | --- |
 | 1 | Human-GEM is rebuilt without differences | yes | 5750510 items compared, differences: 0 |
 | 2 | PAH: gene, protein, liver and reaction agree | yes | 6 of 6 |
-| 3 | S v = 0, bounds, summaries and order of the runs | yes | 59 runs, largest /S v/ 1.9e-06, beyond a bound 1.1e-08, mean 0, share 2.4e-08; 0 states of a reaction that its draws deny; /S v/ above 1e-06, judged against 1e-07 of the turnover of the metabolite: budget_healthy_s1 (1.9e-06, 2.3e-08 of the turnover), budget_pku_s1 (1.9e-06, 2.4e-08 of the turnover) |
-| 4 | an unknown number is NaN and has a mask | yes | 0 attributes wrong [] |
+| 3 | S v = 0, bounds, summaries and order of the runs | yes | 59 runs, largest \|S v\| 1.9e-06, beyond a bound 1.1e-08, mean 0, share 2.4e-08; 0 states of a reaction that its draws deny; \|S v\| above 1e-06, judged against 1e-07 of the turnover of the metabolite: budget_healthy_s1 (1.9e-06, 2.3e-08 of the turnover), budget_pku_s1 (1.9e-06, 2.4e-08 of the turnover) |
+| 4 | an unknown number is NaN and has a mask | yes | 0 attributes wrong |
 | 5 | atoms and charge of every whole structure = formula and charge of the model | yes | 2948 structures, 0 wrong |
 | 6 | atoms, mass and carbons follow the formula | yes | 0 differences |
 | 7 | checksums | yes | 216 files, 0 wrong, 0 not listed |
@@ -2151,7 +2151,7 @@ After the files are written, the function `check()` of `graph/bundle.py` reads t
 | 15 | the PyTorch Geometric view opens safely and equals the arrays | yes | 218 attributes, 0 wrong |
 | 16 | the changes of the bounds lead from the release to every case | yes | 11757 changes, 9 runs rebuilt, 0 differences, 0 without reason |
 | 17 | the schema covers every attribute, and nothing from the fluxes is an input | yes | 506 attributes, 0 not matched, 0 leaks |
-| 18 | the uniform draws also balance | yes | largest /S v/ over the turnover 5.9e-08; runs under a cap, without them: 2 |
+| 18 | the uniform draws also balance | yes | largest \|S v\| over the turnover 5.9e-08; runs under a cap, without them: 2 |
 
 What the numbers mean:
 
@@ -2241,26 +2241,7 @@ Section [17.6](#176-the-network-that-fills-in-hidden-fluxes).
 
 ### 19.7 Tests of the network, without draws
 
-**Impossible conversions.** Nine conversions, such as ADP + phosphate → ATP, must be impossible with every exchange closed. For the vector d of a conversion,
-
-```math
-t^*=\max\{\,t\le1:\ S\,v=t\,d,\ \ \mathrm{sign}(v)\ \text{allowed},\ v_{\mathrm{exchange}}=0\,\}
-\qquad\text{(E70)}
-```
-
-t\* = 0 means impossible and t\* = 1 possible.
-
-**Functions.** Human-GEM ships two lists of what a cell must be able to do: 57 essential tasks, and 265 in full. They are tested on the corrected network, without the reactions that we added for the liver. For each task the exchanges are closed, the substances that may enter or leave get ranges [a, b] in the balances, and the task is met if a ≤ S v ≤ b has a solution. 16 of the 265 describe something impossible and must have none. In the others H⁺ may enter and leave outside the cell, because without that 77 correct functions fail on protons alone.
-
-**Inborn errors.** Without an enzyme, a real fasting liver loses something that was measured in people. With the limits closed by the lost gene, the least relative change of the measured ranges that still allows a state is
-
-```math
-\min\ \sum_j(p_j+q_j)\quad\text{subject to}\quad S\,v=0,\quad
-\frac{l_j}{s_j}\le\frac{v_j}{s_j}+p_j-q_j\le\frac{u_j}{s_j},\quad p,q\ge0,\qquad s_j=\max(|l_j|,|u_j|)
-\qquad\text{(E71)}
-```
-
-The sum runs over the fluxes with a measured range. These also stay within the limits of the release, and all other fluxes keep l ≤ v ≤ u. If the sum is above 10⁻⁶, the fluxes with a change are the functions that are lost.
+The impossible conversions, the functions that must survive and the inborn errors are defined in [4.6](#46-tests-that-the-network-must-pass), with their results. The part `acceptance` of the script repeats them and writes the tables `acceptance` and `inborn_errors`.
 
 **Ranges.** Two linear programs without draws: the least and greatest PAH that the HepG2 rates allow with windows of k standard deviations, and the greatest VLDL output of the average healthy liver with windows of k standard deviations around the published means, widened where needed to hold the nearest state.
 
@@ -2360,8 +2341,8 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 | No reaction closed by genes, PKU | 68 % | 0.933 | 0.0684 | 0.268 | 0.934 | 1.20 |
 | Window of ±0.5 SD instead of ±0.1, healthy | 94 % | 2.09 | 0.470 | 0.0463 | 0.0478 | 0.0941 |
 | Window of ±0.5 SD instead of ±0.1, PKU | 94 % | 0.965 | 0.0668 | 0.412 | 0.526 | 0.939 |
-| The other published PAH flux in PKU, PKU | 1 % | 1.17 | 0.303 | 0.292 | 0.909 | 1.20 |
-| Tyrosine uptake in PKU as in the healthy liver, PKU | 2 % | 1.69 | 0.0684 | 0.287 | 0.915 | 1.20 |
+| The other published PAH flux in PKU | 1 % | 1.17 | 0.303 | 0.292 | 0.909 | 1.20 |
+| Tyrosine uptake in PKU as in the healthy liver | 2 % | 1.69 | 0.0684 | 0.287 | 0.915 | 1.20 |
 | Human-GEM 2.1.1, healthy | 93 % | 2.07 | 0.451 | 0.0456 | 0.0481 | 0.0937 |
 | Before the second pass of curation (v0), healthy | 91 % | 2.10 | 0.447 | 0.0468 | 0.0485 | 0.0953 |
 | Before the second pass of curation (v0), PKU | 91 % | 0.992 | 0.0689 | 0.721 | 0.468 | 1.19 |
@@ -2376,8 +2357,8 @@ By the size of the flux in the base run, with the median ratio and the share tha
 | No reaction closed by genes, PKU | × 0.88 (78 %) | × 0.98 (51 %) | × 1.00 (17 %) |
 | Window of ±0.5 SD instead of ±0.1, healthy | × 4.38 (99 %) | × 1.96 (88 %) | × 0.95 (58 %) |
 | Window of ±0.5 SD instead of ±0.1, PKU | × 4.34 (99 %) | × 1.82 (87 %) | × 0.95 (64 %) |
-| The other published PAH flux in PKU, PKU | × 0.97 (1 %) | × 0.98 (2 %) | × 1.00 (0 %) |
-| Tyrosine uptake in PKU as in the healthy liver, PKU | × 0.93 (2 %) | × 0.97 (4 %) | × 1.00 (2 %) |
+| The other published PAH flux in PKU | × 0.97 (1 %) | × 0.98 (2 %) | × 1.00 (0 %) |
+| Tyrosine uptake in PKU as in the healthy liver | × 0.93 (2 %) | × 0.97 (4 %) | × 1.00 (2 %) |
 | Human-GEM 2.1.1, healthy | × 2.27 (99 %) | × 1.51 (77 %) | × 1.06 (64 %) |
 | Before the second pass of curation (v0), healthy | × 1.72 (98 %) | × 1.16 (86 %) | × 1.00 (41 %) |
 | Before the second pass of curation (v0), PKU | × 1.69 (98 %) | × 1.15 (88 %) | × 1.00 (45 %) |
@@ -2422,16 +2403,7 @@ The values are means of 3 seeds, after a minute of training each. Alone, the net
 
 ### 20.8 Tests of the network
 
-| Test | Network | Holds | Of |
-| --- | --- | --- | --- |
-| impossible conversions still possible | release | 7 | 9 |
-| impossible conversions still possible | corrected | 0 | 9 |
-| impossible conversions still possible | liver | 0 | 9 |
-| essential functions kept, H+ free | corrected | 57 | 57 |
-| full functions kept, H+ free | corrected | 265 | 265 |
-| full functions kept, H+ closed | corrected | 188 | 265 |
-
-For "impossible conversions", fewer is better; for the functions, more.
+The corrected network allows none of the nine impossible conversions and keeps all the functions; the table is in [4.6](#46-tests-that-the-network-must-pass).
 
 Without the enzyme, a faithful fasting liver must lose a function that was measured in people. The model does in 12 of 17 errors: PCK1+PCK2, PC, FBP1, CPS1, OTC, ASS1, ASL, SLC25A15, HMGCS2, HMGCL, ETFDH, APOB. It does not in 5: PCK1, CPT1A, CPT2, SLC25A20, G6PC1. Two of them (PC and HMGCS2) were won by closing detours that the first count exposed, so they are a repair and not a prediction.
 
@@ -2939,7 +2911,7 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 | `node/reaction/charge_residual` | float32 | 12,685 | 99.9 % | input | elementary charge per reaction | charge of the products minus the substrates | Human-GEM |
 | `node/reaction/dGm_release` | float32 | 12,685 | 28.2 % | input | kJ/mol | transformed reaction energy with every reactant at 1 mM, as published with the model | Human-GEM |
 | `node/reaction/dGm_release_sd` | float32 | 12,685 | 28.2 % | input | kJ/mol | standard error of dGm_release, as published | Human-GEM |
-| `node/reaction/dGm_release_usable` | float32 | 12,685 | 28.2 % | input |  | that error is below 1,000 kJ/mol | Human-GEM |
+| `node/reaction/dGm_release_usable` | float32 | 12,685 | 28.2 % | input |  | dGm_release_sd is below 1,000 kJ/mol | Human-GEM |
 | `node/reaction/gpr_id` | float32 | 12,685 | 59.2 % | info | row | number k of the gene rule: its tree is in rows tree_ptr[k] to tree_ptr[k + 1] - 1 of ragged/gpr/tree | Human-GEM |
 | `node/reaction/n_isozymes` | float32 | 12,685 | 99.9 % | input | enzymes | enzymes that can catalyse the reaction, each on its own | Human-GEM |
 | `node/protein/n_genes` | int64 | 2,852 | all | input | genes | genes with this accession | Human-GEM |
@@ -2988,7 +2960,7 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 | `node/compound/aromatic_rings` | float32 | 4,096 | 82.0 % | input | rings | rings that RDKit counts as aromatic | RDKit on the structures of Human-GEM |
 | `node/compound/fsp3` | float32 | 4,096 | 82.0 % | input | share | share of the carbon atoms that are sp3 | RDKit on the structures of Human-GEM |
 | `node/compound/stereo_centres` | float32 | 4,096 | 82.0 % | input | atoms | stereocentres, phosphorus not counted | RDKit on the structures of Human-GEM |
-| `node/compound/stereo_undefined` | float32 | 4,096 | 82.0 % | input | atoms | those whose configuration the SMILES does not give | RDKit on the structures of Human-GEM |
+| `node/compound/stereo_undefined` | float32 | 4,096 | 82.0 % | input | atoms | stereocentres whose configuration the SMILES does not give | RDKit on the structures of Human-GEM |
 | `node/compound/morgan` | uint8 | 4,096×256 | 82.0 % | input | bits | Morgan fingerprint, radius 2, with chirality: 2,048 bits packed in 256 bytes, the highest bit first | RDKit on the structures of Human-GEM |
 | `node/protein/served` | bool | 2,852 | all | input |  | UniProt still has the entry | UniProtKB |
 | `node/protein/reviewed` | float32 | 2,852 | 100.0 % | input |  | the entry was reviewed by the curators of UniProt | UniProtKB |
@@ -3006,10 +2978,10 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 | `node/compound/z_major_pH7` | float32 | 4,096 | 38.4 % | input | elementary charge | charge of the main form at pH 7 | eQuilibrator |
 | `node/metabolite/dGf_prime` | float32 | 8,349 | 45.0 % | input | kJ/mol | transformed energy of formation at the pH and ionic strength of the compartment | eQuilibrator |
 | `node/metabolite/mean_bound_H` | float32 | 8,349 | 45.0 % | input | protons per molecule | mean number of hydrogens over the forms present in the compartment | eQuilibrator |
-| `node/metabolite/mean_bound_Mg` | float32 | 8,349 | 45.0 % | input | ions per molecule | mean number of magnesium ions bound over those forms | eQuilibrator |
-| `node/metabolite/mean_charge` | float32 | 8,349 | 45.0 % | input | elementary charge | mean charge over those forms; not the charge of the model | eQuilibrator |
+| `node/metabolite/mean_bound_Mg` | float32 | 8,349 | 45.0 % | input | ions per molecule | mean number of magnesium ions bound, over the forms present in the compartment | eQuilibrator |
+| `node/metabolite/mean_charge` | float32 | 8,349 | 45.0 % | input | elementary charge | mean charge over the forms present in the compartment; not the charge of the model | eQuilibrator |
 | `node/reaction/dG0_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | transformed reaction energy with every reactant at 1 M, at the pH, ionic strength and potential of each compartment, 298.15 K | eQuilibrator |
-| `node/reaction/dGm_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | the same with every reactant at 1 mM | eQuilibrator |
+| `node/reaction/dGm_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | transformed reaction energy with every reactant at 1 mM, in the conditions of dG0_prime | eQuilibrator |
 | `node/reaction/dG_sd` | float32 | 12,685 | 55.0 % | input | kJ/mol | standard error of the estimate | eQuilibrator |
 | `node/reaction/dG_min` | float32 | 12,685 | 55.0 % | input | kJ/mol | least energy for concentrations from 1 uM to 10 mM, less 1.96 standard errors | eQuilibrator |
 | `node/reaction/dG_max` | float32 | 12,685 | 55.0 % | input | kJ/mol | greatest energy for concentrations from 1 uM to 10 mM, plus 1.96 standard errors | eQuilibrator |
@@ -3078,6 +3050,8 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 
 ### D.3 `fluxes/run_<run_id>.safetensors`
 
+One file per run; the shapes are in [12.6](#126-the-files-of-draws).
+
 | Name | Type | Shape | Known | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fluxes/run_<run_id>.safetensors:flux` | float32 |  | all | target | mmol/gDW/h | draws x active_rows, loops removed (kept in the runs with a total_flux_cap); every other reaction is exactly 0 | This study |
@@ -3130,20 +3104,20 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `structure_action` (text, 12 %) | info |  | what was changed: protons added or removed, protons moved from an acid to an amine (zwitterion), acyl group joined to a carrier, or a correction by hand | RDKit on the structures of Human-GEM |
 | `structure_source` (text, 82 %) | info |  | origin of the SMILES: the release, a reaction of the model, or MetaNetX | RDKit on the structures of Human-GEM |
 | `smiles` (text, 82 %) | info |  | structure in the protonation of the model, canonical SMILES of RDKit | RDKit on the structures of Human-GEM |
-| `inchikey` (text, 72 %) | info |  | InChIKey of that structure; none with an R group | RDKit on the structures of Human-GEM |
+| `inchikey` (text, 72 %) | info |  | InChIKey of the structure in smiles; none with an R group | RDKit on the structures of Human-GEM |
 | `eq_id` (Int64, 38 %) | info |  | number of the entry in the database of eQuilibrator | eQuilibrator |
 | `eq_match` (text) | info |  | how the entry was found (xref:database, inchi, inchikey, connectivity, name, proxy) or why there is none (no match, generic formula, formula differs, in database, not decomposable) | eQuilibrator |
 | `thermo_basis` (text, 38 %) | info |  | measured = the compound is in measured reactions; group = its energy is the sum of its groups | eQuilibrator |
 | `chebi_current` (text, 66 %) | info |  | entry of ChEBI, with its current number; it may describe another protonation | ChEBI |
-| `chebi_from` (text, 66 %) | info |  | origin of that entry: the release, or the database that led to it | ChEBI |
+| `chebi_from` (text, 66 %) | info |  | origin of chebi_current: the release, or the database that led to it | ChEBI |
 | `metanetx_current` (text, 94 %) | info |  | entry of MetaNetX that exists today | MetaNetX |
-| `metanetx_from` (text, 94 %) | info |  | origin of that entry: the release, or the database that led to it | MetaNetX |
+| `metanetx_from` (text, 94 %) | info |  | origin of metanetx_current: the release, or the database that led to it | MetaNetX |
 | `chebi_name` (text, 66 %) | info |  | name in ChEBI | ChEBI |
 | `chebi_stars` (Int64, 66 %) | info | 1 to 3 | how far ChEBI has checked the entry, 3 the most | ChEBI |
 | `definition` (text, 46 %) | info |  | what the compound is, in words | ChEBI |
-| `definition_from` (text, 46 %) | info |  | itself, or the conjugate acid or base that lends the definition | ChEBI |
+| `definition_from` (text, 46 %) | info |  | compound of ChEBI that gives the definition: itself, or its conjugate acid or base | ChEBI |
 | `roles` (text, 40 %) | info |  | biological and chemical roles | ChEBI |
-| `roles_from` (text, 40 %) | info |  | itself, or the conjugate acid or base that lends the roles | ChEBI |
+| `roles_from` (text, 40 %) | info |  | compound of ChEBI that gives the roles: itself, or its conjugate acid or base | ChEBI |
 | `chebi_parents` (text, 66 %) | info |  | classes to which the compound belongs | ChEBI |
 
 **`constraint`**, 5 rows
@@ -3151,14 +3125,14 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text) | info |  | the total that it defines | This study |
+| `name` (text) | info |  | reaction that carries the total, and what the total is | This study |
 
 **`deprecated_metabolite`**, 2,456 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `mets` (text) | info |  | retired metabolite | Human-GEM |
-| `metsNoComp` (text) | info |  | its compound | Human-GEM |
+| `metsNoComp` (text) | info |  | compound of the retired metabolite, without the letter of the compartment | Human-GEM |
 | `metBiGGID` (text, 73 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
 | `metKEGGID` (text, 45 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
 | `metHMDBID` (text, 34 %) | info |  | identifier in HMDB; no other data of it are here | Human-GEM |
@@ -3219,8 +3193,8 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `protein` (text) | info |  | accession of the protein | Protein Data Bank |
 | `title` (text) | info |  | what the structure shows | Protein Data Bank |
 | `residues` (int64) | info | residues | residues with coordinates | Protein Data Bank |
-| `first` (int64) | info |  | number of the first of them in the sequence | Protein Data Bank |
-| `last` (int64) | info |  | number of the last | Protein Data Bank |
+| `first` (int64) | info |  | number in the sequence of the first residue with coordinates | Protein Data Bank |
+| `last` (int64) | info |  | number in the sequence of the last residue with coordinates | Protein Data Bank |
 
 **`gene`**, 2,859 rows
 
@@ -3236,7 +3210,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `geneNames` (text) | info |  | name of the gene | Human-GEM |
 | `geneAliases` (text, 84 %) | info |  | other symbols | Human-GEM |
 | `compartments` (text, 99 %) | info |  | places in the cell where its product is found | Human-GEM |
-| `compDataSource` (text, 99 %) | info |  | sources of those places | Human-GEM |
+| `compDataSource` (text, 99 %) | info |  | databases that give the places in compartments | Human-GEM |
 | `annotation_row` (Int64) | info |  | row in the annotation table of the release, from 0 | Human-GEM |
 | `essential_geneSymbol` (text) | info |  | symbol in the test of essential genes | Human-GEM |
 | `essential_DLD1_class` (text) | info |  | DLD1 cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
@@ -3288,16 +3262,16 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `go` (text) | info |  | term | Gene Ontology |
-| `name` (text) | info |  | its name | Gene Ontology |
-| `definition` (text) | info |  | its definition | Gene Ontology |
+| `go` (text) | info |  | identifier of the term | Gene Ontology |
+| `name` (text) | info |  | name of the term | Gene Ontology |
+| `definition` (text) | info |  | definition of the term | Gene Ontology |
 
 **`history`**, 7,912 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `file` (text) | info |  | table of curation of the release | Human-GEM |
-| `row` (int64) | info |  | row of that table, from 0 | Human-GEM |
+| `row` (int64) | info |  | row of the table named in file, from 0 | Human-GEM |
 | `entity` (text) | info |  | reaction, metabolite or name that changed | Human-GEM |
 | `field` (text) | info |  | what changed | Human-GEM |
 | `before` (text, 87 %) | info |  | value before | Human-GEM |
@@ -3315,7 +3289,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `namespace` (text) | info |  | database | This study |
 | `identifier` (text) | info |  | identifier that the release gives | This study |
 | `status` (text) | info |  | current, secondary (an older number of an entry that exists), replaced or missing | This study |
-| `replacement` (text, 1 %) | info |  | what took its place | This study |
+| `replacement` (text, 1 %) | info |  | identifier that replaced it | This study |
 
 **`measured_flux`**, 1,191 rows
 
@@ -3340,7 +3314,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `should_fail` (bool) | info |  | the task must be impossible | Human-GEM |
 | `role` (text) | info |  | in = enters, out = leaves, each between lb and ub; equation = conversion that must run | Human-GEM |
 | `item` (text) | info |  | metabolite[compartment], or the equation | Human-GEM |
-| `metabolite` (text, 98 %) | info |  | its identifier in the model | Human-GEM |
+| `metabolite` (text, 98 %) | info |  | identifier in the model of the metabolite in item | Human-GEM |
 | `lb` (text, 53 %) | info |  | least amount | Human-GEM |
 | `ub` (text, 47 %) | info |  | greatest amount | Human-GEM |
 | `comment` (text, < 1 %) | info |  | comment of the authors | Human-GEM |
@@ -3405,7 +3379,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `ec` (text, 76 %) | info |  | EC numbers | UniProtKB |
 | `function` (text, 98 %) | info |  | what the protein does | UniProtKB |
 | `catalytic_activity` (text, 86 %) | info |  | reactions that it catalyses | UniProtKB |
-| `rhea` (text, 75 %) | info |  | those reactions in Rhea | UniProtKB |
+| `rhea` (text, 75 %) | info |  | identifiers in Rhea of the reactions in catalytic_activity | UniProtKB |
 | `cofactor_chebi` (text, 29 %) | info |  | cofactors in ChEBI | UniProtKB |
 | `cofactor_name` (text, 29 %) | info |  | names of the cofactors | UniProtKB |
 | `subunit` (text, 69 %) | info |  | number of chains and partners | UniProtKB |
@@ -3449,7 +3423,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
 | `name` (text) | info |  | name | Human-GEM |
-| `equation_ids` (text) | info |  | the same with identifiers | Human-GEM |
+| `equation_ids` (text) | info |  | equation with the identifiers of the metabolites instead of their names | Human-GEM |
 | `subsystem` (text, > 99 %) | info |  | pathway | Human-GEM |
 | `gpr` (text, 59 %) | info |  | gene rule: Ensembl identifiers with and, or and parentheses | Human-GEM |
 | `ec` (text, 43 %) | info |  | EC numbers of the release | Human-GEM |
@@ -3489,7 +3463,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `qc_rev_lower_bound` (text, < 1 %) | info | mmol/gDW/h | lower bound checked | Human-GEM |
 | `qc_rev_upper_bound` (text, < 1 %) | info | mmol/gDW/h | upper bound checked | Human-GEM |
 | `qc_rev_dGm_kJ_per_mol` (text, < 1 %) | info | kJ/mol | energy at 1 mM used in the check | Human-GEM |
-| `qc_rev_sd_kJ_per_mol` (text, < 1 %) | info | kJ/mol | its error | Human-GEM |
+| `qc_rev_sd_kJ_per_mol` (text, < 1 %) | info | kJ/mol | standard error of the energy used in the check | Human-GEM |
 | `qc_rev_ln_gamma` (text, < 1 %) | info |  | reversibility index in the check | Human-GEM |
 | `qc_rev_verdict` (text, < 1 %) | info |  | questionable, or exception when the curators accept it | Human-GEM |
 | `qc_rev_note` (text, < 1 %) | info |  | the finding in words | Human-GEM |
@@ -3502,15 +3476,15 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | `dG_basis` (text, 55 %) | info |  | exact = only transport, no compound changes; measured = every compound that changes was measured; group = some energy is a sum of groups | eQuilibrator |
 | `dG_skip_reason` (text, 45 %) | info |  | why there is no energy: boundary, not balanced, compound without energy, outside group contribution | eQuilibrator |
 | `ec_current` (text, 43 %) | info |  | EC numbers, with the withdrawn ones replaced | ENZYME |
-| `enzyme_name` (text, 43 %) | info |  | names of those enzymes | ENZYME |
-| `enzyme_comment` (text, 37 %) | info |  | what ENZYME says of them | ENZYME |
+| `enzyme_name` (text, 43 %) | info |  | names in ENZYME of the numbers in ec_current | ENZYME |
+| `enzyme_comment` (text, 37 %) | info |  | comments of ENZYME on the numbers in ec_current | ENZYME |
 | `rhea_current` (text, 22 %) | info |  | reactions of Rhea that exist | Rhea |
-| `rhea_equation` (text, 22 %) | info |  | their equations in words | Rhea |
+| `rhea_equation` (text, 22 %) | info |  | equations in words of the reactions in rhea_current | Rhea |
 | `reactome_current` (text, 2 %) | info |  | event of Reactome that exists | Reactome |
-| `reactome_name` (text, 2 %) | info |  | its name | Reactome |
-| `reactome_summation` (text, 2 %) | info |  | its text | Reactome |
+| `reactome_name` (text, 2 %) | info |  | name of the event in reactome_current | Reactome |
+| `reactome_summation` (text, 2 %) | info |  | text of Reactome about the event in reactome_current | Reactome |
 | `description` (text, 65 %) | info |  | text of the reaction: the first that exists of six sources | This study |
-| `description_source` (text, 65 %) | info |  | which source gave the text | This study |
+| `description_source` (text, 65 %) | info |  | source of the text in description | This study |
 
 **`run`**, 59 rows
 
@@ -3554,7 +3528,7 @@ Then `detail.safetensors`, the details of energies, gene rules and articles:
 | --- | --- | --- | --- | --- |
 | `attribute` (text) | info |  | attribute whose codes or columns are named | This study |
 | `code` (int64) | info |  | code, or number of the column | This study |
-| `label` (text) | info |  | its meaning | This study |
+| `label` (text) | info |  | meaning of the code, or name of the column | This study |
 
 ## Appendix F. Labels of codes and columns
 

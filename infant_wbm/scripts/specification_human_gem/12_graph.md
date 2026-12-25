@@ -2,7 +2,7 @@
 
 ### 12.1 From the release to nodes and edges
 
-The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if 13 of the 15 files can be written again from it without a single difference (check 4 of [section 18](#18-the-checks-of-the-graph)). The other two, the lists of retired identifiers, are kept as tables.
+The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if 13 of the 15 files can be written again from it without a single difference (the first check of [section 18](#18-the-checks-of-the-graph)). The other two, the lists of retired identifiers, are kept as tables.
 
 | Node type | Order of its nodes | How it is made |
 |---|---|---|

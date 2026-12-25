@@ -77,26 +77,7 @@ Section [17.6](#176-the-network-that-fills-in-hidden-fluxes).
 
 ### 19.7 Tests of the network, without draws
 
-**Impossible conversions.** Nine conversions, such as ADP + phosphate → ATP, must be impossible with every exchange closed. For the vector d of a conversion,
-
-```math
-t^*=\max\{\,t\le1:\ S\,v=t\,d,\ \ \mathrm{sign}(v)\ \text{allowed},\ v_{\mathrm{exchange}}=0\,\}
-\qquad\text{(E:convert)}
-```
-
-t\* = 0 means impossible and t\* = 1 possible.
-
-**Functions.** Human-GEM ships two lists of what a cell must be able to do: 57 essential tasks, and 265 in full. They are tested on the corrected network, without the reactions that we added for the liver. For each task the exchanges are closed, the substances that may enter or leave get ranges [a, b] in the balances, and the task is met if a ≤ S v ≤ b has a solution. 16 of the 265 describe something impossible and must have none. In the others H⁺ may enter and leave outside the cell, because without that 77 correct functions fail on protons alone.
-
-**Inborn errors.** Without an enzyme, a real fasting liver loses something that was measured in people. With the limits closed by the lost gene, the least relative change of the measured ranges that still allows a state is
-
-```math
-\min\ \sum_j(p_j+q_j)\quad\text{subject to}\quad S\,v=0,\quad
-\frac{l_j}{s_j}\le\frac{v_j}{s_j}+p_j-q_j\le\frac{u_j}{s_j},\quad p,q\ge0,\qquad s_j=\max(|l_j|,|u_j|)
-\qquad\text{(E:inborn2)}
-```
-
-The sum runs over the fluxes with a measured range. These also stay within the limits of the release, and all other fluxes keep l ≤ v ≤ u. If the sum is above 10⁻⁶, the fluxes with a change are the functions that are lost.
+The impossible conversions, the functions that must survive and the inborn errors are defined in [4.6](#46-tests-that-the-network-must-pass), with their results. The part `acceptance` of the script repeats them and writes the tables `acceptance` and `inborn_errors`.
 
 **Ranges.** Two linear programs without draws: the least and greatest PAH that the HepG2 rates allow with windows of k standard deviations, and the greatest VLDL output of the average healthy liver with windows of k standard deviations around the published means, widened where needed to hold the nearest state.
 

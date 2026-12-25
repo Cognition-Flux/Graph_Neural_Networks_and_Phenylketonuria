@@ -186,7 +186,7 @@ Variants:
 | node/reaction/charge_residual | input | float32 | 12685 | elementary charge per reaction | charge of the products minus the substrates | 99.94 % |
 | node/reaction/dGm_release | input | float32 | 12685 | kJ/mol | transformed reaction energy with every reactant at 1 mM, as published with the model | 28.25 % |
 | node/reaction/dGm_release_sd | input | float32 | 12685 | kJ/mol | standard error of dGm_release, as published | 28.25 % |
-| node/reaction/dGm_release_usable | input | float32 | 12685 |  | that error is below 1,000 kJ/mol | 28.25 % |
+| node/reaction/dGm_release_usable | input | float32 | 12685 |  | dGm_release_sd is below 1,000 kJ/mol | 28.25 % |
 | node/reaction/gpr_id | info | float32 | 12685 | row | number k of the gene rule: its tree is in rows tree_ptr[k] to tree_ptr[k + 1] - 1 of ragged/gpr/tree | 59.22 % |
 | node/reaction/n_isozymes | input | float32 | 12685 | enzymes | enzymes that can catalyse the reaction, each on its own | 99.94 % |
 | node/protein/n_genes | input | int64 | 2852 | genes | genes with this accession | 100 % |
@@ -239,7 +239,7 @@ Variants:
 | node/compound/aromatic_rings | input | float32 | 4096 | rings | rings that RDKit counts as aromatic | 81.98 % |
 | node/compound/fsp3 | input | float32 | 4096 | share | share of the carbon atoms that are sp3 | 81.98 % |
 | node/compound/stereo_centres | input | float32 | 4096 | atoms | stereocentres, phosphorus not counted | 81.98 % |
-| node/compound/stereo_undefined | input | float32 | 4096 | atoms | those whose configuration the SMILES does not give | 81.98 % |
+| node/compound/stereo_undefined | input | float32 | 4096 | atoms | stereocentres whose configuration the SMILES does not give | 81.98 % |
 | node/compound/morgan | input | uint8 | 4096 x 256 | bits | Morgan fingerprint, radius 2, with chirality: 2,048 bits packed in 256 bytes, the highest bit first | 81.98 % |
 | ragged/compound/atom_ptr | info | int64 | 4097 | row | pointers per compound into the arrays of atoms | 100 % |
 | ragged/compound/atom_feat | input | int16 | 214213 x 7 | see vocab | atomic number (0 = an unspecified group), formal charge, aromatic, hybridisation, chirality, hydrogens, stands for a group | 100 % |
@@ -273,10 +273,10 @@ Variants:
 | node/compound/z_major_pH7 | input | float32 | 4096 | elementary charge | charge of the main form at pH 7 | 38.43 % |
 | node/metabolite/dGf_prime | input | float32 | 8349 | kJ/mol | transformed energy of formation at the pH and ionic strength of the compartment | 45 % |
 | node/metabolite/mean_bound_H | input | float32 | 8349 | protons per molecule | mean number of hydrogens over the forms present in the compartment | 45 % |
-| node/metabolite/mean_bound_Mg | input | float32 | 8349 | ions per molecule | mean number of magnesium ions bound over those forms | 45 % |
-| node/metabolite/mean_charge | input | float32 | 8349 | elementary charge | mean charge over those forms; not the charge of the model | 45 % |
+| node/metabolite/mean_bound_Mg | input | float32 | 8349 | ions per molecule | mean number of magnesium ions bound, over the forms present in the compartment | 45 % |
+| node/metabolite/mean_charge | input | float32 | 8349 | elementary charge | mean charge over the forms present in the compartment; not the charge of the model | 45 % |
 | node/reaction/dG0_prime | input | float32 | 12685 | kJ/mol | transformed reaction energy with every reactant at 1 M, at the pH, ionic strength and potential of each compartment, 298.15 K | 54.99 % |
-| node/reaction/dGm_prime | input | float32 | 12685 | kJ/mol | the same with every reactant at 1 mM | 54.99 % |
+| node/reaction/dGm_prime | input | float32 | 12685 | kJ/mol | transformed reaction energy with every reactant at 1 mM, in the conditions of dG0_prime | 54.99 % |
 | node/reaction/dG_sd | input | float32 | 12685 | kJ/mol | standard error of the estimate | 54.99 % |
 | node/reaction/dG_min | input | float32 | 12685 | kJ/mol | least energy for concentrations from 1 uM to 10 mM, less 1.96 standard errors | 54.99 % |
 | node/reaction/dG_max | input | float32 | 12685 | kJ/mol | greatest energy for concentrations from 1 uM to 10 mM, plus 1.96 standard errors | 54.99 % |
