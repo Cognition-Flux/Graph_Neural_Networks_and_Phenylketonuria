@@ -734,7 +734,7 @@ def _atoms(g):
 def _molecules(g):
     if _absent(g, "compounds"):
         return None, "compounds not built"
-    from .compounds import compare_structures
+    from .compare import compare_structures
     return compare_structures(g)
 
 

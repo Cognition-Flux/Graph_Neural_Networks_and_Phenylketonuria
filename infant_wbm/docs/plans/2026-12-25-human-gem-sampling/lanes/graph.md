@@ -48,7 +48,8 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [ ] G1 `download.py`: done for UniProt 2026_04 (2,851 of 2,852; Q3LFD5 was deleted), Rhea (2,992 of 2,993), Reactome (191 of 203) and
       MetaNetX. **AlphaFold is running**: one model at a time, about 25 per minute, because the server answered 429 with four at once
 - [x] G3 `compounds.py` (2026-12-25): structures for 3,349 compounds before MetaNetX (37 filled from reactions, 425 zwitterions), as
-      planned. Blocks 0 and 2000: 41 s with one process and 9 s with two, no wrong atoms, same bytes with 1 and 2 processes
+      planned. Blocks 0 and 2000: 41 s with one process and 9 s with two, no wrong atoms, same bytes with 1 and 2 processes. **All 41 blocks are in `proto`**: 2,948 whole
+      structures with the atoms and charge of the model, 3,353 with 3D that give back their molecule, 0 wrong
 - [x] G4 `proteins.py` (2026-12-25): blocks 0 and 100 in 1.6 s each, same bytes twice, 195 models, none with another sequence. PAH also
       has its measured structures 6N1K and 6HYC
 - [x] G5 `thermo.py` (2026-12-25): 1,574 compounds and 6,975 reactions, equal to the prototype within 1e-11; 7,884 reactions with a usable
@@ -56,7 +57,7 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G6 `describe.py` (2026-12-25): **6,298 reactions without a text of their own; 4,485 if the summary of a catalysing gene counts.**
       Both published numbers were right and counted different things. ChEBI for 2,692 compounds, MetaNetX for 3,848, 2,903 links
       between genes and diseases, now with the articles behind those of Orphadata
-- [ ] G9 `tests/test_results_graph.py`: 43 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
+- [ ] G9 `tests/test_results_graph.py`: 47 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
 
 ## How to build it
 
@@ -75,9 +76,8 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 
 ## Next step
 
-**For the supervisor: the campaign can run the 41 blocks of `compounds` now** (`run_unit` tested on two). Those of `proteins` can run
-when AlphaFold is complete: a block stops with an error, and does not invent an absence, while one of its models is missing.
-Then `--part bundle` picks up both parts.
+**For the supervisor:** the 41 blocks of `compounds` are done and checked. Those of `proteins` can run when AlphaFold is complete: a block
+stops with an error, and does not invent an absence, while one of its models is missing. Then `--part bundle` picks them up.
 
 For this lane: finish AlphaFold (G1), then the whole test file (G9).
 
@@ -105,6 +105,11 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
 - The mean of the draws is compared with `flux_mean` in single precision: with fluxes above 32 the rounding alone reaches 1.9e-6.
 - The runs under a cap keep their loops and have no uniform draws. The table `run` gives `total_flux_cap` (empty for the others), the
   README says it, and the check of the uniform draws demands that they be missing in these runs and only in these.
+- The check of the molecules lives in `compare.py`, because the text of `compounds.py` is part of the identity of its 41 finished blocks.
+  In the first complete build it gave 9 false alarms. RDKit keeps the hydrogen of an imine whose position it sees (5 compounds), and
+  beside an R group names a double bond by its hydrogen (4 plasmalogens, cis in the coordinates: angles of 0 to 2 degrees). Now the
+  hydrogens go first and the configuration is read again. Controls: of 2,309 mirrored molecules it accepts 8, 7 equal to their image and
+  L-homocystine, where Human-GEM gives one of two equivalent centres; of 1,038 with a double bond inverted, 2, which are the same molecule.
 - Checked on the 52 cases of `v1` that enter the graph: the reactions closed by genes and those blocked by the balances are as many as
   the instance declares, and every changed bound has a reason. `gem211_healthy` stays out of the graph (other metabolites).
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
@@ -121,6 +126,6 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
 
 ## Open problems
 
-- The first build with the 41 blocks of `compounds`: 9 of 3,353 structures do not give back their molecule. Being looked into.
+- `compare_structures` in `compounds.py` is not used any more (see Decisions). Remove it when the blocks have to be made again anyway.
 - AlphaFold DB limits the rate. If 25 models per minute is too slow, its official bulk file of the human proteome (4.8 GB) holds the
   same models; the plan chose single files.

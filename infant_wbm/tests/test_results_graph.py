@@ -321,6 +321,20 @@ def test_planted_errors_are_found(graph, error):
     assert verdict(graph, name) is False
 
 
+@pytest.mark.parametrize("smiles, other", [
+    ("*/C=C\\OC[C@@H](O)CO", "*/C=C/OC[C@@H](O)CO"),          # beside an R group RDKit names the double bond by its hydrogen
+    ("*/C=C\\OC[C@@H](O)CO", "*/C=C\\OC[C@H](O)CO"),
+    ("CN(C)C(=N)NC(=N)N", "CN(C)C(=N)NC(N)N"),                # and keeps the hydrogen of an imine
+    ("C[C@H](N)C(=O)O", "C[C@@H](N)C(=O)O")])
+def test_a_molecule_is_recognised_from_its_coordinates(smiles, other):
+    Chem = pytest.importorskip("rdkit.Chem")
+    from pku_wbm.graph import compounds as K
+    from pku_wbm.graph.compare import same_molecule
+    arrays = K.describe_molecule(Chem.MolFromSmiles(smiles).ToBinary())[0]
+    built = K.rebuild(*(arrays[k] for k in ("atom_feat", "atom_pos", "bond_ends", "bond_feat")))
+    assert same_molecule(built, Chem.MolFromSmiles(smiles)) and not same_molecule(built, Chem.MolFromSmiles(other))
+
+
 @pytest.mark.data
 @needs_release
 def test_large_fluxes_are_judged_by_their_turnover(graph):
