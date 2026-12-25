@@ -129,6 +129,8 @@ When the windows around the measurements are five times wider, the small fluxes 
 
 {{ graph_table() }}
 
+**The full specification** defines every array, equation, algorithm, source and assumption in one file: [Human-GEM liver graph](Human-GEM%20liver%20graph%20-%20full%20specification.md).
+
 **The data dictionary** gives the role (input, condition of the run, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
 
 ```python

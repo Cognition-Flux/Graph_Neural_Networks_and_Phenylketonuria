@@ -304,6 +304,8 @@ It carries 59 runs and takes 25 GB.
 | the schema covers every attribute, and nothing from the fluxes is an input | pass | 506 attributes, 0 not matched, 0 leaks |
 | the uniform draws also balance | pass | largest abs(S v) over the turnover 5.9e-08; runs under a cap, without them: 2 |
 
+**The full specification** defines every array, equation, algorithm, source and assumption in one file: [Human-GEM liver graph](Human-GEM%20liver%20graph%20-%20full%20specification.md).
+
 **The data dictionary** gives the role (input, condition of the run, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
 
 ```python

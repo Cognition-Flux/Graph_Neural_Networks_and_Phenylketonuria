@@ -98,8 +98,13 @@ its log without solving again (`--resume-log`, with `--only` to solve selected m
     .venv/bin/python scripts/analyse_human_gem_sampling.py all              # tables (the classifier needs poc/.venv)
     poc/.venv/bin/python scripts/build_results_graph.py --part bundle       # the graph
     .venv/bin/python scripts/report_human_gem_sampling.py                   # the report, with the numbers of the saved results
+    .venv/bin/python scripts/specification_human_gem.py                     # the specification, with the same data (--check compares)
 
-A run takes about a minute with three threads and is saved as valid only if it passes every check. Instances, runs and the
+`reports/Human-GEM liver graph - full specification.md` defines the result completely in one file: every array, table, equation,
+algorithm, source and assumption, and what a rebuilt graph must show. `reports/Sampling Human-GEM - healthy and PKU liver.md`
+discusses the results.
+
+A run takes one to three minutes with three threads and is saved as valid only if it passes every check. Instances, runs and the
 graph live in `$PKU_WBM_DATA/results/human_gem_sampling/`. The plan, its progress and the table of runs are in
 `docs/plans/2026-12-25-human-gem-sampling/`; the literature and the design notes, in `research_notes/Sampling Human-GEM/`;
 the prototypes that the code comes from, in `prototypes/human_gem/`.

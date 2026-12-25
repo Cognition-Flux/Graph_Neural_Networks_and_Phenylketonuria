@@ -5,10 +5,9 @@ the first task that is not done.
 
 ## Now
 
-Phase 6: the independent review found that shared windows differed between healthy and PKU (`lanes/review.md`). Instance `v2`
-corrects it; the campaign, the graph and the analyses are repeated on it. Next: when the 83 runs are done, the analyses
-(`analyse_human_gem_sampling.py`, `flux_completion_network.py`), the graph (`build_results_graph.py --part bundle --instance v2`),
-the figures, the report, and closing the `hg-*` work spaces.
+Phases 0 to 6 are done on instance `v2`, but for the last steps: the independent check of the full specification
+(`reports/Human-GEM liver graph - full specification.md`, asked for by the user on 2026-12-25), the final verification of section
+10 of the plan, and closing the `hg-*` work spaces.
 
 ## Tasks
 
@@ -32,12 +31,13 @@ the figures, the report, and closing the `hg-*` work spaces.
 | 4 | 4.1 campaign, 83 runs on `v2` | done with the final sampler: 83 of 83 pass every check at the first try, 153 units agree with their SHA-256. Earlier rounds on `v1`: 79 of 82 (3 failed `loops_solved`), then 82 of 82 |
 | 4 | 4.2 prediction, one flux left out | done: 8 of 23 within two standard deviations, 2 of 23 inside the 5 to 95 % range. The sampler does not predict fluxes that nobody measured |
 | 4 | 4.3 contrast between people | done: 17 reactions change by 10 % or more in the same direction in all 20, all on the routes of Phe, Tyr and BH4, and they follow from the inputs |
-| 5 | 5.1 graph with 59 runs | building from `v2`; the one of `v1` passed 18 of 18 checks |
-| 5 | 5.2 classifier and network | classifier done with 20 people: without fluxes explained by the inputs, 59 % for unseen people. Network: the first comparison had one seed with shuffled edges and other hidden fluxes; repeated with three seeds and the same hidden fluxes |
+| 5 | 5.1 graph with 59 runs | done on `v2`: 59 runs, 18 of 18 checks, 25 GB |
+| 5 | 5.2 classifier and network | done on `v2`: without fluxes explained by the inputs, 57 % for unseen people (50 % is chance). Network, three seeds: with half of the fluxes hidden, 0.120 against 0.122 of the balance step alone; with 90 % hidden, 0.444 against 0.492, and 0.413 with shuffled edges |
 | 5 | 5.3 dictionary, licences, Croissant | done: opened with safetensors, mlcroissant (0 errors) and PyTorch Geometric, without our package |
-| 6 | 6.1 figures and report | text rewritten after the review; waits for the runs of `v2` |
+| 6 | 6.1 figures and report | done on `v2`; `report_human_gem_sampling.py --check` agrees |
 | 6 | 6.2 independent review | done: 15 objections, 3 of them serious; answers in `lanes/review.md`. Its most serious one repeats phases 4 and 5 on instance `v2` |
-| 6 | 6.3 README, roadmap, progress | done; to look at again after the review |
+| 6 | 6.3 README, roadmap, progress | done |
+| 6 | 6.5 full specification in one file (added by the user) | written: `scripts/specification_human_gem.py` fills its tables from the data; every equation parses; under independent check |
 | 6 | 6.4 close the work spaces | to do |
 
 ## Records outside git

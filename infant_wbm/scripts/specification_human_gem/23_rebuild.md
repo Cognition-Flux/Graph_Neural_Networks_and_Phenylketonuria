@@ -8,7 +8,7 @@
 | Memory | 125 GB | about 10 GB per run at once, 30 GB for the graph |
 | Graphics card | RTX 3060 | only for the flux completion network |
 | Disk | {{ gb() }} of graph, 22 GB of runs, 18 MB of instance | about 50 GB, more with older versions |
-| Compiler | g++ 15.2.0 | a C++17 compiler; without one, numba gives the same bits, two to three times slower |
+| Compiler | g++ 15.2.0 | a C++20 compiler; without one, numba gives the same bits, two to three times slower |
 | Environment `.venv` | Python 3.12.16, numpy 2.5.5, scipy 1.18.1, numba 0.68.1, pandas 2.3.3, highspy 1.16.1, safetensors 0.8.0 | the pinned versions of `pyproject.toml` |
 | Environment `poc/.venv` | Python 3.12.16, RDKit 2026.09.3, PyTorch 2.12.1, PyTorch Geometric 2.8.1, scikit-learn 1.9.1 | for molecules, proteins, energies, the graph and learning |
 
