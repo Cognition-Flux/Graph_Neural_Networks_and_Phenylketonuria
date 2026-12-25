@@ -501,3 +501,28 @@ def test_a_refused_case_is_a_failed_check(tmp_path, monkeypatch):
     with pytest.raises(CheckFailed) as e:
         run_unit(dict(instance="proto", case="x", seed=1, draws=10240), tmp_path)
     assert e.value.failed == ["refused"] and e.value.checks["reason"] and not list(tmp_path.iterdir())
+
+
+# ---------------------------------------------------------------- S5: another algorithm
+
+def test_billiard_agrees_and_sees_draws_that_are_not_uniform():
+    from pku_wbm.sampling import billiard, sparse_chr as sc
+
+    p = slab_problem()
+    r = sc.sample(p, threads=THREADS)
+    q = billiard.contrast(p, r, threads=THREADS)
+    assert q["rejected"] == 0 and max(q["rms_z"]) < 1.12 and q["max_z"] < 6 and abs(q["correlation"]) < 0.1     # few groups: wider than 1.06
+    r.v = r.v.mean(1, keepdims=True) + 0.9 * (r.v - r.v.mean(1, keepdims=True))     # the same draws, a little too close to the middle
+    assert max(billiard.contrast(p, r, threads=THREADS)["rms_z"]) > 1.3
+
+
+@pytest.mark.data
+@pytest.mark.slow
+def test_billiard_agrees_on_the_liver():
+    from pku_wbm.sampling import billiard, sparse_chr as sc
+
+    k = liver_case("avg_pku")
+    p = pt.prepare(k.S, k.lb, k.ub, k.ids, proof=False)
+    q = billiard.contrast(p, sc.sample(p, threads=THREADS), threads=THREADS)
+    assert q["rejected"] == 0 and q["start_outside"] < 0 and abs(q["correlation"]) < 0.1
+    assert max(q["rms_z"]) < 1.06 and q["max_z"] < 6

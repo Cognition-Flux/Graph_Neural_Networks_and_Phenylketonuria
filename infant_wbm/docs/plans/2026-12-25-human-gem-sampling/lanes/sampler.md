@@ -49,14 +49,15 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       Against the prototype's run the means move by 0.010 standard deviations in the median; two perfect samples give 0.0095.
       Seeded errors that are seen: a wall moved by 0.1 %, still chains, a value that is not a number, a kernel with walls too far or
       too near, a contradictory case
-- [ ] S5 `billiard.py`
+- [x] S5 `billiard.py` (`contrast`). Liver, 360 draws: healthy, 12 paths each, rms of z at most 1.010 and largest 4.3 (82 s); PKU,
+      4 paths, 1.012 and 3.8 (32 s with 2 threads). No path rejected. Draws pulled 10 % to the middle are seen
 - [ ] S7 `budget.py`: uniform draws with a cap on the total flux (`sampleb` and `Budget` of `lab.py`). `run_unit` uses it when the
       parameters carry `total_flux_cap`; it replaces the loop removal of the two `budget_*` runs. Do it before S6
 - [ ] S6 `tests/test_sampling.py` complete
 
 ## Next step
 
-S5: `billiard.py`; then S7 `budget.py` (`run._under_a_cap` calls it), then S6.
+S7: `budget.py` (`run._under_a_cap` calls it), then S6.
 
 ## Decisions
 
@@ -76,6 +77,7 @@ S5: `billiard.py`; then S7 `budget.py` (`run._under_a_cap` calls it), then S6.
 - A body that `prepare` refuses raises `CheckFailed(["refused"])` with the reason in the checks: trying again gives the same answer.
 - The metadata of `fluxes.safetensors` is one JSON text under `run`: with several entries safetensors writes them in no fixed order.
 - If only the remade fluxes have not converged, `run_unit` samples again with twice the spacing, at most twice.
+- The billiard uses 4 paths per draw instead of 12: the correlation between start and end is already 0.03.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
