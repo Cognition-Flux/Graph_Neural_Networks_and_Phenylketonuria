@@ -57,6 +57,8 @@ PyTorch, `safetensors.numpy.load_file("graph.safetensors")` gives every array; r
 ## Before you train on it
 
 - **Telling healthy from PKU is trivial.** The flux of PAH is an input of the study. `is_input` marks every reaction fixed beforehand.
+  Leaving those reactions out is not enough: the balances carry the same information to many others. The report of the study
+  measures it, with people that the classifier has not seen.
 - **Draws are not people.** Split by person: the column `split` of the table `run` is fixed (`p00` to `p13` train, `p14` to `p16`
   validate, `p17` to `p19` test; the average person may only train).
 - **The summaries of the fluxes are the answer.** `schema.json` gives each attribute a role; `g.inputs(type)` lists only the inputs.

@@ -59,7 +59,9 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G6 `describe.py` (2026-12-25): **6,298 reactions without a text of their own; 4,485 if the summary of a catalysing gene counts.**
       Both published numbers were right and counted different things. ChEBI for 2,692 compounds, MetaNetX for 3,848, 2,903 links
       between genes and diseases, now with the articles behind those of Orphadata
-- [ ] G9 `tests/test_results_graph.py`: 47 tests pass, one of them with a pretended run for each case of `v1`. To close it: the whole file once more with every part built
+- [x] G9 `tests/test_results_graph.py` (2026-12-25): 47 tests pass with every part built, 16 planted errors found among them, and one test
+      with a pretended run for each case of `v1`. `proto` with every part: built and checked in 22 s, the 18 checks ok, none absent
+      (2,807 protein models with the sequence of their protein)
 
 ## How to build it
 
@@ -78,13 +80,15 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 
 ## Next step
 
-**For the supervisor:** the 41 blocks of `compounds` are done and checked. **The 29 blocks of `proteins` can run now**: AlphaFold is
-complete, and blocks 1400 and 2800 passed in 2.4 and 1.0 s. Then `--part bundle` picks them up.
+**This lane is finished.** For the supervisor, when the campaign ends:
 
-Five runs of `v1` (average person, both runs under a cap, one of HepG2) were built and checked in a scratch folder, all ok. It took 47 s to
-build and 0.38 GB a run: expect some 9 minutes plus the checks, and 21 GB, for the 56 runs.
+```bash
+poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v1
+```
 
-For this lane: once the 29 blocks are done, `proto` again with every part and the whole test file (G9).
+58 runs enter: the 82 of the campaign without the 23 `loo_*` and without `gem211_healthy_s1`. Expect about 9 minutes to build, plus the
+checks (not timed at that size), and 22 GB: both figures are extrapolated from five runs, all ok, built in a scratch folder. If a run
+is repeated afterwards, the same command writes again only the files of draws that changed.
 
 ## Decisions
 
@@ -115,6 +119,8 @@ For this lane: once the 29 blocks are done, `proto` again with every part and th
   beside an R group names a double bond by its hydrogen (4 plasmalogens, cis in the coordinates: angles of 0 to 2 degrees). Now the
   hydrogens go first and the configuration is read again. Controls: of 2,309 mirrored molecules it accepts 8, 7 equal to their image and
   L-homocystine, where Human-GEM gives one of two equivalent centres; of 1,038 with a double bond inverted, 2, which are the same molecule.
+- The README of the graph quotes no accuracy of the classifier: it says that PAH gives the answer away, that leaving out the inputs is not
+  enough, and points to the report. `tables/classifier.csv` supports both.
 - Checked on the 52 cases of `v1` that enter the graph: the reactions closed by genes and those blocked by the balances are as many as
   the instance declares, and every changed bound has a reason. `gem211_healthy` stays out of the graph (other metabolites).
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.
