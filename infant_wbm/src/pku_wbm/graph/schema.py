@@ -2,9 +2,10 @@
 
 The first rule whose pattern matches the whole name wins, and an attribute without a rule stops the build. Roles:
 
-    input    may be given to a model
-    target   computed from the sampled fluxes, or fixed for them: the answer, never an input
-    info     identifiers, texts, bookkeeping and pointers
+    input      may be given to a model; the same in every run
+    condition  known before the sampling and different in every run: may be given to a model that is told which run it looks at
+    target     computed from the sampled fluxes: the answer, never an input
+    info       identifiers, texts, bookkeeping and pointers
 """
 
 from __future__ import annotations
@@ -73,11 +74,12 @@ RULES: list[tuple[str, str, str, str, str]] = [
     (r"node/reaction/flux_(mean|sd|quantiles)", "target", "mmol/gDW/h", "study", "summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %)"),
     (r"node/reaction/p_(forward|reverse)", "target", "share", "study", "share of the draws of each run with flux above 1e-9 in that direction"),
     (r"node/reaction/flux_(ess|rhat)", "target", "", "study", "effective draws and R-hat of the flux in each run; unknown where nothing moves"),
-    (r"node/reaction/(lb|ub)_run", "target", "mmol/gDW/h", "study", "bounds given to the sampler in each run; unknown where the network of the run lacks the reaction"),
-    (r"node/reaction/status_run", "target", "code", "study", "why the reaction can or cannot carry flux in each run (labels in vocab)"),
+    (r"node/reaction/(lb|ub)_run", "condition", "mmol/gDW/h", "study", "bounds given to the sampler in each run (columns: runs); they tell healthy from PKU by themselves; unknown where the network of the run lacks the reaction"),
+    (r"node/reaction/status_run", "target", "code", "study", "why the reaction can or cannot carry flux in each run (labels in vocab); one of the labels is read from the draws"),
     (r"node/reaction/(is_active)", "target", "", "study", "carries flux in some draw of some run"),
     (r"node/reaction/(in_loop)", "target", "", "study", "can run in a loop in some run: its flux was set to the smallest equivalent one, except in the runs with a total_flux_cap"),
-    (r"node/reaction/(is_input|is_input_run)", "target", "", "study", "its flux was fixed beforehand from measurements: a difference between healthy and PKU is not a prediction"),
+    (r"node/reaction/is_input_run", "info", "", "study", "its flux was fixed beforehand in each run, to a narrow window around one value (columns: runs): there it is not a prediction"),
+    (r"node/reaction/is_input", "info", "", "study", "its flux was fixed beforehand in some run of the liver, to a narrow window around one value; for HepG2, which has others, see is_input_run"),
     (r"node/reaction/(lb|ub)_refined", "input", "mmol/gDW/h", "study", "bounds after the corrections, before the liver setting"),
     (r"node/reaction/is_added", "input", "", "study", "added by this study: not in Human-GEM"),
     # reactions: Human-GEM
@@ -174,7 +176,7 @@ RULES: list[tuple[str, str, str, str, str]] = [
     (r"tables/(deprecated_reaction|deprecated_metabolite|history|metabolic_task)\.parquet:.*", "info", "", "gem", "earlier identifiers, curation history and metabolic tasks of the release"),
     (r"tables/experimental_structure\.parquet:.*", "info", "", "pdb", "measured structures of PAH"),
     (r"tables/bound_change\.parquet:.*", "target", "mmol/gDW/h", "study", "every changed bound, with stage, reason and source: corrections, and the average person"),
-    (r"tables/measured_flux\.parquet:.*", "target", "mmol/gDW/h", "study", "measured fluxes given to each case: mean, deviation, value used and its distance in deviations"),
+    (r"tables/measured_flux\.parquet:.*", "target", "mmol/gDW/h", "study", "fluxes fixed to a narrow window in each case: mean, deviation, value used, its distance in deviations, and whether the mean was measured or is a judgement of the study"),
     (r"tables/(run|excluded_run)\.parquet:.*", "info", "", "study", "the runs: case, person, condition, seed, variant, split and checks; and the runs left out"),
     (r"tables/(vocab|part|source)\.parquet:.*", "info", "", "study", "labels of codes and columns; parts of the graph; sources and licences"),
     # flux files

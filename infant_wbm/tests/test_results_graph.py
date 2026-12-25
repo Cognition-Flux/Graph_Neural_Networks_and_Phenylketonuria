@@ -183,30 +183,114 @@ def test_every_check_passes(graph):
     report = B.check(graph)
     assert {k: v for k, v in report.items() if v[0] is not True} == {}
     assert len(graph.runs) == 2 and graph.num["num_nodes/reaction"][0] == 12683
-    assert (np.bincount(graph.num["node/reaction/status_run"][:, 0]) == [8914, 8, 76, 1569, 421, 1695]).all()
+    count = np.bincount(graph.num["node/reaction/status_run"][:, 0], minlength=8)
+    assert count[0] + count[6] == 8914 and count[6] > 2000 and (count[1:6] == [8, 76, 1569, 421, 1695]).all() and count[7] == 0
 
 
 @pytest.mark.data
 @needs_release
-def test_every_case_of_the_final_instance(core, monkeypatch):
-    """One pretended run per case of v1: the state of the bounds agrees with what the instance declares, and no change lacks a reason."""
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_every_case_of_an_instance(core, monkeypatch, version):
+    """One pretended run per case: the state of the bounds agrees with what the instance declares, and no change lacks a reason."""
     from pku_wbm import campaign_io as io
-    from pku_wbm.graph import runs as R
-    if not (io.instance_dir("v1") / "INSTANCE.json").exists():
-        pytest.skip("the instance v1 is not on this machine")
-    pretended = [(f"{c}_s1", io.run_dir("v1", c), dict(params=dict(case=c, seed=1))) for c in io.load_cases("v1")["case"]]
+    from pku_wbm.graph import card, runs as R
+    if not (io.instance_dir(version) / "INSTANCE.json").exists():
+        pytest.skip(f"the instance {version} is not on this machine")
+    cases = io.load_cases(version)["case"].tolist()
+    pretended = [(f"{c}_s1", io.run_dir(version, c), dict(params=dict(case=c, seed=1))) for c in cases]
     monkeypatch.setattr(R, "finished", lambda version, only=None: pretended)
-    layer = R.build_layer(core, "v1")
+    layer = R.build_layer(core, version)
     status, changes = R.explain_bounds(core, layer, R.tissue_expression()["liver"])
-    assert not any(r.case.name.startswith("loo_") for r in layer.runs) and not changes["reason"].isna().any()
+    assert not changes["reason"].isna().any()
     for k, run in enumerate(layer.runs):
-        count = np.bincount(status[:, k], minlength=6)
+        count = np.bincount(status[:, k], minlength=8)
         assert (count[4], count[5]) == (run.case.info["closed_by_genes"], run.case.info["blocked"]), run.run_id
+        assert (count[R.OUTSIDE] > 0) == (run.person == "hepg2")
     side = {r.case.name: r.split for r in layer.runs}
     assert [side[c] for c in ("avg_pku", "p00_pku", "p14_pku", "p19_healthy", "hepg2_pku")] == ["train", "train", "val", "test", "none"]
-    assert "gem211_healthy_s1" in layer.excluded["run_id"].tolist()      # its metabolites are those of another version of Human-GEM
+    # every case is in the graph or in the list of those left out, with its reason; Human-GEM 2.1.1 has other metabolites
+    out = layer.excluded.set_index("run_id")["reason"]
+    assert set(out.index) == {f"{c}_s1" for c in cases if c.startswith(("loo_", "gem211"))} and len(out) + len(layer.runs) == len(cases)
+    assert "MAR09048" in out["loo_MAR09048_s1"] and "Human-GEM 2.2.0" in out["gem211_healthy_s1"]
+    assert {r.variant for r in layer.runs} | {"loo", "gem211"} <= set(card.VARIANTS) and {r.condition for r in layer.runs} <= set(card.CONDITIONS)
     rows = layer.primary.rows
     assert [layer.reaction_ids[i] for i in layer.total["reaction"]] == rows.loc[rows["kind"] == "total", "id"].tolist()
+
+
+def test_the_setting_is_that_of_the_instance(tmp_path, monkeypatch):
+    """A later row of the table of bounds replaces the earlier one from its version on, and not before."""
+    from pku_wbm.graph import runs as R
+    (tmp_path / "liver_fasting_bounds.csv").write_text("reaction,condition,min,max,source,since\nA,all,0,0,old,v0\nA,all,0,1,new,v2\nB,pku,0,1,b,v1\n")
+    monkeypatch.setattr(R, "CONFIG_DIR", tmp_path)
+    read = lambda version: R._setting_table(version)[["reaction", "source", "closes"]].values.tolist()
+    assert read("v0") == [["A", "old", True]] and read("v1") == [["A", "old", True], ["B", "b", False]]
+    assert read("v2") == [["A", "new", False], ["B", "b", False]] and read("proto") == read("v0")
+
+
+@pytest.fixture(scope="module")
+def three_runs(core, tmp_path_factory):
+    """A small part of v1: the average person healthy and with PKU, and the HepG2 cell."""
+    pytest.importorskip("torch_geometric")
+    from pku_wbm.graph import bundle as B, runs as R
+    names = ["avg_healthy_s1", "avg_pku_s1", "hepg2_pku_s1"]
+    if [n for n, *_ in R.finished("v1", names)] != names:
+        pytest.skip("the runs of v1 are not on this machine")
+    layer = R.build_layer(core, "v1", names, limit=128)
+    return B.write(B.assemble(core, layer, {}, R.tissue_expression(), {}), layer, tmp_path_factory.mktemp("three"), source=False)
+
+
+@pytest.mark.data
+@needs_release
+def test_the_liver_and_the_cell_line_together(three_runs):
+    from pku_wbm.graph import bundle as B, runs as R
+    g = B.ResultsGraph(three_runs)
+    assert {k: v for k, v in B.check(g).items() if v[0] is False} == {}
+    each, liver = g.num["node/reaction/is_input_run"], g.num["node/reaction/is_input"]
+    assert (liver == each[:, :2].any(1)).all() and (each[:, 2] & ~liver).any()         # what only HepG2 measured is not an input
+    state = g.num["node/reaction/status_run"]
+    assert [(state[:, j] == R.HELD).sum() for j in range(3)] == [2749, 2749, 2707] and (state[:, 2] == R.OUTSIDE).sum() == 8
+    text = (three_runs / "README.md").read_text(encoding="utf-8")
+    assert "- `hepg2`: the HepG2 cell line" in text and "| MAR10439 | Exchange of phenylacetate |" in text and "phenylacetylglutamine output" in text
+    assert "0.000578 to 0 | none |" in text.replace("-", "") and "-0.000593 | healthy |" in text      # phenylalanine has a range in PKU
+
+
+@pytest.mark.data
+@needs_release
+def test_the_code_of_the_readme_runs(three_runs):
+    """As an outsider: only the folder, its reader and the lines of the README."""
+    import os
+    import re
+    import subprocess
+    import sys
+    code = "\n".join(re.findall(r"```python\n(.*?)```", (three_runs / "README.md").read_text(encoding="utf-8"), re.S))
+    end = "\nassert x.shape[0] == len(g.ids('reaction')) and bool(x.isfinite().all()) and one['reaction'].lb_run.dim() == 1"
+    subprocess.run([sys.executable, "-B", "-c", code + end], cwd=three_runs, check=True, env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"})
+    modes = {p.stat().st_mode for p in three_runs.rglob("*") if p.is_file()}
+    assert len(modes) == 1 and modes.pop() & 0o400
+
+
+@pytest.mark.data
+@needs_release
+def test_the_bounds_of_a_run_are_its_condition(three_runs):
+    from pku_wbm.graph.pyg import CONDITION, DrawDataset, ResultsGraph, bound_scale, features, run_view
+    g = ResultsGraph(three_runs)
+    shared, own = g.inputs("reaction"), g.inputs("reaction", run="avg_pku_s1")
+    assert set(own) - set(shared) == set(CONDITION) and g.inputs("gene", run="avg_pku_s1") == g.inputs("gene")
+    with pytest.raises(KeyError):
+        g.inputs("reaction", run="nobody_s1")
+    data, runs = g.hetero(), [g.run(r) for r in g.runs["run_id"]]
+    with pytest.raises(ValueError, match="one column per run"):
+        features(data, "reaction", list(CONDITION))
+    pah = g.ids("reaction").index("MAR08539")
+    for j, run in enumerate(runs):
+        one = run_view(data, run, draws=[0])["reaction"]
+        assert np.allclose(one.ub_run.numpy(), np.nan_to_num(g.num["node/reaction/ub_run"][:, j])) and data["reaction"].ub_run.dim() == 2
+        assert torch.equal(one.lb_run_mask, data["reaction"].lb_run_mask[:, j])
+    x = [features(run_view(data, r, draws=[0]), "reaction", list(CONDITION)) for r in runs]
+    assert x[0].shape[1] == 4 and float((x[0] - x[1])[pah].abs().max()) > 0.1 and float(x[0].abs().max()) < 6
+    assert float(bound_scale(torch.tensor([-1000.0, 0.0, 1000.0])).sum()) == 0
+    many = DrawDataset(data, runs)
+    assert many.bounds.shape == (3, data["reaction"].num_nodes, 2) and torch.equal(many[130]["reaction"].ub_run, many.bounds[1, :, 1])
 
 
 RUNS, RULES, EDGES = "S v = 0, bounds, summaries and order of the runs", "gene rules = enzyme and gene edges", "edges in range, none repeated"
@@ -294,6 +378,11 @@ def swap_energies(g):
     f[a], f[b] = f[b], f[a]
 
 
+def call_it_open(g):
+    state = g.num["node/reaction/status_run"]
+    state[np.flatnonzero(state[:, 1] == 6)[0], 1] = 0
+
+
 def leak(g):
     next(a for a in g.schema if a["name"] == "node/reaction/flux_mean")["role"] = "input"
 
@@ -304,7 +393,7 @@ PLANTED = {
     "subunit replaced": (replace_subunit, RULES), "expression moved one row": (shift_expression, PAH),
     "unknown carbons as zero": (gap_as_zero, FORMULAS), "gap without mask": (gap_without_mask, MASKS),
     "identifiers moved one row": (move_names, RELEASE), "bound changed": (widen_bound, BOUNDS),
-    "role of a flux changed": (leak, SCHEMA), "residues moved by one": (shift_residues, RESIDUES),
+    "role of a flux changed": (leak, SCHEMA), "a flux held at zero called usable": (call_it_open, RUNS), "residues moved by one": (shift_residues, RESIDUES),
     "energies of ATP and ADP exchanged": (swap_energies, ENERGIES),
     "atoms of phenylalanine and tyrosine exchanged": (lambda g: swap_molecules(g, "phenylalanine", "tyrosine"), ATOMS),
     "two isomers exchanged": (lambda g: swap_molecules(g, "leucine", "isoleucine"), MOLECULES),

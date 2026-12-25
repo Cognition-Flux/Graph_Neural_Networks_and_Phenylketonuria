@@ -15,6 +15,7 @@ import collections
 import functools
 import hashlib
 import json
+import os
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ from . import core as C
 from . import runs as R
 from . import schema
 from .formula import ELEMENTS, element_matrix, masses
-from .pyg import CONSTRAINT, PRODUCT, SUBSTRATE, ResultsGraph, balance
+from .pyg import CONDITION, CONSTRAINT, PRODUCT, SUBSTRATE, ResultsGraph, balance
 
 EXACT = {"stoich", "lb", "ub", "lb_refined", "ub_refined", "lb_run", "ub_run", "elements", "n_heavy_formula", "mw_formula"}
 """Attributes kept in float64. The psyllium has 18,309,420 heavy atoms, beyond the whole numbers of float32."""
@@ -311,13 +312,15 @@ def _add_runs(b: Builder, core: C.Core, layer: R.Layer, liver: pd.Series | None)
     quantiles = np.zeros((n, k, len(QUANTILES)), np.float32)
     bounds = np.full((2, n, k), np.nan)
     ess, rhat = np.full((n, k), np.nan), np.full((n, k), np.nan)
-    active, loops, fixed = np.zeros(n, bool), np.zeros(n, bool), np.zeros((n, k), bool)
+    active, loops, fixed, moved = np.zeros(n, bool), np.zeros(n, bool), np.zeros((n, k), bool), np.zeros((n, k), bool)
     inputs, rows = io.load_inputs(layer.version), []
     for j, run in enumerate(layer.runs):
         d = layer.draws(run)
         v, at = d["v"], d["rows"]
         active[at[(v != 0).any(0)]] = True
         loops[d["rows_uniform"]] = True
+        moved[at[(v != 0).any(0)], j] = True
+        moved[d["rows_uniform"][(d["v_uniform"] != 0).any(0)], j] = True
         out["flux_mean"][at, j], out["flux_sd"][at, j] = v.mean(0, dtype=np.float64), v.std(0, dtype=np.float64)
         out["p_forward"][at, j], out["p_reverse"][at, j] = (v > ACTIVE).mean(0), (v < -ACTIVE).mean(0)
         quantiles[at, j] = np.quantile(v, QUANTILES, axis=0).T
@@ -342,9 +345,10 @@ def _add_runs(b: Builder, core: C.Core, layer: R.Layer, liver: pd.Series | None)
     b.put("node/reaction/ub_run", bounds[1])
     b.put("node/reaction/is_active", active)
     b.put("node/reaction/in_loop", loops)
-    b.put("node/reaction/is_input", fixed.any(1))
+    b.put("node/reaction/is_input", fixed[:, [r.person != "hepg2" for r in layer.runs]].any(1))
     b.put("node/reaction/is_input_run", fixed)
     status, changes = R.explain_bounds(core, layer, liver)
+    status[(status == 0) & ~moved] = R.HELD
     b.put("node/reaction/status_run", status)
     b.vocab.update(runs=[r.run_id for r in layer.runs], flux_quantiles=[str(q) for q in QUANTILES], status_run=list(R.STATUS))
     cases = {r.case.name for r in layer.runs}
@@ -367,7 +371,15 @@ def _save(folder: Path, name: str, save: Callable[[Path], None]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name("part-" + target.name)
     save(part)
+    _open_to_read(part)
     io.publish(part, target)
+
+
+def _open_to_read(path: Path) -> None:
+    """The permissions of any new file: safetensors makes its files readable by their owner only."""
+    mask = os.umask(0)
+    os.umask(mask)
+    path.chmod(0o666 & ~mask)
 
 
 def _tensors(tensors: Mapping[str, np.ndarray], meta: Mapping[str, Any]) -> Callable[[Path], None]:
@@ -414,6 +426,7 @@ def write(b: Builder, layer: R.Layer, folder: Path, *, source: bool = True,
             _save(folder, name, _tensors({"flux": flux, "active_rows": rows, "flux_uniform": d["v_uniform"],
                                           "uniform_rows": d["rows_uniform"], "num_reactions": np.array([len(layer.reaction_ids)])}, header))
             log(f"{name} written")
+        _open_to_read(folder / name)
         names.append(name)
     for name, table in sorted(b.tab.items()):
         save(f"tables/{name}.parquet", lambda p, t=table: t.to_parquet(p, index=False, compression="zstd"))
@@ -607,7 +620,7 @@ def _bounds(g):
 @_check("S v = 0, bounds, summaries and order of the runs")
 def _runs(g):
     value = lambda name, j: g.num[f"node/reaction/{name}"][:, j]
-    worst, rounded = collections.Counter(), []
+    worst, rounded, mislabelled = collections.Counter(), [], 0
     ok, active = [g.labels("runs") == g.runs["run_id"].tolist()], np.zeros(len(g.ids("reaction")), bool)
     for j, run_id in enumerate(g.runs["run_id"]):
         run = g.run(run_id)
@@ -625,13 +638,19 @@ def _runs(g):
         shut = (value("lb_run", j)[rest] > 0) | (value("ub_run", j)[rest] < 0)
         worst["mean"] = max(worst["mean"], float(abs(flux.mean(0, dtype=np.float64).astype(np.float32) - value("flux_mean", j)[rows]).max()))
         worst["share"] = max(worst["share"], float(abs((flux > ACTIVE).mean(0) - value("p_forward", j)[rows]).max()))
-        active[rows[(flux != 0).any(0)]] = True
+        moves = np.zeros(run.size, bool)
+        moves[rows[(flux != 0).any(0)]] = True
+        active |= moves
+        moves[np.asarray(run.uniform_rows)[(np.asarray(run.uniform) != 0).any(0)]] = True
+        state, zero = value("status_run", j), json.loads(g.runs["checks"].iloc[j]).get("always_zero")
+        held = int((state == R.HELD).sum())
+        mislabelled += int((moves != (state == 0))[state != R.OUTSIDE].sum()) + (0 if zero is None else abs(held - zero))
         ok += [run.meta["run_id"] == run_id, len(run) == g.runs["draws"].iloc[j], run.size == len(g.ids("reaction")), np.isfinite(flux).all(), not shut.any(),
                not value("flux_mean", j)[rest].any(), run.meta["condition"] == g.runs["condition"].iloc[j],
                run.meta["person"] == g.runs["person"].iloc[j]]
-    ok += [np.isfinite(worst["|S v|"]), worst["beyond a bound"] <= 1e-6, worst["mean"] <= 1e-6, worst["share"] <= 1e-6]
+    ok += [mislabelled == 0, np.isfinite(worst["|S v|"]), worst["beyond a bound"] <= 1e-6, worst["mean"] <= 1e-6, worst["share"] <= 1e-6]
     ok.append((active == g.num["node/reaction/is_active"]).all())
-    note = f"{len(g.runs)} runs, largest " + ", ".join(f"{k} {v:.2g}" for k, v in worst.items())
+    note = f"{len(g.runs)} runs, largest " + ", ".join(f"{k} {v:.2g}" for k, v in worst.items()) + f"; {mislabelled} states of a reaction that its draws deny"
     if rounded:
         note += f"; |S v| above {BALANCE:g}, judged against {ROUNDING:g} of the turnover of the metabolite: " + ", ".join(rounded)
     return all(map(bool, ok)), note
@@ -807,6 +826,7 @@ def _schema(g):
     present |= {f"tables/{t}.parquet:{c}" for t in g.table_names for c in g.table(t)}
     missing = present ^ {k for k in listed if not k.startswith("fluxes/")}
     leaks = [k for k, a in listed.items() if a["role"] == "input" and re.search(r"flux|_run$|is_active|in_loop|is_input|p_forward|p_reverse", k)]
+    leaks += sorted({k for k, a in listed.items() if a["role"] == "condition"} ^ {f"node/reaction/{k}" for k in CONDITION})
     empty = [k for k, a in listed.items() if not a["meaning"] or not a["licence"]]
     return not missing and not leaks and not empty, f"{len(listed)} attributes, {len(missing)} not matched, {len(leaks)} leaks"
 

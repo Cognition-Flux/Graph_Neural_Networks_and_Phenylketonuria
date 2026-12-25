@@ -63,6 +63,9 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
       with a pretended run for each case of `v1`. `proto` with every part: built and checked in 22 s, the 18 checks ok, none absent
       (2,807 protein models with the sequence of their protein)
 
+- [x] G10 Corrections of the independent review (2026-12-25), 53 tests (52 pass; the one on the cases of `v2` waits for that instance).
+      `proto`: 18 checks ok. A small `v1` (16 runs, every variant, 64 draws) passes every check that its parts allow
+
 ## How to build it
 
 ```bash
@@ -80,13 +83,14 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 
 ## Next step
 
-**This lane is finished.** For the supervisor, when the campaign ends:
+**This lane is finished.** For the supervisor, when the campaign of `v2` ends:
 
 ```bash
-poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v1
+poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v2      # the parts stay in v1/graph_parts
 ```
 
-58 runs enter: the 82 of the campaign without the 23 `loo_*` and without `gem211_healthy_s1`. Expect about 9 minutes to build, plus the
+Every finished run enters except `loo_*` and `gem211_healthy_s1`, which the table `excluded_run` lists with the reason. Its first line says
+how many of each: 59 and 24 are expected. Expect about 9 minutes to build, plus the
 checks (not timed at that size), and 22 GB: both figures are extrapolated from five runs, all ok, built in a scratch folder. If a run
 is repeated afterwards, the same command writes again only the files of draws that changed.
 
@@ -121,6 +125,18 @@ is repeated afterwards, the same command writes again only the files of draws th
   L-homocystine, where Human-GEM gives one of two equivalent centres; of 1,038 with a double bond inverted, 2, which are the same molecule.
 - The README of the graph quotes no accuracy of the classifier: it says that PAH gives the answer away, that leaving out the inputs is not
   enough, and points to the report. `tables/classifier.csv` supports both.
+- Role `condition`, only for `lb_run` and `ub_run`: known before the sampling, different in every run. `g.inputs(type)` does not list them,
+  `g.inputs(type, run=...)` does, and `run_view` and `DrawDataset` keep the column of the run. `features` refuses the table of all the runs,
+  and puts them on a signed logarithm that is the same for every run: a z-score would lose differences of 1e-4 beside the limit of 1,000.
+- `status_run` stays a `target`: its new label "open, but the balances and the directions hold it at zero" is read from the draws. In every
+  run it is as frequent as the sampler counted (`always_zero`: 2,749 in the liver, 2,751 without the gene filter, 2,707 in HepG2), and a check
+  demands it. Another new label, "not in the network of the run": the 8 added reactions were called usable in HepG2.
+- `is_input` refers to the runs of the liver (23 reactions; with HepG2 they were 42). `is_input` and `is_input_run` have the role `info`: they
+  are marks to filter by, neither inputs nor results.
+- The README lists, from the bounds of the build itself, the reactions with other bounds in PKU than in health, so it will be right for
+  `v2`. It does not call the fixed values measured: some are judgements of the study (column `status` of `measured_flux`), PAH in PKU among them
+  from `v2` on.
+- The reasons of the bounds come from the rows of `liver_fasting_bounds.csv` that the instance could see (column `since`); `proto` takes `v0`.
 - Checked on the 52 cases of `v1` that enter the graph: the reactions closed by genes and those blocked by the balances are as many as
   the instance declares, and every changed bound has a reason. `gem211_healthy` stays out of the graph (other metabolites).
 - Two reactions have a reference line with nothing in it; `schema.json` keeps their names so that the YAML file can be rebuilt.

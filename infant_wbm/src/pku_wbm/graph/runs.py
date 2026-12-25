@@ -13,7 +13,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -28,7 +28,11 @@ SPLIT = {**{f"p{k:02d}": "train" for k in range(14)}, **{f"p{k:02d}": "val" for 
 """Fixed split by person: draws of one person never fall on two sides. The average person may only train; the HepG2 cell is nobody."""
 
 STATUS = ("usable", "closed in the release", "closed by the corrections", "closed by the liver setting",
-          "closed by gene expression", "blocked by mass balance")
+          "closed by gene expression", "blocked by mass balance", "open, but the balances and the directions hold it at zero",
+          "not in the network of the run")
+HELD, OUTSIDE = 6, 7
+SKIP = {"loo_*": "drawn without the measurement of {} to predict it: a test of the study, not a state of the liver"}
+"""Cases that never enter the graph, by the pattern of their name, and why."""
 EXPRESSED = 1.0      # nTPM in liver
 KEEP_OPEN = ("MAR06916", "MAR06914")  # ATP synthase and cytochrome oxidase: their rules ask for isoforms that liver lacks
 CHAINS = 64
@@ -145,16 +149,17 @@ def _fits(network: io.Network, core: Core, S: sp.csc_matrix) -> str:
     return ""
 
 
-def build_layer(core: Core, version: str, only: Iterable[str] | None = None, skip: Sequence[str] = ("loo_*",),
+def build_layer(core: Core, version: str, only: Iterable[str] | None = None, skip: Mapping[str, str] = SKIP,
                 limit: int | None = None) -> Layer:
-    """Read an instance and its finished runs. `skip`: patterns of cases that never enter the graph (the predictions)."""
+    """Read an instance and its finished runs. `skip`: patterns of cases that never enter the graph, with the reason."""
     from fnmatch import fnmatch
 
     S, release = core.matrix(), core.nodes["reaction"]["id"].tolist()
     found, excluded, cases = [], [], {}
     for name, folder, done in finished(version, only):
         case_name = done["params"]["case"]
-        if any(fnmatch(case_name, p) for p in skip):
+        if why := next((reason for p, reason in skip.items() if fnmatch(case_name, p)), None):
+            excluded.append((name, why.format(case_name.split("_", 1)[-1])))
             continue
         case = cases.setdefault(case_name, io.load_case(version, case_name))
         found.append((name, folder, done, case))
@@ -251,7 +256,7 @@ def explain_bounds(core: Core, layer: Layer, liver: pd.Series | None) -> tuple[n
     silent = np.r_[silent_reactions(core, liver), np.zeros(n - n0, bool)] if liver is not None else np.zeros(n, bool)
     exchange = np.zeros(n, bool)
     exchange[[layer.row[r] for r in layer.primary.reactions.loc[layer.primary.reactions["exchange"].astype(bool), "id"]]] = True
-    listed = _setting_table()
+    listed = _setting_table(layer.version)
     inputs = io.load_inputs(layer.version)
     rows = [(r.id, "all", "corrections", r.old_lb, r.old_ub, r.new_lb, r.new_ub, r.reason, r.source or None)
             for r in layer.corrections.itertuples()]
@@ -262,8 +267,8 @@ def explain_bounds(core: Core, layer: Layer, liver: pd.Series | None) -> tuple[n
         here = listed[listed["condition"].isin(["all", run.condition])]
         by_setting = exchange | np.isin(layer.reaction_ids, here.loc[here["closes"], "reaction"].tolist())
         by_genes = silent & bool(run.case.info.get("closed_by_genes"))
-        status[:, k] = np.select([~shut, (release_lb == 0) & (release_ub == 0), (layer.lb_refined == 0) & (layer.ub_refined == 0),
-                                  by_setting, by_genes], [0, 1, 2, 3, 4], 5)
+        status[:, k] = np.select([np.isnan(lb), ~shut, (release_lb == 0) & (release_ub == 0), (layer.lb_refined == 0) & (layer.ub_refined == 0),
+                                  by_setting, by_genes], [OUTSIDE, 0, 1, 2, 3, 4], 5)
         if run.person != "avg" or run.variant != "main" or run.case.name in seen:
             continue
         seen.add(run.case.name)
@@ -272,7 +277,7 @@ def explain_bounds(core: Core, layer: Layer, liver: pd.Series | None) -> tuple[n
         for j in np.flatnonzero((lb != layer.lb_refined) | (ub != layer.ub_refined)):
             rid = layer.reaction_ids[j]
             if rid in measured:
-                stage, why = "measurement", "window around the measured mean, or the closest feasible value"
+                stage, why = "measurement", "window around the mean of the table measured_flux, or the closest feasible value"
             elif status[j, k] == 4:
                 stage, why = "gene expression", "gene rule false without the genes below 1 nTPM in liver"
             elif status[j, k] == 5:
@@ -285,10 +290,14 @@ def explain_bounds(core: Core, layer: Layer, liver: pd.Series | None) -> tuple[n
     return status, pd.DataFrame(rows, columns="reaction case stage lb_old ub_old lb_new ub_new reason source".split())
 
 
-def _setting_table() -> pd.DataFrame:
-    """The bounds of the fasting liver with their sources; `closes` marks the rows that shut a reaction."""
+def _setting_table(version: str) -> pd.DataFrame:
+    """The bounds of the fasting liver with their sources, as they were for an instance: of each reaction and condition, the last row
+    whose column `since` is not later. `closes` marks the rows that shut a reaction."""
     path = CONFIG_DIR / "liver_fasting_bounds.csv"
     if not path.exists():
         return pd.DataFrame(dict(reaction=[], condition=[], source=[], closes=np.array([], bool)))
     table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    stage = version if re.fullmatch(r"v\d+", version) else "v0"       # the instance proto came before the column
+    table = table[table["since"] <= stage].sort_values("since", kind="stable")
+    table = table.drop_duplicates(["reaction", "condition"], keep="last").sort_index()
     return table.assign(closes=[a != "" and b != "" and float(a) == float(b) == 0 for a, b in zip(table["min"], table["max"])])
