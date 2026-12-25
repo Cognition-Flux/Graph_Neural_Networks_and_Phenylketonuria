@@ -1,0 +1,8 @@
+what,window_sd,low,high
+PAH in HepG2,0,0.005162,0.00575
+PAH in HepG2,1,0.004589,0.006644
+PAH in HepG2,2,0.003501,0.00823
+VLDL output of the average healthy liver,0.1,0,4.506e-07
+VLDL output of the average healthy liver,0.25,0,6.235e-07
+VLDL output of the average healthy liver,0.5,0,8.994e-07
+VLDL output of the average healthy liver,1,0,1.421e-06

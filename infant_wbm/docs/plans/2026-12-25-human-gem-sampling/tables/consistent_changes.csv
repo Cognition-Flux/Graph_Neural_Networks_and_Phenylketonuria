@@ -12,8 +12,6 @@ MAR04523,"Dihydropteridine reductase, NADPH",0.1503,0.03839,0.2184,5,True
 MAR08538,Pterin-4a-carbinolamine dehydratase,0.1467,0.03799,0.1996,6,True
 MAR03925,"Dihydropteridine reductase, NADH",0.1434,0.03761,0.1955,7,True
 MAR05099,Tyrosine enters the mitochondrion,0.6847,0.4522,0.9881,8,True
-MAR10440,Phenyllactate leaves the cell,14.71,2.096,18.79,9,True
-MAR09936,Formation of Phenyl-Lactate,14.71,2.096,18.79,9,False
+MAR09936,Formation of Phenyl-Lactate,14.71,2.096,18.79,9,True
 MAR09960,Phenyllactate leaves the cell,14.71,2.096,18.79,9,False
 MAR11442,Phenylpyruvate leaves the cell,9.527,2.75,22.47,10,True
-MAR11438,Exchange of phenylpyruvate,9.527,2.75,22.47,10,False

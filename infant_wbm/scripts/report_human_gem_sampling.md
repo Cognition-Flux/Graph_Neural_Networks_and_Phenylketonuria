@@ -6,7 +6,7 @@
 
 - **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy and with classic PKU, in an average person and in 20 virtual people. Mild PKU was sampled too, but nobody has measured its bounds.
 - **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
-- **What we put in for PKU.** Less PAH ({{ percent('Phe → Tyr') }} of the healthy flux), more transamination of phenylalanine ({{ times('Phe → phenylpyruvate') }} times), less tyrosine uptake ({{ percent('Tyr uptake') }}), and higher ceilings for phenylacetate. Everything else is the same in both. PAH comes from a published range, the other two are our judgement.
+- **What we put in for PKU.** Less PAH ({{ percent('Phe → Tyr') }} of the healthy flux), more transamination of phenylalanine ({{ times('Phe → phenylpyruvate') }} times), less tyrosine uptake ({{ percent('Tyr uptake') }}), and higher ceilings for phenylacetate. Everything else is the same in both. The value of PAH is our choice inside a published range, and the other two are our judgement.
 - **What follows from it.** BH4 recycling falls as much as PAH. Tyrosine breakdown falls to {{ percent('Tyr breakdown') }}, more because of the tyrosine uptake than because of PAH. Phenylpyruvate and phenyllactate together rise {{ times('Phenylpyruvate +') }} times, as the transamination does. The balances force all three, so they are consequences of the inputs and not discoveries.
 - **What does not follow.** Beyond those routes we found no change that holds for every person (section 6).
 - **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the published value in {{ left_out_close() }} cases, three of them tied to each other by one balance. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, {{ small_share() }} of all, depends on the width of the windows that we chose (section 8).
@@ -37,6 +37,8 @@ The liver weighs 1,500 g, 27 % of it dry, in a person of 70 kg. Fluxes are per g
 Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of the hepatic blood flow times the plasma concentration. Exchanges without a ceiling of their own are closed, and so is growth. The sources of all {{ bounds_rows() }} rows are in `config/liver_fasting_bounds.csv`; for most articles we read only the abstract.
 
 {{ differences_text() }}
+
+**PAH in PKU is our reading of a range.** One study gives 0.13 to 0.95 µmol/kg/h for the whole body in classic PKU ([PMID 9637722](https://pubmed.ncbi.nlm.nih.gov/9637722/)). We keep 0.95 as the upper end, take 37 % of 0.13, the share of the liver, as the lower one, and hold the flux near 0.4 ± 0.2, our choice inside that range. With 37 % on both ends the middle would be 0.2, so this PKU liver may carry about twice the PAH of that study. Another study gives 4.8 ± 2.2 for the whole body ([PMID 2365821](https://pubmed.ncbi.nlm.nih.gov/2365821/)); 37 % of it is the variant of section 8. No variant covers the lower side.
 
 **Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2 and at the range of the table), with the same draw for both conditions. They are draws from published spreads, not patients. {{ moved_people_text() }}
 
@@ -89,7 +91,7 @@ Read the last column first. Mild PKU has wide ranges instead of measured means, 
 
 ## 7. Tests against measurements
 
-**HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between {{ hepg2_range() }} µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
+**HepG2 cells.** {{ hepg2_text() }} The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
 
 **One flux left out.** {{ prediction_text() }}
 
@@ -143,7 +145,7 @@ one = run_view(data, run, draws=range(32))
 
 - **The model is one organ of an adult after a night of fasting.** It says nothing about infants, about the brain, or about a fed state.
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
-- **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies {{ moved('MAR09049') }} standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
+- **VLDL.** {{ vldl_text() }}
 - **Stored fat.** The fat of VLDL may come from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. In the average person it supplies {{ store_share() }} of the fat of VLDL, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.
 - **Uniform is an assumption.** It says that nothing beyond the bounds is known. A cell need not visit its possible states equally often.
 - **The capped runs keep their loops.** In the two runs with a cap on the total flux, no loop is removed, so fluxes inside loops are large. Their balance error, stored with 32 bits, reaches {{ capped_balance() }} mmol/gDW/h; the check of the graph accepts it because it is under 1e-7 of the flux through the metabolite.

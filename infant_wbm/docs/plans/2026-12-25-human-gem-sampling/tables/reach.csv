@@ -1,0 +1,118 @@
+id,name,subsystem,bounds_differ,healthy,pku,average,people_grow,people_shrink,people
+MAR06725,L-Phenylalanine:2-oxoglutarate aminotransferase,"Phenylalanine, tyrosine and tryptophan biosynthesis",True,0.0001149,0.001215,1,20,0,20
+MAR09936,Formation of Phenyl-Lactate,Phenylalanine metabolism,False,-5.471e-05,-0.0009226,1,20,0,20
+MAR09960,Transport of Phenyl Lactate,Transport reactions,False,5.471e-05,0.0009226,1,20,0,20
+MAR10440,Exchange of Phenyllactate,Exchange/demand reactions,True,5.471e-05,0.0009226,1,20,0,20
+MAR11438,Exchange of phenylpyruvate,Exchange/demand reactions,True,4.888e-05,0.0002792,1,20,0,20
+MAR11442,Transport of Phenylpyruvate via Proton Symport,Transport reactions,False,-4.888e-05,-0.0002792,1,20,0,20
+MAR09043,Exchange of phenylalanine,Exchange/demand reactions,True,-0.001309,-0.002021,1,17,0,20
+MAR06726,"Phenylpyruvate:oxygen oxidoreductase (hydroxylating,decarboxylating)","Phenylalanine, tyrosine and tryptophan biosynthesis",False,1.134e-05,1.288e-05,1,15,1,20
+MAR11440,Exchange of 2-hydroxyphenylacetate,Exchange/demand reactions,True,1.134e-05,1.288e-05,1,15,1,20
+MAR11780,"2-Hydroxyphenylacetate Proton Symport, Cytosol",Transport reactions,False,1.134e-05,1.288e-05,1,15,1,20
+MAR05536,transport of phenylalanine (cytosol to extracellular) and proline (extracellular to cytosol),Transport reactions,False,-0.001309,-0.002021,1,13,1,20
+MAR08440,p-cumic alcohol:NAD+ oxidoreductase,"Glycine, serine and threonine metabolism",False,1.285e-05,1.733e-05,1,10,2,20
+MAR08441,choline dehydrogenase (choline),"Glycine, serine and threonine metabolism",False,1.285e-05,1.733e-05,1,10,2,20
+MAR08890,transport of betaine (cytosol to mitochondria),Transport reactions,False,-1.285e-05,-1.733e-05,1,10,2,20
+MAR05070,transport of histidine (cytosol to extracellular),Transport reactions,False,-0.002704,-0.003577,1,10,1,20
+MAR00916,Beta Oxidation of Long Chain Fatty Acid,Fatty acid oxidation,False,1.097e-05,1.33e-05,1,9,1,20
+MAR02592,transport of L-carnitine (mitochondria to cytosol) and O-acetylcarnitine (cytosol to mitochondria),Carnitine shuttle (mitochondrial),False,0.003794,0.005494,1,8,1,20
+MAR02757,transport of arachidonyl-carnitine (mitochondria to cytosol) and L-carnitine (cytosol to mitochondria),Carnitine shuttle (mitochondrial),False,-2.275e-06,-3.254e-06,1,8,1,20
+MAR06002,transport of acetoacetate (cytosol to extracellular) and formate (extracellular to cytosol),Transport reactions,False,9.762e-05,0.0001184,1,7,4,20
+MAR05360,"Fatty Acid Beta Oxidation (C18:4->C16:3), Mitochondrial",Fatty acid oxidation,False,7.78e-06,9.246e-06,1,7,2,20
+MAR05367,"Isomerization of (C18:4), Mitochondrial",Fatty acid oxidation,False,7.78e-06,9.246e-06,1,7,2,20
+MAR05373,"Fatty Acid Beta Oxidation (C20:4->C18:4), Mitochondrial",Fatty acid oxidation,False,7.78e-06,9.246e-06,1,7,2,20
+MAR03456,"medium-chain acyl-CoA dehydrogenase ((4Z,7Z,10Z)-hexadecatrienoyl-CoA)",Omega-6 fatty acid metabolism,False,2.488e-05,3.007e-05,1,7,1,20
+MAR03457,"2,4-dienoyl-CoA reductase ((2E,4Z,7Z,10Z)-hexadecatetraenoyl-CoA)",Omega-6 fatty acid metabolism,False,2.488e-05,3.007e-05,1,7,1,20
+MAR03458,"Delta(3)-Delta(2)-enoyl-CoA isomerase ((3Z,7Z,10Z)-hexadecatrienoyl-CoA)",Omega-6 fatty acid metabolism,False,2.488e-05,3.007e-05,1,7,1,20
+MAR02591,Acetyl-CoA:carnitine O-acetyltransferase,Carnitine shuttle (cytosolic),False,-0.00354,-0.00523,1,6,6,20
+MAR02593,Acetyl-CoA:carnitine O-acetyltransferase,Carnitine shuttle (mitochondrial),False,0.003802,0.005502,1,6,5,20
+MAR08657,transport of choline (cytosol to mitochondria),Transport reactions,False,2.033e-06,8.748e-06,1,6,4,20
+MAR01586,Choline Phosphatase,Glycerophospholipid metabolism,False,1.081e-05,8.578e-06,-1,6,2,20
+MAR01603,Phosphatidylethanolamine N-Methyltransferase,Glycerophospholipid metabolism,False,1.081e-05,8.578e-06,-1,6,2,20
+MAR03421,"enoyl-CoA hydratase ((7Z,10Z,13Z,16Z)-docosatetraenoyl-CoA)",Beta oxidation of even-chain fatty acids (mitochondrial),False,7.989e-06,9.116e-06,1,6,2,20
+MAR07769,transport of SAH (cytosol to mitochondria) and SAM (mitochondria to cytosol),Transport reactions,False,-3.244e-05,-2.573e-05,-1,6,2,20
+MAR10052,phosphatidate-LD-PC pool transport(Cytosol to Mitochondria),Transport reactions,False,-1.081e-05,-8.578e-06,-1,6,2,20
+MAR02222,transport of acetone (mitochondria to cytosol),Transport reactions,False,0.004699,0.005353,1,6,1,20
+MAR02415,very-long-chain 3-oxoacyl-CoA synthase (dihomo-gamma-linolenoyl-CoA),Omega-6 fatty acid metabolism,False,1.065e-05,1.241e-05,1,6,1,20
+MAR02417,"hydroxysteroid 17-beta dehydrogenase (3-oxo-docosa-cis,cis,cis-10,13,16-trienoyl-CoA)",Omega-6 fatty acid metabolism,False,1.065e-05,1.241e-05,1,6,1,20
+MAR02419,"very-long-chain (3R)-3-hydroxyacyl-CoA dehydratase (3(S)-hydroxy-10,13,16-all-cis-docosatrienoyl-CoA)",Omega-6 fatty acid metabolism,False,1.065e-05,1.241e-05,1,6,1,20
+MAR02421,"very-long-chain enoyl-CoA reductase (trans,cis,cis,cis-2,10,13,16-docosatetraenoyl-CoA)",Omega-6 fatty acid metabolism,False,1.065e-05,1.241e-05,1,6,1,20
+MAR02774,"carnitine O-palmitoyltransferase (10,13,16-docosatrienoyl-CoA)",Carnitine shuttle (cytosolic),False,1.139e-05,1.322e-05,1,6,1,20
+MAR02775,"transport of 10,13,16-docosatrienoylcarnitine (cytosol to mitochondria) and L-carnitine (mitochondria to cytosol)",Carnitine shuttle (mitochondrial),False,1.139e-05,1.322e-05,1,6,1,20
+MAR02776,"carnitine O-acetyltransferase (10,13,16-docosatrienoyl-CoA)",Carnitine shuttle (mitochondrial),False,-1.139e-05,-1.322e-05,1,6,1,20
+MAR03425,"enoyl-CoA hydratase (10,13,16-docosatrienoyl-CoA)",Beta oxidation of even-chain fatty acids (mitochondrial),False,1.139e-05,1.322e-05,1,6,1,20
+MAR04464,Acetoacetate carboxy-lyase (acetone-forming),Propanoate metabolism,False,0.004699,0.005353,1,6,1,20
+MAR08498,cytochrome P450 (acetone),Pyruvate metabolism,False,0.004699,0.005353,1,6,1,20
+MAR03106,transport of acetyl-CoA (cytosol to peroxisome),Transport reactions,False,0.002531,0.00209,-1,5,7,20
+MAR05931,transport of arginine (extracellular to cytosol) and cysteine (cytosol to extracellular),Transport reactions,False,6.368e-05,2.91e-05,-1,5,5,20
+MAR09318,Exchange of formate,Exchange/demand reactions,False,8.088e-05,2.804e-05,-1,5,4,20
+MAR03452,medium-chain acyl-CoA dehydrogenase (gamma-linolenoyl-CoA),Omega-6 fatty acid metabolism,False,1.71e-05,2.083e-05,1,5,1,20
+MAR03453,"hydroxyacyl-CoA dehydrogenase trifunctional multienzyme complex ((2E,6Z,9Z,12Z)-octadecatetraenoyl-CoA)",Omega-6 fatty acid metabolism,False,1.71e-05,2.083e-05,1,5,1,20
+MAR03454,"3-hydroxyacyl-CoA dehydrogenase (3(S)-hydroxy-(6Z,9Z,12Z)-octadecatrienoyl-CoA)",Omega-6 fatty acid metabolism,False,1.71e-05,2.083e-05,1,5,1,20
+MAR03455,"acetyl-CoA C-acyltransferase ((4Z,7Z,10Z)-hexadecatrienoyl-CoA)",Omega-6 fatty acid metabolism,False,-1.71e-05,-2.083e-05,1,5,1,20
+MAR08500,aldose reductase (hydroxyacetone),Pyruvate metabolism,False,0.0047,0.005355,1,5,1,20
+MAR00799,Beta Oxidation of Fatty Acid,Fatty acid oxidation,False,1.676e-05,1.989e-05,1,5,0,20
+MAR05094,transport of ornithine (extracellular to cytosol),Transport reactions,False,0.001096,0.0008854,-1,4,2,20
+MAR09087,Exchange of ornithine,Exchange/demand reactions,False,-0.001117,-0.0008988,-1,4,2,20
+MAR08503,aldehyde dehydrogenase (NADP(+)) (lactaldehyde),Pyruvate metabolism,False,0.00237,0.002721,1,4,1,20
+MAR08505,transport of lactaldehyde (cytosol to mitochondria),Transport reactions,False,0.002369,0.002674,1,4,1,20
+MAR08506,aldehyde dehydrogenase (NAD(+)) (lactaldehyde),Pyruvate metabolism,False,0.002369,0.002674,1,4,1,20
+MAR02748,transport of gamma-linolenoylcarnitine (mitochondria to cytosol) and L-carnitine (cytosol to mitochondria),Carnitine shuttle (mitochondrial),False,-1.679e-05,-2.19e-05,1,4,0,20
+MAR20116,transport of ADP (cytosol to peroxisome),Transport reactions,False,-0.00275,-0.002326,-1,3,9,20
+MAR20131,transport of ADP (cytosol to peroxisome) and CoA (peroxisome to cytosol),Transport reactions,False,0.002787,0.002364,-1,3,9,20
+MAR00653,S-adenosyl-L-methionine:phosphatidylethanolamine N-methyltransferase,Glycerophospholipid metabolism,False,4.144e-05,2.039e-05,-1,3,7,20
+MAR00654,S-adenosyl-L-methionine:phosphatidyl-N-methylethanolamine N-methyltransferase,Glycerophospholipid metabolism,False,4.144e-05,2.039e-05,-1,3,7,20
+MAR00657,S-adenosyl-L-methionine:phosphatidyl-N-dimethylethanolamine N-methyltransferase,Glycerophospholipid metabolism,False,4.144e-05,2.039e-05,-1,3,7,20
+MAR01606,Phosphatidylethanolamine N-Methyltransferase,Glycerophospholipid metabolism,False,4.034e-05,2.028e-05,-1,3,7,20
+MAR04627,S-Adenosyl-L-methionine:ethanolamine-phosphate N-methyltransferase,Glycerophospholipid metabolism,False,3.035e-05,1.633e-05,-1,3,7,20
+MAR04838,S-Adenosyl-L-methionine:methylethanolamine phosphate N-methyltransferase,Glycerophospholipid metabolism,False,3.035e-05,1.633e-05,-1,3,7,20
+MAR04839,S-Adenosyl-L-methionine:phosphodimethylethanolamine N-methyltransferase,Glycerophospholipid metabolism,False,3.035e-05,1.633e-05,-1,3,7,20
+MAR07766,transport of SAM (cytosol to endoplasmic reticulum),Transport reactions,False,0.000121,6.084e-05,-1,3,7,20
+MAR07768,transport of SAH (cytosol to endoplasmic reticulum),Transport reactions,False,-0.000121,-6.084e-05,-1,3,7,20
+MAR00181,fatty acyl-CoA desaturase (N-C20:3CoA -> N-C20:4CoA),Fatty acid biosynthesis,False,2.821e-05,2.384e-05,-1,3,6,20
+MAR00615,"CDPethanolamine:1,2-diacylglycerol ethanolaminephosphotransferase",Glycerophospholipid metabolism,False,6.602e-05,4.99e-05,-1,3,6,20
+MAR00616,Phsophatidyl-L-serine carboxy-lyase,Glycerophospholipid metabolism,False,6.602e-05,4.99e-05,-1,3,6,20
+MAR02371,very-long-chain 3-oxoacyl-CoA synthase (gamma-linolenoyl-CoA),Omega-6 fatty acid metabolism,False,7.947e-05,6.93e-05,-1,3,6,20
+MAR02374,3-oxo-dihomo-gamma-linolenoyl-CoA reduction,Omega-6 fatty acid metabolism,False,7.947e-05,6.93e-05,-1,3,6,20
+MAR02376,"3(S)-hydroxy-dihomo-gamma-linolenoyl-CoA to trans-2-cis,cis,cis-8,11,14-eicosatetraenoyl-CoA conversion",Omega-6 fatty acid metabolism,False,7.947e-05,6.93e-05,-1,3,6,20
+MAR02378,"very-long-chain enoyl-CoA reductase (trans-2-cis,cis,cis-8,11,14-eicosatetraenoyl-CoA)",Omega-6 fatty acid metabolism,False,7.947e-05,6.93e-05,-1,3,6,20
+MAR02380,fatty acid desaturase (dihomo-gamma-linolenoyl-CoA),Omega-6 fatty acid metabolism,False,2.815e-05,2.346e-05,-1,3,6,20
+MAR00590,acyl-CoA:1-acyl-sn-glycerol-3-phosphate 2-O-acyltransferase,Glycerophospholipid metabolism,False,8.502e-05,6.865e-05,-1,3,5,20
+MAR00591,acyl-CoA:1-acyl-sn-glycerol-3-phosphate 2-O-acyltransferase,Glycerophospholipid metabolism,False,8.59e-05,6.959e-05,-1,3,5,20
+MAR00598,"1,2-diacyl-sn-glycerol 3-phosphate phosphohydrolase",Glycerophospholipid metabolism,False,9.952e-05,8.413e-05,-1,3,5,20
+MAR00599,"1,2-diacyl-sn-glycerol 3-phosphate phosphohydrolase",Glycerophospholipid metabolism,False,0.000101,8.536e-05,-1,3,5,20
+MAR00152,fatty acyl-CoA desaturase (N-C18:2CoA -> N-C18:3CoA),Fatty acid biosynthesis,False,1.833e-05,1.621e-05,-1,3,4,20
+MAR02368,"linoleoyl-CoA,ferrocytochrome b5:oxygen oxidoreductase (6,7 cis-dehydrogenating)",Omega-6 fatty acid metabolism,False,1.811e-05,1.605e-05,-1,3,4,20
+MAR02746,carnitine O-palmitoyltransferase (gamma-linolenoylcarnitine),Carnitine shuttle (cytosolic),False,-8.283e-06,-1.461e-05,1,3,2,20
+MAR02750,carnitine O-acetyltransferase (gamma-linolenoylcarnitine),Carnitine shuttle (mitochondrial),False,8.283e-06,1.461e-05,1,3,2,20
+MAR00018,transport of cholesterol (cytosol to extracellular),Transport reactions,False,5.101e-05,2.954e-05,-1,2,7,20
+MAR00651,CTP:ethanolamine-phosphate cytidylyltransferase,Glycerophospholipid metabolism,False,0.0001305,9.813e-05,-1,2,6,20
+MAR00738,Palmitoyl-CoA:L-serine C-palmitoyltransferase (decarboxylating),Sphingolipid metabolism,False,0.0001932,0.0001566,-1,2,6,20
+MAR00741,Sphinganine:NADP+ 3-oxidoreductase,Sphingolipid metabolism,False,0.0001932,0.0001566,-1,2,6,20
+MAR02226,Amino Acid-Polyamine-Organocation (Apc) Tcdb:2.A.3.8.15,Transport reactions,False,-2.391e-06,-1.004e-05,1,2,4,20
+MAR05525,transport of cysteine (cytosol to extracellular) and tryptophan (extracellular to cytosol),Transport reactions,False,1.873e-05,1.153e-05,-1,2,4,20
+MAR05481,transport of alanine (cytosol to extracellular) and proline (extracellular to cytosol),Transport reactions,False,-0.0001266,-1.825e-05,-1,1,10,20
+MAR07178,Transport of Lysophosphatidylethanolamine,Transport reactions,False,4.722e-05,3.517e-05,-1,1,9,20
+MAR00622,L-1-phosphatidylethanolamine:L-serine phosphatidyltransferase,Glycerophospholipid metabolism,False,0.0001817,0.0001542,-1,1,8,20
+MAR00627,Phsophatidyl-L-serine carboxy-lyase,Glycerophospholipid metabolism,False,0.0002491,0.0001923,-1,1,8,20
+MAR05565,transport of proline (cytosol to extracellular) and threonine (extracellular to cytosol),Transport reactions,False,0.0001378,8.004e-05,-1,1,8,20
+MAR00648,ATP:ethanolamine O-phosphotransferase,Glycerophospholipid metabolism,False,0.0001959,0.0001697,-1,1,7,20
+MAR06038,transport of formate (extracellular to cytosol) and L-lactate (cytosol to extracellular),Transport reactions,False,-0.0001785,-0.0001465,-1,1,7,20
+MAR00623,phosphatidylserine synthase (PC-LD pool),Glycerophospholipid metabolism,False,5.463e-05,4.178e-05,-1,1,6,20
+MAR05965,transport of histidine (extracellular to cytosol) and proline (cytosol to extracellular),Transport reactions,False,0.003073,0.002232,-1,1,4,20
+MAR02299,Vesicular Transport,Transport reactions,False,0.0009226,0.0003862,-1,0,20,20
+MAR03925,"5,6,7,8-tetrahydrobiopterin:NAD+ oxidoreductase",Folate metabolism,False,0.0002276,3.432e-05,-1,0,20,20
+MAR04523,"5,6,7,8-tetrahydrobiopterin:NADP+ oxidoreductase",Biopterin metabolism,False,0.0002235,3.415e-05,-1,0,20,20
+MAR05074,transport of tyrosine (cytosol to extracellular),Transport reactions,False,-0.002107,-0.001355,-1,0,20,20
+MAR06768,L-tyrosine:2-oxoglutarate aminotransferase,"Phenylalanine, tyrosine and tryptophan biosynthesis",False,0.0009275,0.0003895,-1,0,20,20
+MAR06772,"4-Hydroxyphenylpyruvate:oxygen oxidoreductase (hydroxylating,decarboxylating)","Phenylalanine, tyrosine and tryptophan biosynthesis",False,0.00207,0.0009392,-1,0,20,20
+MAR06774,"Homogentisate:oxygen 1,2-oxidoreductase (decyclizing)","Phenylalanine, tyrosine and tryptophan biosynthesis",False,0.00207,0.0009392,-1,0,20,20
+MAR06776,4-Maleylacetoacetate cis-trans-isomerase,"Phenylalanine, tyrosine and tryptophan biosynthesis",False,0.00207,0.0009392,-1,0,20,20
+MAR06778,4-fumarylacetoacetate fumarylhydrolase,"Phenylalanine, tyrosine and tryptophan biosynthesis",False,0.00207,0.0009392,-1,0,20,20
+MAR06780,L-tyrosine:2-oxoglutarate aminotransferase,"Alanine, aspartate and glutamate metabolism",False,0.001167,0.0005746,-1,0,20,20
+MAR06781,transport of 4-hydroxyphenylpyruvate (cytosol to mitochondria),Transport reactions,False,-0.001167,-0.0005746,-1,0,20,20
+MAR08538,4a-hydroxytetrahydrobiopterin hydro-lyase,Biopterin metabolism,False,0.0004511,6.847e-05,-1,0,20,20
+MAR08539,"L-phenylalanine,tetrahydrobiopterin:oxygen oxidoreductase(4-hydroxylating)","Phenylalanine, tyrosine and tryptophan biosynthesis",True,0.0004511,6.847e-05,-1,0,20,20
+MAR09064,Exchange of tyrosine,Exchange/demand reactions,True,-0.002107,-0.001355,-1,0,20,20
+MAR05099,transport of tyrosine (cytosol to mitochondria),Transport reactions,False,0.0002445,0.0001883,-1,0,18,20
+MAR00614,"CDPethanolamine:1,2-diacylglycerol ethanolaminephosphotransferase",Glycerophospholipid metabolism,False,6.449e-05,4.823e-05,-1,0,7,20

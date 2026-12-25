@@ -20,7 +20,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_human_gem_sampling import finished, people, summary  # noqa: E402
+from analyse_human_gem_sampling import CURRENT, people, summary  # noqa: E402
 from pku_wbm import campaign_io as io  # noqa: E402
 from pku_wbm.paths import PROJECT_ROOT  # noqa: E402
 
@@ -153,7 +153,9 @@ class Numbers:
             return ""
         x = {(n, r): self.share(n, r) for n in ("Phe → Tyr", "BH4", "Tyr breakdown") for r in ("avg_pku_s1", "altpku_pku_s1")}
         return (f"**The PAH flux in PKU is uncertain.** Two articles disagree about what is left of PAH in classic PKU. With the one we use, PAH and BH4 recycling keep {x['Phe → Tyr', 'avg_pku_s1']:.0f} % of the healthy flux and tyrosine "
-                f"breakdown {x['Tyr breakdown', 'avg_pku_s1']:.0f} %; with the other, {x['Phe → Tyr', 'altpku_pku_s1']:.0f} % and {x['Tyr breakdown', 'altpku_pku_s1']:.0f} %.")
+                f"breakdown {x['Tyr breakdown', 'avg_pku_s1']:.0f} %; with the other, {x['Phe → Tyr', 'altpku_pku_s1']:.0f} % and {x['Tyr breakdown', 'altpku_pku_s1']:.0f} %. "
+                f"Half of our value, the middle of the first range if the whole of it is reduced to the share of the liver, needs no run: by the balances BH4 recycling would halve too, and tyrosine breakdown would lose another "
+                f"{num(self.middle('avg_pku_s1', 'Phe → Tyr') / 2, 2)} µmol/gDW/h.")
 
     def capped_balance(self) -> str:
         worst = [self.check(r)["stored_balance"] for r in ("budget_healthy_s1", "budget_pku_s1") if r in self.done]
@@ -214,10 +216,6 @@ class Numbers:
                 rows.append([f"{names.get(r, net.reactions['name'][net.index[r]])} ({r})", who, f"{num(1000 * x['mean'])} ± {num(1000 * x['sd'], 2)}", f"{x['z']:+.2f}".replace("-0.00", "0").replace("+0.00", "0"), x["status"]])
         return table(["Flux", "Condition", "Published mean ± SD, µmol/gDW/h (uptake negative)", "Moved, SD", "Kind"], rows)
 
-    def moved(self, reaction: str) -> str:
-        z = self.inputs.set_index(["case", "reaction"]).loc[("avg_healthy", reaction), "z"]
-        return f"{abs(z):.1f}"
-
     def moved_people_text(self) -> str:
         t = self.inputs[self.inputs["case"].str.fullmatch(r"p\d+_(healthy|pku)")]
         if t.empty:
@@ -228,11 +226,23 @@ class Numbers:
         return (f"Independent draws do not always fit together. In {far['case'].nunique()} of the {cases} combinations at least one flux had to move by more than half a standard deviation from its draw: "
                 f"VLDL in {count('MAR09049')}, and phenylalanine uptake in {count('MAR09043')} of the {t[healthy]['case'].nunique()} healthy ones.")
 
-    def hepg2_range(self) -> str:
-        if "hepg2_healthy" not in self.cases.index:
-            return "5.2 and 5.8"
-        lo, hi = json.loads(self.cases.loc["hepg2_healthy", "options"])["pah_range"]
-        return f"{1000 * lo:.2f} and {1000 * hi:.2f}"
+    def hepg2_text(self) -> str:
+        t = self.saved("ranges")
+        if t is None:
+            return PENDING
+        x = t[t["what"] == "PAH in HepG2"].set_index("window_sd")[["low", "high"]] * 1000
+        return (f"The measured growth and 23 measured exchanges of HepG2 cells force PAH to work, although the model is told nothing about PAH: with every rate free within two standard deviations of its measured value, PAH must carry "
+                f"between {x.loc[2, 'low']:.1f} and {x.loc[2, 'high']:.1f} µmol/gDW/h, and never zero. The two HepG2 runs use windows of 0.04 standard deviations around the nearest feasible rates, which narrow it to {x.loc[0, 'low']:.1f} to "
+                f"{x.loc[0, 'high']:.1f}; that precision is ours and not of the data. In the PKU cell (`hepg2_pku`) PAH may carry 3 % of the middle of that range at most.")
+
+    def vldl_text(self) -> str:
+        t = self.saved("ranges")
+        if t is None:
+            return ""
+        x = t[t["what"].str.startswith("VLDL")].set_index("window_sd")["high"] * 1000
+        m = self.inputs.set_index(["case", "reaction"]).loc[("avg_healthy", "MAR09049")]
+        return (f"In the average person the secretion of VLDL lies {abs(m['z']):.1f} standard deviations below the published mean ({num(1000 * m['mean'], 2)} µmol/gDW/h). With the other measured fluxes within 0.1 standard deviations of their means, at most "
+                f"{num(x[.1], 2)} is possible; within 0.5, {num(x[.5], 2)}. So the published value is possible. It is low here because the search for the nearest state puts the misfit on the least certain flux.")
 
     def store_share(self) -> str:
         m = summary(self.V, "avg_healthy_s1")["mean"]
@@ -457,7 +467,7 @@ def render(version: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", default="v1")
+    ap.add_argument("--version", default=CURRENT)
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     text = render(a.version)

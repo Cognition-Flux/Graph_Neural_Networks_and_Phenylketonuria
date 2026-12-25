@@ -27,7 +27,7 @@ from torch_geometric.nn import GraphConv, HeteroConv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_human_gem_sampling import finished, save  # noqa: E402
+from analyse_human_gem_sampling import CURRENT, finished, save  # noqa: E402
 from pku_wbm import campaign_io as io  # noqa: E402
 
 CLIP = 10.0
@@ -128,7 +128,7 @@ def experiment(S, train, test, hidden=.5, seconds=60.0, batch=16, masks=2, seed=
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", default="v1")
+    ap.add_argument("--version", default=CURRENT)
     ap.add_argument("--seconds", type=float, default=60)
     ap.add_argument("--hidden", type=float, nargs="+", default=[.5, .9])
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])

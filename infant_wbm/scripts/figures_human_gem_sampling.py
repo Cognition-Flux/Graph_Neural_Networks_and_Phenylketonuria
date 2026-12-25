@@ -20,7 +20,7 @@ import pandas as pd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analyse_human_gem_sampling import people, save, summary  # noqa: E402
+from analyse_human_gem_sampling import CURRENT, people, save, summary  # noqa: E402
 from pku_wbm import campaign_io as io  # noqa: E402
 from pku_wbm.campaign import PLAN  # noqa: E402
 from pku_wbm.paths import PROJECT_ROOT  # noqa: E402
@@ -155,7 +155,7 @@ def convergence(runs: pd.DataFrame) -> Path:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--version", default="v1")
+    ap.add_argument("--version", default=CURRENT)
     a = ap.parse_args()
     style()
     folder = io.base_dir() / a.version / "analysis"

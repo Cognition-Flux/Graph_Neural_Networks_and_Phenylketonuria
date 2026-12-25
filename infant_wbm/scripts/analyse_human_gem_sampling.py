@@ -21,12 +21,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from pku_wbm import campaign_io as io  # noqa: E402
 from pku_wbm.campaign import PLAN, read_json  # noqa: E402
-from pku_wbm.paths import raw_dir  # noqa: E402
+from pku_wbm.paths import PROJECT_ROOT, raw_dir  # noqa: E402
 
+CURRENT = yaml.safe_load((PROJECT_ROOT / "config" / "human_gem_campaign.yaml").read_text())["sampling"]["instance"]  # the instance of the campaign
 TINY = 1e-6  # mmol/gDW/h: smaller mean fluxes are not compared
 WATCH = {"MAR08539": "PAH", "MAR06725": "Phe transamination", "MAR09043": "Phe exchange", "MAR09064": "Tyr exchange",
          "MAR03925": "QDPR (NADH)", "MAR04523": "QDPR (NADPH)", "MAR06772": "HPD", "MAR11438": "phenylpyruvate export",
@@ -313,11 +315,54 @@ def acceptance(version: str, processes: int = 3) -> pd.DataFrame:
     return save(version, "acceptance", pd.DataFrame(rows))
 
 
+def ranges(version: str) -> pd.DataFrame:
+    """Two ranges by linear programming, for windows of k published standard deviations around the measured means: the PAH flux that the
+    HepG2 rates force, and the most VLDL that the average healthy liver can give off."""
+    from pku_wbm.liver import hepg2, linalg
+
+    rows = []
+    c = io.load_case(version, "hepg2_healthy")
+    rates = hepg2.read_rates(c.network)
+    J, sd = np.array([c.network.index[r] for r in rates.index]), (rates["high"] - rates["low"]).to_numpy() / 2 / 1.96
+    best, pah = rates["best"].to_numpy(), c.network.index["MAR08539"]
+    for k in (0.0, 1.0, 2.0):  # 0: the frozen windows of the runs
+        lb, ub = c.lb.copy(), c.ub.copy()
+        if k:
+            lb, ub = hepg2.interval_bounds(c.network, rates)
+            lb[J], ub[J] = best - k * sd, best + k * sd
+        lo, hi = hepg2.forced_range(c.network.S, lb, ub, pah)
+        rows.append(dict(what="PAH in HepG2", window_sd=k, low=lo, high=hi))
+    c = io.load_case(version, "avg_healthy")
+    t = io.load_inputs(version).query("case == 'avg_healthy' and reaction != 'MAR09049'")
+    J, vldl = np.array([c.network.index[r] for r in t["reaction"]]), c.network.index["MAR09049"]
+    limits = _table_limits(version)
+    B, _, scale = linalg.equilibrate(c.S)
+    cost = np.zeros(c.S.shape[1])
+    cost[vldl] = -1.0
+    for k in (0.1, 0.25, 0.5, 1.0):
+        lb, ub = c.lb.copy(), c.ub.copy()
+        for j, r, m, sd in zip(J, t["reaction"], t["mean"], t["sd"]):
+            lo, hi = limits[r]
+            v = t.set_index("reaction").loc[r, "value"]
+            lb[j], ub[j] = max(lo, min(m - k * sd, v)), min(hi, max(m + k * sd, v))
+        lb[vldl], ub[vldl] = 0.0, 1000.0
+        status, x = linalg.solve(B, cost, lb / scale, ub / scale, 0.0, 0.0, solver="ipm", time_limit=60.0)
+        rows.append(dict(what="VLDL output of the average healthy liver", window_sd=k, low=0.0, high=float(x[vldl] * scale[vldl]) if status == "Optimal" else np.nan))
+    return save(version, "ranges", pd.DataFrame(rows))
+
+
+def _table_limits(version: str) -> dict[str, tuple[float, float]]:
+    from pku_wbm.liver.bounds import read_bounds
+
+    t = read_bounds("healthy", version)
+    return {r: (x["min"], x["max"]) for r, x in t.iterrows()}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = dict(contrast=contrast, reach=reach, prediction=prediction, replicates=replicates, sensitivity=sensitivity, acceptance=acceptance, split=split, classifier=classifier)
+    parts = dict(contrast=contrast, reach=reach, prediction=prediction, replicates=replicates, sensitivity=sensitivity, acceptance=acceptance, ranges=ranges, split=split, classifier=classifier)
     ap.add_argument("part", choices=[*parts, "all"])
-    ap.add_argument("--version", default="v1")
+    ap.add_argument("--version", default=CURRENT)
     a = ap.parse_args()
     for name in (parts if a.part == "all" else [a.part]):
         table = parts[name](a.version)

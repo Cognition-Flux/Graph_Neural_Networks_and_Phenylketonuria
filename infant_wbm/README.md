@@ -11,7 +11,7 @@ This project regenerates and upgrades the PKU newborn/infant results of Zaunsede
 
 A third line of work samples the possible fluxes of one organ instead of optimising the whole body:
 
-3. **Human-GEM 2.2.0 as a fasting adult liver**, healthy and with PKU: 82 runs of uniform sampling, delivered as a graph
+3. **Human-GEM 2.2.0 as a fasting adult liver**, healthy and with PKU: 83 runs of uniform sampling, delivered as a graph
    for PyTorch Geometric. See [the report](reports/Sampling%20Human-GEM%20-%20healthy%20and%20PKU%20liver.md) and the
    section "Sampling Human-GEM" below.
 
@@ -91,9 +91,9 @@ its log without solving again (`--resume-log`, with `--only` to solve selected m
 ## Sampling Human-GEM
 
     .venv/bin/python scripts/fetch_inputs.py --only human_gem_2_2_0         # the release
-    .venv/bin/python -m pku_wbm.liver.build v1                              # the frozen instance: matrix and bounds of 76 cases
-    .venv/bin/python scripts/run_flux_sampling.py --instance v1 --runs avg_healthy_s1 avg_pku_s1 --threads 3
-    bash scripts/worker.sh sampling 3                                       # all 82 runs; start it several times to go faster
+    .venv/bin/python -m pku_wbm.liver.build v2                              # the frozen instance: matrix and bounds of 77 cases
+    .venv/bin/python scripts/run_flux_sampling.py --instance v2 --runs avg_healthy_s1 avg_pku_s1 --threads 3
+    bash scripts/worker.sh sampling 3                                       # all 83 runs; start it several times to go faster
     .venv/bin/python -m pku_wbm.campaign status                             # also: verify, retry, list
     .venv/bin/python scripts/analyse_human_gem_sampling.py all              # tables (the classifier needs poc/.venv)
     poc/.venv/bin/python scripts/build_results_graph.py --part bundle       # the graph
