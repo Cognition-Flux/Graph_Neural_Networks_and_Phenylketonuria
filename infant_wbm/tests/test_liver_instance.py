@@ -1,4 +1,4 @@
-"""The liver instance: tables, exact algebra, corrections, functions, inborn errors, HepG2 and the frozen v0 and v1."""
+"""The liver instance: tables, exact algebra, corrections, functions, inborn errors, HepG2 and the frozen v0, v1 and v2."""
 
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ CONDITIONS = ("healthy", "mild", "pku")
 has_model = pytest.mark.skipif(not (raw_dir() / "Human-GEM-2.2.0").exists(), reason="Human-GEM 2.2.0 is not on disk")
 has_v0 = pytest.mark.skipif(not (campaign_io.instance_dir("v0") / "INSTANCE.json").exists(), reason="no instance v0")
 has_v1 = pytest.mark.skipif(not (campaign_io.instance_dir("v1") / "INSTANCE.json").exists(), reason="no instance v1")
+has_v2 = pytest.mark.skipif(not (campaign_io.instance_dir("v2") / "INSTANCE.json").exists(), reason="no instance v2")
+PKU = {"MAR08539", "MAR06725", "MAR09064", "MAR09043", "MAR10439", "MAR09391"}  # PAH, transamination, uptake of Tyr, Phe
+# and phenylacetate, release of phenylacetylglutamine: all that may tell PKU from healthy
 
 
 # ---------------------------------------------------------------- tables
@@ -85,6 +88,24 @@ def test_a_person_has_the_same_scores_every_time():
     assert np.abs(everyone).max() == 2.0 and abs(everyone.mean()) < 0.05
 
 
+def test_v2_changes_only_what_pku_is():
+    """v2 has the corrections and the draws of v1, one ceiling for the phenyl acids, and PAH in PKU as a judgement."""
+    pd.testing.assert_frame_equal(model.read_corrections("v2"), model.read_corrections("v1"))
+    assert all(bounds.person_scores(k, "v2") == bounds.person_scores(k, "v1") for k in range(20))
+    numbers = ["min", "max", "mean", "sd"]
+    old, new = ({c: bounds.read_bounds(c, s) for c in (*CONDITIONS, "altpku")} for s in ("v1", "v2"))
+    acids = ["MAR11438", "MAR10440", "MAR11440"]
+    for condition in old:
+        assert set(old[condition].index) == set(new[condition].index)
+        both = [t[condition].drop(index=acids)[numbers].sort_index() for t in (old, new)]
+        pd.testing.assert_frame_equal(*both)
+        pd.testing.assert_frame_equal(new[condition].loc[acids, numbers], old["pku"].loc[acids, numbers])
+    assert (old["pku"].at["MAR08539", "status"], new["pku"].at["MAR08539", "status"]) == ("measured", "judgement")
+    variant = bounds.read_bounds("tyrpku", "v2")[numbers]
+    pd.testing.assert_frame_equal(variant.loc[["MAR09064"]], new["healthy"].loc[["MAR09064"], numbers])
+    pd.testing.assert_frame_equal(variant.drop(index="MAR09064").sort_index(), new["pku"].drop(index="MAR09064")[numbers].sort_index())
+
+
 @pytest.mark.parametrize("rule,absent,holds", [
     ("A and (B or C)", {"B"}, True), ("A and (B or C)", {"B", "C"}, False), ("A or B and C", {"A", "C"}, False),
     ("A", {"A"}, False), ("(A and B) or (C and D)", {"A"}, True)])
@@ -128,6 +149,20 @@ def test_nearest_moves_the_least_certain_value():
     S, lb, ub = toy()
     value = bounds.nearest(S, lb, ub, np.array([0, 3]), np.array([2.0, 4.0]), np.array([0.1, 1.0]))
     assert value == pytest.approx([2.0, 2.0])
+
+
+def test_bodies_that_are_compared_share_their_values():
+    S, lb, ub = toy()
+    narrow = ub.copy()
+    narrow[0] = 2  # the second body takes in 2 at most
+    columns, sd = np.array([0, 4]), np.array([1.0, 1.0])
+    limits, targets = [(lb, ub), (lb, narrow)], [(columns, np.array([4.0, 3.0]), sd), (columns, np.array([4.0, 6.0]), sd)]
+    assert np.allclose(bounds.nearest_together(S, limits, targets), [[4, 3], [2, 6]])
+    assert np.allclose(bounds.nearest_together(S, limits, targets, shared=[0]), [[2, 3], [2, 6]])
+    lb = lb.copy()
+    lb[0] = 3  # now no value fits both
+    with pytest.raises(ValueError, match="admit no flux"):
+        bounds.nearest_together(S, [(lb, ub), limits[1]], targets, shared=[0])
 
 
 # ---------------------------------------------------------------- the corrected model
@@ -198,7 +233,7 @@ def test_impossible_conversions(raw, liver22):
 @has_model
 @pytest.mark.data
 @pytest.mark.parametrize("which,total", [("Essential", 57), pytest.param("Full", 265, marks=pytest.mark.slow)])
-@pytest.mark.parametrize("stage", model.STAGES)
+@pytest.mark.parametrize("stage", ["v0", "v1"])  # v2 has the network of v1
 def test_functions(raw, stage, which, total):
     assert acceptance.functions(model.corrected(raw, stage), which, processes=3) == (total, total, [])
 
@@ -302,18 +337,20 @@ def test_v0_can_be_rebuilt():
         assert np.allclose(lb, case.lb, rtol=1e-6, atol=1e-11) and np.allclose(ub, case.ub, rtol=1e-6, atol=1e-11)
 
 
-@has_v1
-@pytest.mark.data
-def test_v1_holds_every_case_of_the_campaign():
-    from pku_wbm import campaign
+def names(cases):
+    return {c for c in cases.index if not c.startswith("loo_")}, {c for c in cases.index if c.startswith("loo_")}
 
-    cases, inputs = campaign_io.load_cases("v1").set_index("case"), campaign_io.load_inputs("v1")
-    named = {name for group in campaign.load_config()["sampling"]["groups"].values()
-             for pattern in (group["cases"] if isinstance(group["cases"], list) else [group["cases"]])
-             for name in campaign.expand(pattern) if "*" not in name}
-    left_out = {c for c in cases.index if c.startswith("loo_")}
-    assert set(cases.index) == named | left_out and len(named) == 53 and len(left_out) == 23
-    assert cases["room"].min() > 0.05
+
+@has_v1
+@has_v2
+@pytest.mark.data
+@pytest.mark.parametrize("version,count,room", [("v1", 53, 0.05), ("v2", 54, 0.05)])
+def test_cases_of_an_instance(version, count, room):
+    cases, inputs = campaign_io.load_cases(version).set_index("case"), campaign_io.load_inputs(version)
+    named, left_out = names(cases)
+    assert len(named) == count and len(left_out) == 23
+    assert names(campaign_io.load_cases("v2").set_index("case"))[0] - named <= {"tyrpku_pku"}
+    assert cases["room"].min() > room
     ours = cases[(cases["network"] == "liver22") & ~cases.index.str.startswith("nogenes")]
     assert set(ours["dimension"]) == {2722} and set(ours["closed_by_genes"]) == {421}
     listed = inputs.groupby("case")["reaction"].agg(set)
@@ -322,23 +359,84 @@ def test_v1_holds_every_case_of_the_campaign():
         assert listed["avg_healthy"] - listed[case] == {case.removeprefix("loo_")}
 
 
-@has_v1
+@has_v2
 @pytest.mark.data
-def test_v1_leaves_the_predicted_flux_free():
-    healthy = campaign_io.load_case("v1", "avg_healthy")
-    for case in (c for c in campaign_io.load_cases("v1")["case"] if c.startswith("loo_")):
-        body, j = campaign_io.load_case("v1", case), healthy.network.index[case.removeprefix("loo_")]
+def test_v2_holds_every_case_of_the_campaign():
+    from pku_wbm import campaign
+
+    wanted = {name for group in campaign.load_config()["sampling"]["groups"].values()
+              for pattern in (group["cases"] if isinstance(group["cases"], list) else [group["cases"]])
+              for name in campaign.expand(pattern) if "*" not in name}
+    named, _ = names(campaign_io.load_cases("v2").set_index("case"))
+    assert named - {"tyrpku_pku"} <= wanted <= named
+
+
+@has_v2
+@pytest.mark.data
+def test_v2_healthy_and_pku_differ_only_by_pku():
+    """The point of v2. In v1 the windows of O2, VLDL, NEFA and others moved between the conditions of one person."""
+    cases = campaign_io.load_cases("v2").set_index("case")
+    pairs = [(f"{who}_healthy", f"{who}_pku") for who in ["avg", "budget", "wide", "nogenes", *(f"p{k:02d}" for k in range(20))]]
+    pairs += [("avg_healthy", other) for other in ("avg_mild", "altpku_pku", "tyrpku_pku")]
+
+    def differ(one, other):
+        a, b = (campaign_io.load_case("v2", name) for name in (one, other))
+        assert cases.at[one, "network"] == cases.at[other, "network"] == "liver22"
+        return set(np.array(a.ids)[(a.lb != b.lb) | (a.ub != b.ub)])
+
+    for healthy, pku in pairs:
+        assert {"MAR08539", "MAR06725"} <= differ(healthy, pku) <= PKU, (healthy, pku)
+    assert differ("avg_pku", "altpku_pku") == {"MAR08539"} and differ("avg_pku", "tyrpku_pku") == {"MAR09064"}
+    assert differ("avg_healthy", "tyrpku_pku") == PKU - {"MAR09064"}
+    assert not differ("avg_healthy", "budget_healthy") and not differ("avg_pku", "budget_pku")
+
+
+@has_v2
+@pytest.mark.data
+def test_v2_shares_the_values_of_the_average_person():
+    value = campaign_io.load_inputs("v2").pivot(index="reaction", columns="case", values="value")
+    assert (value["gem211_healthy"] == value["avg_healthy"]).all() and (value["wide_pku"].dropna() == value["avg_pku"].dropna()).all()
+    shared = value.drop(index=list(PKU & set(value.index)))
+    average = ["avg_healthy", "avg_mild", "avg_pku", "altpku_pku", "tyrpku_pku", "wide_healthy", "budget_pku"]
+    assert (shared[average].nunique(axis=1) == 1).all()
+
+
+@has_v2
+@pytest.mark.data
+@pytest.mark.parametrize("name", ["avg_healthy", "avg_mild", "avg_pku", "p11_healthy"])
+def test_v2_the_balance_limits_the_phenyl_acids(name):
+    """Their ceiling is the one of PKU in every condition; what each one can carry is the transamination and no more."""
+    case = campaign_io.load_case("v2", name)
+    most = case.ub[case.network.index["MAR06725"]]
+    for rid in ("MAR11438", "MAR10440", "MAR11440"):
+        j = case.network.index[rid]
+        assert hepg2.forced_range(case.S, case.lb, case.ub, j) == pytest.approx((0, most), rel=1e-5, abs=1e-9)
+        assert case.ub[j] == pytest.approx(14.7 * bounds.UNITS["umol/kg/h"]) and case.ub[j] > 1.9 * most
+
+
+@has_v1
+@has_v2
+@pytest.mark.data
+@pytest.mark.parametrize("version", ["v1", "v2"])
+def test_the_predicted_flux_is_free(version):
+    healthy = campaign_io.load_case(version, "avg_healthy")
+    for case in (c for c in campaign_io.load_cases(version)["case"] if c.startswith("loo_")):
+        body, j = campaign_io.load_case(version, case), healthy.network.index[case.removeprefix("loo_")]
         assert body.lb[j] <= healthy.lb[j] and body.ub[j] >= healthy.ub[j]
         assert body.ub[j] - body.lb[j] > 5 * (healthy.ub[j] - healthy.lb[j])
 
 
 @has_v1
+@has_v2
 @pytest.mark.data
-@pytest.mark.parametrize("names", [("avg_pku", "p11_healthy"), ("hepg2_pku",), ("gem211_healthy", "loo_MAR09034")])
-def test_v1_can_be_rebuilt(names):
-    nets, wanted = build.networks("v1"), {spec.case: spec for spec in build.specs("v1")}
-    for name in names:
-        lb, ub, row, _ = build._bounds(nets, "v1", wanted[name])
-        frozen = campaign_io.load_case("v1", name)
-        assert abs(frozen.S - nets[row["network"]].S).max() == 0
-        assert np.allclose(lb, frozen.lb, rtol=1e-6, atol=1e-11) and np.allclose(ub, frozen.ub, rtol=1e-6, atol=1e-11)
+@pytest.mark.parametrize("version,wanted", [("v1", {"avg_pku", "p11_healthy", "hepg2_pku", "gem211_healthy", "loo_MAR09034"}),
+                                            ("v2", {"avg", "p08", "loo_MAR09034"})])
+def test_an_instance_can_be_rebuilt(version, wanted):
+    nets = build.networks(version)
+    groups = [g for g in build.groups(version) if (g[0].centres or g[0].case) in wanted]
+    assert len(groups) == len(wanted)
+    for group in groups:
+        for lb, ub, row, _ in build._group(nets, version, group):
+            frozen = campaign_io.load_case(version, row["case"])
+            assert abs(frozen.S - nets[row["network"]].S).max() == 0
+            assert np.allclose(lb, frozen.lb, rtol=1e-6, atol=1e-11) and np.allclose(ub, frozen.ub, rtol=1e-6, atol=1e-11)

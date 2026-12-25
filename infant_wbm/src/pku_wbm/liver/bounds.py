@@ -2,14 +2,16 @@
 
 `config/liver_fasting_bounds.csv` keeps every number in the unit of its source; this module converts, closes what the
 liver does not express, closes the fluxes that the balances block, moves the measured means to the nearest feasible
-values and leaves a narrow window around them.
+values and leaves a narrow window around them. Bodies that are compared (one person, healthy and with PKU) look for those
+values together, so that a measurement that both share has the same window in both.
 """
 
 from __future__ import annotations
 
 import ast
 import functools
-from typing import Any, Iterable
+from dataclasses import dataclass
+from typing import Any, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -22,7 +24,7 @@ from .model import STAGES, TAG_PER_VLDL
 
 BOUNDS = CONFIG_DIR / "liver_fasting_bounds.csv"
 CONDITIONS = {"healthy": ("all", "healthy"), "mild": ("all", "mild"), "pku": ("all", "pku"),
-              "altpku": ("all", "pku", "altpku"),
+              "altpku": ("all", "pku", "altpku"), "tyrpku": ("all", "pku", "tyrpku"),
               "ceiling": ("ceiling",)}  # rows of the table that apply, the later ones win
 
 BODY_KG = 70.0
@@ -51,7 +53,7 @@ REACH = 2.0  # a virtual person stays within 2 sd of every mean
 
 # ---------------------------------------------------------------- the table
 
-def read_bounds(condition: str, stage: str = "v1") -> pd.DataFrame:
+def read_bounds(condition: str, stage: str = STAGES[-1]) -> pd.DataFrame:
     """Rows of the table for a condition, indexed by reaction, with min, max, mean, sd as fluxes in mmol/gDW/h.
 
     Uptake through an exchange is negative there. An empty min or max keeps the bound of the model in a reaction, and
@@ -140,21 +142,47 @@ def close_blocked(S: sp.csc_matrix, lb: np.ndarray, ub: np.ndarray) -> tuple[int
 def nearest(S: sp.csc_matrix, lb: np.ndarray, ub: np.ndarray, columns: np.ndarray, mean: np.ndarray,
             sd: np.ndarray) -> np.ndarray:
     """Feasible values of some fluxes with the least sum of |value - mean| / sd."""
+    return nearest_together(S, [(lb, ub)], [(columns, mean, sd)])[0]
+
+
+def nearest_together(S: sp.csc_matrix, limits: Sequence[tuple[np.ndarray, np.ndarray]],
+                     targets: Sequence[tuple[np.ndarray, np.ndarray, np.ndarray]],
+                     shared: Iterable[int] = ()) -> list[np.ndarray]:
+    """The same for several bodies {S v = 0, lb <= v <= ub} at once: the values of each one.
+
+    limits: (lb, ub) of each body. targets: its (columns, mean, sd). The columns in `shared` are in the targets of every
+    body with the same mean and sd; they take one value in all the bodies, and count once in the sum.
+    """
     B, _, scale = linalg.equilibrate(S)
-    n, m = S.shape[1], len(columns)
-    pick = sp.csc_matrix((scale[columns] / sd, (np.arange(m), columns)), shape=(m, n))
-    A = sp.bmat([[B, None, None], [pick, sp.identity(m), -sp.identity(m)]], format="csc")
-    target = np.r_[np.zeros(S.shape[0]), mean / sd]
-    status, x = linalg.solve(A, np.r_[np.zeros(n), np.ones(2 * m)], np.r_[lb / scale, np.zeros(2 * m)],
-                             np.r_[ub / scale, np.full(2 * m, 1e3)], target, target, solver="ipm", time_limit=300.0)
+    n, bodies, shared = S.shape[1], len(limits), set(shared)
+    aims = [(b * n + j, scale[j] / s, m / s) for b, target in enumerate(targets) for j, m, s in zip(*target)
+            if b == 0 or j not in shared]
+    ties = [(b * n + j, j, scale[j] / s) for j, _, s in zip(*targets[0]) if j in shared for b in range(1, bodies)]
+    m, total = len(aims), bodies * n
+    at, weight, aim = (np.array(x) for x in zip(*aims))
+    pick = sp.csc_matrix((weight, (np.arange(m), at)), shape=(m, total))
+    rows = [[sp.block_diag([B] * bodies), None, None], [pick, sp.identity(m), -sp.identity(m)]]
+    if ties:
+        one, first, weight = (np.array(x) for x in zip(*ties))
+        k = np.arange(len(ties))
+        rows.append([sp.csc_matrix((np.r_[weight, -weight], (np.r_[k, k], np.r_[one, first])), shape=(len(k), total)),
+                     None, None])
+    target = np.r_[np.zeros(bodies * S.shape[0]), aim, np.zeros(len(ties))]
+    low, up = (np.concatenate([limit[side] / scale for limit in limits]) for side in (0, 1))
+    status, x = linalg.solve(sp.bmat(rows, format="csc"), np.r_[np.zeros(total), np.ones(2 * m)],
+                             np.r_[low, np.zeros(2 * m)], np.r_[up, np.full(2 * m, 1e3)], target, target,
+                             solver="ipm", time_limit=300.0)
     if status != "Optimal":
         raise ValueError(f"the bounds admit no flux: {status}")
-    return (x[:n] * scale)[columns]
+    values = [(x[b * n:(b + 1) * n] * scale)[columns] for b, (columns, *_) in enumerate(targets)]
+    for value, (columns, *_) in zip(values[1:], targets[1:]):  # the ties hold within the tolerance of the solver
+        value[np.isin(columns, list(shared))] = values[0][np.isin(targets[0][0], list(shared))]
+    return values
 
 
 # ---------------------------------------------------------------- one person
 
-def person_scores(person: int, stage: str = "v1") -> dict[str, float]:
+def person_scores(person: int, stage: str = STAGES[-1]) -> dict[str, float]:
     """Standard scores of virtual person k: one normal draw per measured flux, in alphabetical order, cut at +-2 sd.
 
     The same person has the same scores in every condition.
@@ -164,7 +192,7 @@ def person_scores(person: int, stage: str = "v1") -> dict[str, float]:
     return {r: float(np.clip(rng.normal(), -REACH, REACH)) for r in names}
 
 
-def without_measurement(table: pd.DataFrame, skip: Iterable[str], stage: str = "v1") -> pd.DataFrame:
+def without_measurement(table: pd.DataFrame, skip: Iterable[str], stage: str = STAGES[-1]) -> pd.DataFrame:
     """The table without what was measured of some fluxes: neither mean nor range.
 
     An uptake keeps the ceiling of the rows `ceiling`, all that the blood brings. The other fluxes keep only their
@@ -185,24 +213,55 @@ def _measured(table: pd.DataFrame) -> pd.DataFrame:
     return table[table["mean"].notna()]
 
 
-def person_bounds(network: Network, condition: str, person: int | None = None, window: float = 0.1, genes: bool = True,
-                  skip: Iterable[str] = (), stage: str = "v1") -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
-    """(lb, ub, info). person None is the average person; k draws every measured flux with default_rng([k, 7]).
-    skip: measured fluxes that keep only their physical ceiling. info: dimension, closed_by_genes, blocked, inputs."""
+@dataclass(frozen=True)
+class Body:
+    """A person in a condition before the measurements narrow it: bounds, and what was measured (column, mean, sd, status, shared)."""
+
+    lb: np.ndarray
+    ub: np.ndarray
+    target: pd.DataFrame
+    info: dict[str, Any]
+
+
+def person_body(network: Network, condition: str, person: int | None = None, genes: bool = True, skip: Iterable[str] = (),
+                stage: str = STAGES[-1]) -> Body:
+    """person None is the average person; k draws every measured flux with default_rng([k, 7]).
+    skip: measured fluxes that keep only their physical ceiling. info: dimension, closed_by_genes, blocked."""
     table = without_measurement(read_bounds(condition, stage), skip, stage)
     lb, ub = table_bounds(network, table)
     closed_by_genes = close_unexpressed(network, lb, ub) if genes else 0
     dimension, blocked = close_blocked(network.S, lb, ub)
-
     target = _measured(table)
-    mean, sd = target["mean"].to_numpy(copy=True), target["sd"].to_numpy()
+    mean = target["mean"].to_numpy(copy=True)
     if person is not None:
         scores = person_scores(person, stage)
-        mean += sd * np.array([scores[r] for r in target.index])
-    columns = np.array([network.index[r] for r in target.index])
-    value = nearest(network.S, lb, ub, columns, mean, sd)
+        mean += target["sd"].to_numpy() * np.array([scores[r] for r in target.index])
+    target = pd.DataFrame({"column": [network.index[r] for r in target.index], "mean": mean, "sd": target["sd"],
+                           "status": target["status"], "shared": target["condition"] == "all"}, index=target.index)
+    return Body(lb, ub, target, dict(dimension=dimension, closed_by_genes=closed_by_genes, blocked=blocked))
+
+
+def centres(network: Network, bodies: Sequence[Body]) -> list[np.ndarray]:
+    """Nearest feasible values of the measured fluxes of each body. What does not depend on the condition (rows `all` of
+    the table) takes one value in all of them. Raises when the bodies have no such values."""
+    targets = [tuple(body.target[c].to_numpy() for c in ("column", "mean", "sd")) for body in bodies]
+    shared = set.intersection(*(set(body.target["column"][body.target["shared"]]) for body in bodies))
+    return nearest_together(network.S, [(body.lb, body.ub) for body in bodies], targets, shared if len(bodies) > 1 else ())
+
+
+def narrowed(body: Body, value: np.ndarray, window: float) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """(lb, ub, info) of a body with each measured flux within `window` sd of its value; info adds the table `inputs`."""
+    lb, ub, target = body.lb.copy(), body.ub.copy(), body.target
+    columns, mean, sd = (target[c].to_numpy() for c in ("column", "mean", "sd"))
     lb[columns] = np.maximum(lb[columns], value - window * sd)
     ub[columns] = np.minimum(ub[columns], value + window * sd)
     inputs = pd.DataFrame({"reaction": target.index, "mean": mean, "sd": sd, "value": value, "z": (value - mean) / sd,
                            "status": target["status"].to_numpy()})
-    return lb, ub, dict(dimension=dimension, closed_by_genes=closed_by_genes, blocked=blocked, inputs=inputs)
+    return lb, ub, dict(body.info, inputs=inputs)
+
+
+def person_bounds(network: Network, condition: str, person: int | None = None, window: float = 0.1, genes: bool = True,
+                  skip: Iterable[str] = (), stage: str = STAGES[-1]) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:
+    """(lb, ub, info) of one person in one condition, alone. See `person_body` and `narrowed`."""
+    body = person_body(network, condition, person, genes, skip, stage)
+    return narrowed(body, centres(network, [body])[0], window)

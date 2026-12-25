@@ -118,3 +118,11 @@ MAR09085,glycerol,ceiling,uptake,0,431.6,,,"plasma uM, all of flow",,judgement,"
 MAR09033,NEFA blood pool,ceiling,uptake,0,600,,,"plasma uM, all of flow",,judgement,"About 600 uM of NEFA in fasting plasma: usual textbook value, not taken from a paper of this project",v1
 MAR09043,phenylalanine,ceiling,uptake,0,78.1,,,"plasma uM, all of flow",,judgement,Plasma 78 +- 21 uM: Psychogios 2011 PMC3040193,v1
 MAR09064,tyrosine,ceiling,uptake,0,54.5,,,"plasma uM, all of flow",,judgement,Plasma 55 +- 10 uM: Psychogios 2011 PMC3040193,v1
+MAR08539,PAH,pku,forward,0.0481,0.95,0.4,0.2,umol/kg/h,,judgement,"Classic PKU, whole body 0.13-0.95 umol/kg/h PMID 9637722, a range without mean or sd. The mean and the sd are ours, chosen inside it; only the lower end is x 0.37, the share of the liver (the whole range x 0.37 is 0.05-0.35)",v2
+MAR09064,tyrosine,tyrpku,uptake,11.7,16.9,14.3,1.3,umol/min,,judgement,"The splanchnic uptake of healthy people, 14.3 +- 1.3 umol/min PMID 10655515, taken for PKU too: tests the smaller uptake that we assume there",v2
+MAR11438,phenylpyruvate,healthy,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2
+MAR10440,phenyllactate,healthy,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2
+MAR11440,2-hydroxyphenylacetate,healthy,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2
+MAR11438,phenylpyruvate,mild,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2
+MAR10440,phenyllactate,mild,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2
+MAR11440,2-hydroxyphenylacetate,mild,release,0,14.7,,,umol/kg/h,,judgement,"The ceiling of PKU in every condition, so that it makes no difference between them; the transamination flux is what limits it",v2

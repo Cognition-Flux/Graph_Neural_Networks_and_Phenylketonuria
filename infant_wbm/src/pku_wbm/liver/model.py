@@ -1,6 +1,6 @@
 """Human-GEM as distributed, corrected, and with the reactions and totals that the liver needs.
 
-Every step takes and returns a `campaign_io.Network`; nothing is changed in place. `stage` ("v0", "v1") is the instance
+Every step takes and returns a `campaign_io.Network`; nothing is changed in place. `stage` ("v0", "v1", "v2") is the instance
 that is being built: rows of the tables that came later than that stage are left out, so an old instance can be rebuilt.
 """
 
@@ -16,7 +16,7 @@ from ..campaign_io import Network
 from ..io.matlab import load_mat_model
 from ..paths import CONFIG_DIR, raw_dir
 
-STAGES = ("v0", "v1")
+STAGES = ("v0", "v1", "v2")
 CORRECTIONS = CONFIG_DIR / "human_gem_corrections.csv"
 MODELS = {"2.2.0": ("gem22", "Human-GEM-2.2.0"), "2.1.1": ("gem211", "Human-GEM")}  # version: network name, folder in raw_dir()
 CORRECTION_COLUMNS = ("id", "kind", "reason", "source", "old_lb", "old_ub", "new_lb", "new_ub")
@@ -81,7 +81,7 @@ def exchange_column(network: Network, name: str) -> int:
 
 # ---------------------------------------------------------------- corrections
 
-def read_corrections(stage: str = "v1") -> pd.DataFrame:
+def read_corrections(stage: str = STAGES[-1]) -> pd.DataFrame:
     """config/human_gem_corrections.csv up to a stage. An empty bound keeps the one of the model."""
     table = pd.read_csv(CORRECTIONS, dtype=str, keep_default_na=False)
     table = table[table["since"].map(STAGES.index) <= STAGES.index(stage)]
@@ -90,7 +90,7 @@ def read_corrections(stage: str = "v1") -> pd.DataFrame:
     return table.reset_index(drop=True)
 
 
-def corrected(model: Network, stage: str = "v1") -> Network:
+def corrected(model: Network, stage: str = STAGES[-1]) -> Network:
     """The model with config/human_gem_corrections.csv applied; every equation is compared before its bounds change."""
     version = next(v for v, (name, _) in MODELS.items() if name == model.name)
     reactions = model.reactions.copy()
@@ -145,7 +145,7 @@ def energy_directions(network: Network) -> dict[str, tuple[int, float, float]]:
 
 # ---------------------------------------------------------------- the liver
 
-def liver(model: Network, stage: str = "v1") -> Network:
+def liver(model: Network, stage: str = STAGES[-1]) -> Network:
     """campaign_io.Network with LIV_PYGL, LIV_VTAG and the four totals, named liver22 or liver211.
 
     From v1 on, VLDL has a second source, the fat that the liver already stores: LIV_VSTORE. One fatty acid of each

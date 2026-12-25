@@ -1,6 +1,6 @@
 """Tests of the instance: impossible conversions, the model's functions, inborn errors.
 
-    python -m pku_wbm.liver.acceptance conversions|functions|inborn [--stage v0|v1] [--processes 3]
+    python -m pku_wbm.liver.acceptance conversions|functions|inborn [--stage v0|v1|v2] [--processes 3]
 
 * `impossible_conversions`: with every exchange closed, nothing may turn NADH into NADPH, make ATP, and so on.
 * `functions`: the task lists that Human-GEM ships (data/metabolicTasks), as linear programs with a closed boundary.
@@ -200,7 +200,7 @@ def _step(network: Network, error: str) -> tuple[list[str], np.ndarray]:
     return lost, np.array(closed, dtype=int)
 
 
-def lost_functions(network: Network, error: str, stage: str = "v1") -> list[str]:
+def lost_functions(network: Network, error: str, stage: str = STAGES[-1]) -> list[str]:
     """Measured ranges of the healthy fasting liver that cannot all hold without an enzyme ("" for no error).
 
     The least total relative change of the ranges that makes the liver feasible names what is lost; [] when nothing is.
@@ -235,7 +235,7 @@ def lost_functions(network: Network, error: str, stage: str = "v1") -> list[str]
     return [names.iat[J[i]] for i in np.argsort(-change) if change[i] > 1e-6]
 
 
-def inborn_errors(network: Network, stage: str = "v1", processes: int = 1) -> dict[str, list[str]]:
+def inborn_errors(network: Network, stage: str = STAGES[-1], processes: int = 1) -> dict[str, list[str]]:
     """Error -> measured functions lost, after checking that the healthy liver loses none."""
     lost = parallel.run(functools.partial(lost_functions, network, stage=stage), ["", *ERRORS], processes)
     if lost[0]:
