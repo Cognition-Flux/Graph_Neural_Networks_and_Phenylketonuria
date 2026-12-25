@@ -11,34 +11,39 @@ J=\bigl\{\,j:\ \exists\,w,\ S\,w=0,\ w_j\ne 0,\ w_i=0\ (i\ \text{exchange}),\ \m
 \qquad\text{(E:loopset)}
 ```
 
-In the liver |J| = 1,815, and loops span a space of dimension 1,248. Almost half of the 2,722 free fluxes are therefore loops.
+In the liver |J| = 1,815, and loops span a space of dimension 1,248: 46 % of the 2,722 dimensions are loops and nothing else.
 
 ### 9.2 The remedy
 
 In each draw the fluxes outside J stay as they are. Those inside are replaced by the smallest ones that do the same net work:
 
 ```math
-F_J=\arg\min_{w}\ \sum_{j\in J}\omega_j\,|w_j|
+F_J=\arg\min_{w}\ \sum_{j\in J}\lambda_j\,|w_j|
 \quad\text{subject to}\quad S_J\,w=b,\quad l_J\le w\le u_J,\qquad
 b=-S_{\bar J}\,v_{\bar J}
 \qquad\text{(E:noloops)}
 ```
 
-J̄ are the reactions outside J. ω_j = 1 + 0.01 U_j, with U from `default_rng(11)`, the same in all draws. These weights break ties between equal routes, so that the answer does not depend on the solver. A circle added to w only makes the sum larger, so the smallest solution has none.
+J̄ are the reactions outside J. λ_j = 1 + 0.01 U_j, with U_j ∈ [0, 1) from `default_rng(11).random(|J|)`, the same in all draws. These weights break ties between equal routes, so that the answer does not depend on the solver.
+
+The smallest solution contains no circle. If w contained one that runs along its own fluxes, taking the circle away would leave S_J w as it is and make the sum smaller, so w would not be the smallest.
 
 **Algorithm (A:loops). Remove loops.**
 
 ```text
 input   S, l, u, draws v (n × 10,240), J
 b <- -S_rest v_rest, on the balances that J touches
-Q <- orthonormal basis of {y : y S_J = 0};  b <- b - Q Qᵀ b          what no loop flux can balance: rounding only
-     refuse the run if this moves a balance by more than 1e-10
-split w = w⁺ - w⁻ with w⁺, w⁻ >= 0; solve in µmol, simplex with tolerances 1e-9
-64 fixed blocks of 160 draws; inside a block each program starts from the solution of the one before
-values below 1e-9 become 0; the rest is cut to the limits
+Y <- orthonormal basis of {y : y S_J = 0}
+b <- b - Y Yᵀ b                         what no loop flux can balance: rounding only
+     the run is refused if this moves a balance by more than 1e-10 mmol/gDW/h
+split w = w⁺ - w⁻ with w⁺, w⁻ >= 0
+solve in µmol, by the simplex method with tolerances of 1e-9 µmol/gDW/h
+64 fixed blocks of 160 consecutive rows of the file; inside a block, each program starts from the
+     solution of the one before
+values below 1e-9 mmol/gDW/h become 0; the rest is cut to the limits
 ```
 
-The blocks are fixed so that the result does not depend on the number of threads.
+The blocks are fixed so that the result does not depend on the number of threads. A block is not a chain: row 64 s + c holds draw s of chain c, so 160 rows are two and a half draws of all chains.
 
 ### 9.3 What the result is
 

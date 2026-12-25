@@ -22,7 +22,7 @@ Three words are used throughout. A **flux** is the rate of one reaction, in mmol
 
 **Two companions.** `reports/Sampling Human-GEM - healthy and PKU liver.md` discusses the results. `reports/Sampling Human-GEM - data dictionary of the graph.md` is the short card that travels with the graph.
 
-**One warning before any number.** The PKU liver was made from the healthy one by changing six limits that we chose from published values. What the graph shows about PKU follows from those six changes and from the balances of mass. It is a consistent picture, not a discovery and not patient data.
+**One warning before any number.** The PKU liver was made from the healthy one by changing the limits of six reactions, with values that we chose from published ones. What the graph shows about PKU follows from those changes and from the balances of mass. It is a consistent picture, not a discovery and not patient data.
 
 ## 1. The object at a glance
 
@@ -40,9 +40,9 @@ The result is a directed graph with several types of nodes and edges, together w
 | 𝒱 = ⋃ 𝒱_τ | nodes of 9 types τ | 33,914 nodes | [12](#12-the-graph) |
 | ℰ = ⋃ ℰ_ρ | edges of 9 relations ρ, each an array 2 × E_ρ of node numbers | 115,150 edges | [12](#12-the-graph) |
 | X | attributes of nodes and edges: numbers, vectors, structures | 506 attributes, all described in [appendix D](#appendix-d-dictionary-of-the-tensors) and [E](#appendix-e-dictionary-of-the-tables) | 12 to 16 |
-| M | masks: M = 1 where a number is known | one per attribute with unknown values | [2.6](#26-placeholders) |
+| M | masks: M = 1 where a number is known | one per attribute with unknown values, except four of structure | [2.6](#26-placeholders) |
 | ℛ | the runs | 59 | [11](#11-runs-files-and-the-chain-of-hashes) |
-| l^r, u^r | lower and upper limit of every flux in run r | vectors of 12,685 | [6](#6-the-limits-of-the-fluxes) |
+| l^r, u^r | lower and upper limit of every flux in run r | vectors of n = 12,685 | [6](#6-the-limits-of-the-fluxes) |
 | F^r | the draws of run r, loops removed | matrix of 10,240 × 12,685, of which 8,483 columns are stored | [8](#8-the-sampler), [9](#9-removing-loops) |
 | 𝒯 | tables of identifiers, texts and records | 26 tables | [16](#16-texts-ontologies-and-diseases) |
 
@@ -60,7 +60,17 @@ v^{(q)}\sim\mathrm{Uniform}({𝒫}_r),\qquad q=0,\dots,10{,}239,\qquad \dim{𝒫
 \qquad\text{(E3)}
 ```
 
-F^r is V^r after the internal loops were replaced by the smallest equivalent fluxes (E34). Fluxes outside loops are the same in both. Inside loops F^r is a function of the uniform draw, not a uniform sample.
+F^r is V^r after the internal loops were replaced by the smallest equivalent fluxes (E35). Fluxes outside loops are the same in both. Inside loops F^r is a function of the uniform draw, not a uniform sample.
+
+These sizes are those of the liver with its gene rules, which are 53 of the 59 runs. The others differ:
+
+| Runs | n | Dimension | What else is different |
+|---|---|---|---|
+| `nogenes_…`, 2 runs | 12,685 | 2,966 | the gene rules close nothing |
+| `hepg2_…`, 2 runs | 12,677 | 3,798 | another cell, without the 8 added reactions. In the graph their status is "not in the network of the run" |
+| `budget_…`, 2 runs | 12,685 | 2,722 | the total flux has a cap (E32). The draws are uniform on the part of the polytope below it, and F^r = V^r |
+
+The run with release 2.1.1 (n = 12,756, dimension 2,754) has metabolites that the graph lacks, so it stays outside.
 
 ### 1.2 The main arrays
 
@@ -69,9 +79,9 @@ F^r is V^r after the internal loops were replaced by the smallest equivalent flu
 | Stoichiometric matrix of the liver | S | 8,354 × 12,685, sparse, 54,016 nonzeros | float64 | `edge/metabolite/substrate_of/reaction/stoich`, `edge/reaction/produces/metabolite/stoich`, `edge/reaction/enters/constraint/stoich` |
 | Limits per run | l, u | 12,685 × 59 each | float64 | `node/reaction/lb_run`, `ub_run` |
 | Draws, loops removed | F | 10,240 × 8,483 per run | float32 | `fluxes/run_<run_id>.safetensors`, `flux` |
-| Uniform draws of the reactions that can loop | V on the loops | 10,240 × 1,815 per liver run, 1,982 in HepG2, 0 with a total cap | float32 | same file, `flux_uniform` |
+| Uniform draws of the reactions that can loop | V on the loops | 10,240 × 1,815 per liver run, 1,975 without gene rules, 1,982 in HepG2, 0 with a cap | float32 | same file, `flux_uniform` |
 | Mean, standard deviation | μ, σ | 12,685 × 59 each | float32 | `node/reaction/flux_mean`, `flux_sd` |
-| Quantiles 5, 25, 50, 75, 95 % | Q | 12,685 × 59 × 5 | float32 | `node/reaction/flux_quantiles` |
+| Quantiles 5, 25, 50, 75, 95 % | – | 12,685 × 59 × 5 | float32 | `node/reaction/flux_quantiles` |
 | Reason why a flux is or is not possible | status | 12,685 × 59 | int8 | `node/reaction/status_run` |
 | Atoms per compound | A | 4,096 × 25 | float64 | `node/compound/elements` |
 | Atoms of the molecules, features and coordinates | – | 214,213 × 7 and × 3 | int16, float32 | `ragged/compound/atom_feat`, `atom_pos` |
@@ -91,10 +101,10 @@ The bundle is a folder of 25.1 GB named `humangem-liver-pku-graph-v2`. In this r
 | `fluxes/*.safetensors` | 59 | 24,769,553,192 | the draws: one file per run |
 | `tables/*.parquet` | 26 | 11,689,349 | identifiers, texts and records, one row per item |
 | `pyg/hetero_data.pt` | 1 | 73,440,556 | the same graph as a PyTorch Geometric `HeteroData` |
-| `schema.json` | 1 | 189,111 | name, type, shape, unit, meaning, role, source and licence of every attribute |
+| `schema.json` | 1 | 175,837 | name, type, shape, unit, meaning, role, source and licence of every attribute |
 | `load_bundle.py` | 1 | 19,766 | opens the bundle without this repository |
-| `croissant.json` | 1 | 168,239 | description for dataset tools (Croissant) |
-| `README.md` | 1 | 31,193 | card and data dictionary |
+| `croissant.json` | 1 | 153,984 | description for dataset tools (Croissant) |
+| `README.md` | 1 | 32,147 | card and data dictionary |
 | `LICENSES.md` | 1 | 2,888 | terms of every source |
 | `checksums.sha256` | 1 | 23,217 | SHA-256 of every other file |
 | `source/**/*` | 122 | 73,220,400 | the files of the Human-GEM release that the graph was read from |
@@ -133,7 +143,7 @@ Every relation runs in one direction only. `load_bundle.py` adds the reverse rel
 
 | Stage | Takes | Gives | Code in `src/pku_wbm/` | Section |
 |---|---|---|---|---|
-| 1. Network | Human-GEM, 204 corrections, 8 added reactions | S, general limits | `liver/model.py` | [4](#4-the-network) |
+| 1. Network | Human-GEM 2.2.0, 192 corrections, 8 added reactions | S, general limits | `liver/model.py` | [4](#4-the-network) |
 | 2. Limits | 127 published or chosen limits, gene expression | l, u of 77 cases, frozen as instance `v2` | `liver/bounds.py`, `liver/build.py`, `liver/hepg2.py` | [6](#6-the-limits-of-the-fluxes) |
 | 3. Preparation | S, l, u | dimension, a basis, a point well inside, with proof | `sampling/polytope.py` | [7](#7-preparing-the-polytope) |
 | 4. Sampling | the basis | 10,240 draws per run | `sampling/sparse_chr.py`, `sampling/_sweeps.cpp` | [8](#8-the-sampler) |
@@ -146,7 +156,7 @@ Every relation runs in one direction only. `load_bundle.py` adds the reverse rel
 
 ### 2.1 Symbols
 
-Counting starts at 0, as in the files. Vectors are columns. Inequalities between vectors hold entry by entry.
+Counting starts at 0, as in the files. Vectors are columns. Inequalities between vectors hold entry by entry. The table gives the letters that keep their meaning in the whole text. Any other letter is defined where it appears and holds only in that section.
 
 | Symbol | Meaning | Size or range |
 |---|---|---|
@@ -159,7 +169,7 @@ Counting starts at 0, as in the files. Vectors are columns. Inequalities between
 | K, Z | reactions that can move; reactions proven to be always zero | \|K\| = 5,999; \|Z\| = 2,749 in the liver |
 | N, t₀, z | basis of the null space, a fixed solution and the d free fluxes: v_K = t₀ + N z | \|K\| × d, \|K\|, d |
 | G, g | groups of proportional fluxes; index of a group | G = 4,037 in the liver |
-| x | flux of a group, scaled | G |
+| x | flux of a group, measured by one of its members | G |
 | T | table of a basis: how the G − d dependent groups follow from the d free ones | (G − d) × d |
 | B | number of bases that a run mixes | 12 |
 | C | chains of a run | 64 |
@@ -167,10 +177,13 @@ Counting starts at 0, as in the files. Vectors are columns. Inequalities between
 | ζ | room of a polytope: how far its best point stays from the limits, as a share of their width | 0 to 1 |
 | J | reactions that can run in a loop with every exchange closed | 1,815 in the liver |
 | σ | standard deviation | – |
-| R̂, ESS | convergence factor; effective sample size | see (E36), (E37) |
+| ς | sign of a flux that has a limit at zero: +1 or −1 | – |
+| R̂, ESS | convergence factor; effective sample size | see (E37), (E38) |
 | k | virtual person | p00 … p19 |
 | ⌊·⌋ | rounding down | – |
 | Φ⁻¹ | quantile function of the standard normal law | – |
+
+Without the gene rules the liver is larger: d = 2,966, \|K\| = 6,431, \|Z\| = 2,751, G = 4,395 and \|J\| = 1,975. HepG2 has n = 12,677, m = 8,349, d = 3,798, G = 5,824 and \|J\| = 1,982.
 
 ### 2.2 Units and constants
 
@@ -203,7 +216,7 @@ All binary numbers are little-endian and stored row by row (C order), as safeten
 | bool | 1 | masks and marks | exact |
 | text | – | tables only, UTF-8 | – |
 
-The draws are rounded to float32 when they are saved. That is why S v computed from the files is about 4·10⁻⁷ instead of the 3·10⁻¹⁰ of the calculation.
+The draws are rounded to float32 when they are saved. That is why the largest entry of S v computed from the files is about 4·10⁻⁷, and 1.9·10⁻⁶ in the two runs with a cap, whose loops are large. In the calculation it was about 10⁻⁹.
 
 ### 2.4 Identifiers
 
@@ -238,6 +251,7 @@ A placeholder stands where there is no value. Each has one meaning:
 | Placeholder | Where | Means |
 |---|---|---|
 | NaN, with `<name>_mask` = false | any float attribute | unknown. The mask is true where the number is known. When all columns of a matrix are known together, the mask has one column |
+| NaN, without a mask | `atom_pos`, `atom_partial_charge`, `residue_xyz` of the models and `residue_xyz` of the measured structures, all in `structures.safetensors` | unknown: the atom has no coordinates or no partial charge |
 | code 0 | attributes that end in `_code` | unknown. The other codes are in [appendix F](#appendix-f-labels-of-codes-and-columns) |
 | −1 | `ragged/gpr/tree` | "no gene" in a row that is an operator, "no parent" in the root |
 | R, X, Y | formulas; columns 22 to 24 of `elements` | a group of atoms that the release does not specify, such as a fatty acid chain |
@@ -319,10 +333,13 @@ input   identifiers, sorted; block size b (100; 20 for Reactome)
 for each block of b identifiers:
     if the block and its record are on disk: skip it
     ask the source, with a generic agent name and compressed answers
-    answer          -> write it as it came, compressed; fsync; rename
-    404             -> record the identifier as absent
+    answer          -> write its entries as compact JSON, compressed; fsync; rename.
+                       A protein model is saved whole, as the mmCIF file of AlphaFold DB
+    404             -> the source has none: recorded as absent
     401, 403, 451   -> record the block as refused; do not try to get around it
-    record beside it: address, date, SHA-256, number asked, identifiers without answer
+    record beside it: address, date, SHA-256, number asked
+                      UniProt, AlphaFold DB, Reactome: also the identifiers without answer
+                      Rhea and MetaNetX: the missing ones show in the entries
 ```
 
 Many identifiers in the release have been replaced since. Each was compared with the current list of its source, and the table `identifier_status` keeps the answer:
@@ -372,7 +389,8 @@ Three networks are used:
 - `liver22` is release 2.2.0 with the corrections and the eight added reactions. `hepg2` is the same release with the corrections only. `liver211` is release 2.1.1 with its corrections and the added reactions.
 - S is stored by columns (compressed sparse column, float64) in the frozen instance, and as two lists of edges in the graph: 26,964 entries for substrates and 27,015 for products. Another 37 entries define the totals.
 - 95.4 % of the coefficients are integers. The largest, 77,243, belongs to the lipase that breaks down chylomicrons (`MAR00001`). The widest row is H⁺ in the cytosol, with 2,618 reactions.
-- "Two-way" counts reactions whose limits in the release allow both directions. An exchange is a column with one single entry.
+- "Two-way" counts reactions whose limits allow both directions after the corrections (4.5). In the releases there are 5,535 (2.2.0) and 5,668 (2.1.1).
+- An exchange is a column with one single metabolite. 29 of the 1,654 exchanges also have an entry in the row of a total (4.4).
 
 ### 4.4 The eight added reactions
 
@@ -382,7 +400,9 @@ Three reactions stand for steps that the release lacks or splits over many lipid
 |---|---|---|---|
 | `LIV_PYGL` | glycogen + Pi → glucose 1-phosphate | 0 to 1,000 | glycogen phosphorylase on a generic glycogen |
 | `LIV_VTAG` | 3 ATP + H₂O + 3 plasma fatty acids + sn-glycerol 3-phosphate → 3 AMP + 3 H⁺ + Pi + 3 PPi + VLDL triacylglycerol | 0 to 1,000 | triacylglycerol for VLDL from the fatty acids of plasma |
-| `LIV_VSTORE` | ATP + H₂O (+ 1 unit of `LIV_VNET`) → AMP + H⁺ + PPi + VLDL triacylglycerol | 0 to 1,000 | the same from the fat stored in the liver, with one fatty acid taken off and put back |
+| `LIV_VSTORE` | ATP + H₂O → AMP + H⁺ + PPi + VLDL triacylglycerol, and −1 in the row of `LIV_VNET` | 0 to 1,000 | the same from the fat stored in the liver, with one fatty acid taken off and put back |
+
+All metabolites are in the cytosol, except the plasma fatty acids (`MAM02560e`, outside the cell) and the VLDL triacylglycerol (`MAM02959r`, endoplasmic reticulum). The coefficients are those of the equations.
 
 Five more columns are **totals**. A total T_k adds fluxes with coefficients c_kj. It gets a row of its own and a flux of its own, so that one limit can hold the sum:
 
@@ -403,13 +423,13 @@ Five more columns are **totals**. A total T_k adds fluxes with coefficients c_kj
 
 ### 4.5 Corrections of the release
 
-The release allows some conversions that no cell can do, such as making ATP from nothing. `config/human_gem_corrections.csv` closes them or makes them one-way, one row per reaction, each with its reason and source. It has 204 rows; 192 apply to release 2.2.0 and 200 to 2.1.1.
+The release allows some conversions that no cell can do, such as making ATP from nothing. `config/human_gem_corrections.csv` closes them or makes them one-way, each row with its reason and source. It has 204 rows for 202 reactions: 192 apply to release 2.2.0 and 200 to 2.1.1. `MAR04654` and `MAR08740` have one row for each release, because the releases write them differently.
 
 | Kind | In 2.2.0 | Where it comes from |
 |---|---|---|
-| test | 113 | found by the tests of 4.6 and confirmed in a database or article |
+| test | 113 | found by the tests of 4.6. For 58 of them the reason is supported by a database or an article. The other 55 are transports and copies for which the release names no gene: their only support is the release itself and our test |
 | authors | 61 | the authors of Human-GEM removed or changed it on their development branch after the release |
-| energy | 14 | the reaction energy published with the release fixes the direction, by rule (E6) |
+| energy | 14 | the energy of the reaction fixes the direction: 13 by rule (E6) with the energies published with the release, and `MAR08987`, the entry of pyrophosphate into the mitochondrion, by our own estimate |
 | judgement | 4 | our choice, not confirmed: three copies of the respiratory chain that run through vitamin E quinone, and one lumped copy of a pterin reaction |
 
 **Algorithm (A2). Apply the corrections.**
@@ -417,7 +437,8 @@ The release allows some conversions that no cell can do, such as making ATP from
 ```text
 input   network (S, l, u) of one release; table of corrections
 for each row whose release list names this release:
-    j <- column of the reaction; stop if the equation in the row is not the one in the network
+    j <- column of the reaction
+    stop everything if the equation in the row is not the one in the network
     new_l <- the row's lower limit, or l_j if the cell is empty; the same for new_u
     stop if (new_l, new_u) = (l_j, u_j): a row that changes nothing is an error of the table
     record (id, kind, reason, source, l_j, u_j, new_l, new_u); l_j, u_j <- new_l, new_u
@@ -439,7 +460,7 @@ The largest and smallest values are reached at the ends of the ranges, term by t
 
 ### 4.6 Tests that the network must pass
 
-All three are linear programs, solved after scaling the matrix (E19).
+All three are linear programs. The matrix is scaled first (E19), except in the test of the functions, whose limits are on the balances themselves.
 
 **Impossible conversions.** Let d be a conversion that cannot happen by itself, for example d = (ADP −1, Pi −1, H⁺ −1, ATP +1, H₂O +1). With every exchange closed and only the signs of the limits kept,
 
@@ -449,11 +470,18 @@ v_j\ge 0\ \text{if}\ l_j\ge 0,\quad v_j\le 0\ \text{if}\ u_j\le 0
 \qquad\text{(E7)}
 ```
 
-The answer is 1 if the network can do it and 0 if it cannot. Nine conversions are tested: NADH + NADP⁺ → NAD⁺ + NADPH in the cytosol, the mitochondria, the endoplasmic reticulum and the peroxisome; NADH → NAD⁺ + H⁺ without acceptor; acetate + H⁺ → acetaldehyde + ½ O₂; xylulose 5-phosphate + ADP → xylulose + ATP; tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH; and ADP + Pi → ATP.
+The answer is 1 if the network can do it and 0 if it cannot. Nine conversions are tested:
 
-**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed.
+- NADH + NADP⁺ → NAD⁺ + NADPH, in the cytosol, the mitochondria, the endoplasmic reticulum and the peroxisome (four tests);
+- NADH → NAD⁺ + H⁺, with nothing that takes the electrons;
+- acetate + H⁺ → acetaldehyde + ½ O₂, in the endoplasmic reticulum;
+- xylulose 5-phosphate + ADP + H⁺ → xylulose + ATP;
+- tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH + H⁺;
+- ADP + Pi + H⁺ → ATP + H₂O. Without a compartment named, the place is the cytosol.
 
-**Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy measured ranges [l_j, u_j], j ∈ M, are allowed to give way at a cost:
+**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed.
+
+**Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy ranges [l_j, u_j] of the table of limits that are still open after the enzyme is removed, j ∈ M, are allowed to give way at a cost. Without any enzyme removed they are 84: 31 measured and 53 judged by us.
 
 ```math
 \min\ \sum_{j\in M}(p_j+q_j)\quad\text{subject to}\quad S\,v=0,\quad
@@ -461,14 +489,14 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 \qquad\text{(E8)}
 ```
 
-A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes its transports between cytosol and mitochondria.
+A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
 
 | Test | Network | Result | Of |
 |---|---|---|---|
 | Impossible conversions still possible | release 2.2.0 | 7 | 9 |
 | | corrected | 0 | 9 |
 | | corrected, with the liver reactions | 0 | 9 |
-| Essential functions kept, H⁺ free outside the cell | corrected | 57 | 57 |
+| Essential functions kept, H⁺ free | corrected | 57 | 57 |
 | Functions of the full list kept, H⁺ free | corrected | 265 | 265 |
 | The same, H⁺ closed | corrected | 188 | 265 |
 | Inborn errors that lose a measured function | liver | 12 | 17 |
@@ -566,7 +594,7 @@ l_j=u_j=0\ \text{ if }\ \neg\,\mathrm{holds}(\mathrm{rule}_j,P)
 - `MAR06916` (ATP synthase) and `MAR06914` (cytochrome c oxidase) are exempt, because their rules ask for forms of a subunit that the liver replaces by others.
 - In the healthy average liver the rule closes 421 reactions that were still open. The threshold of 1 nTPM is a common convention, assumption (H10).
 
-Messenger RNA says whether an enzyme may be there. It is not used to scale any flux.
+Messenger RNA says whether an enzyme may be there. It is not used to scale any flux, and no other tissue enters the limits.
 
 ### 5.5 The example
 
@@ -578,7 +606,7 @@ The rule of PAH is a single gene, `ENSG00000171759`, symbol PAH. Its tree is one
 
 **Healthy.** An adult of 70 kg after a night without food. The liver takes up oxygen, fatty acids, lactate, glycerol and amino acids. It releases glucose, ketone bodies, urea, plasma proteins and VLDL.
 
-**Classic PKU.** In phenylketonuria the enzyme PAH works too little, so phenylalanine is not turned into tyrosine and builds up in the blood. More of it is then changed by transamination into phenylpyruvate, which becomes phenyllactate and other acids. The model gets less PAH, more transamination, less uptake of tyrosine and wider limits for phenylacetate, and nothing else.
+**Classic PKU.** In phenylketonuria the enzyme PAH works too little, so phenylalanine is not turned into tyrosine and builds up in the blood. More of it is then changed by transamination into phenylpyruvate, which becomes phenyllactate and other acids. The model gets less PAH, more transamination, less uptake of tyrosine, and wider ranges for the uptake of phenylalanine, the uptake of phenylacetate and the output of phenylacetylglutamine. Nothing else differs (6.8).
 
 **Mild PKU.** Between the two. We found ranges for it but no mean, so its PAH and its uptake of phenylalanine and tyrosine are only limited by ranges. Its transamination is worked out as in the other two states.
 
@@ -587,21 +615,21 @@ The rule of PAH is a single gene, `ENSG00000171759`, symbol PAH. Its tree is one
 `config/liver_fasting_bounds.csv` has 127 rows. Each gives a range, and sometimes a mean and a standard deviation, in the unit of its source. The value x becomes a flux by a factor f:
 
 ```math
-v = f\,x,\qquad W=1500\ \mathrm{g}\times 0.27=405\ \mathrm{g\ dry\ liver}
+v = f\,x,\qquad m_{\mathrm{dry}}=1500\ \mathrm{g}\times 0.27=405\ \mathrm{g\ of\ dry\ liver}
 \qquad\text{(E13)}
 ```
 
 | Unit of the source | Factor f to mmol/gDW/h | Value |
 |---|---|---|
 | mmol/gDW/h | 1 | 1 |
-| mmol/min, whole liver | 60 / W | 0.148148 |
-| µmol/min, whole liver | 60 / W / 1,000 | 1.48148·10⁻⁴ |
-| µmol/kg/min, per kg of body | 70 · 60 / W / 1,000 | 0.0103704 |
-| µmol/kg/h, per kg of body | 70 / W / 1,000 | 1.72840·10⁻⁴ |
+| mmol/min, whole liver | 60 / m_dry | 0.148148 |
+| µmol/min, whole liver | 60 / m_dry / 1,000 | 1.48148·10⁻⁴ |
+| µmol/kg/min, per kg of body | 70 · 60 / m_dry / 1,000 | 0.0103704 |
+| µmol/kg/h, per kg of body | 70 / m_dry / 1,000 | 1.72840·10⁻⁴ |
 | µmol/g wet liver/min | 60 / 1,000 / 0.27 | 0.222222 |
-| mmol of triacylglycerol/min, as VLDL particles | 60 / W / 10,385 | 1.42656·10⁻⁵ |
-| g/day of a protein of molar mass M g/mol | 1,000 / 24 / W / M | 0.102881 / M |
-| plasma µM, all of the blood flow | 1.5 L/min · 60 / W / 1,000 | 2.22222·10⁻⁴ |
+| mmol of triacylglycerol/min, as VLDL particles | 60 / m_dry / 10,385 | 1.42656·10⁻⁵ |
+| g/day of a protein of molar mass M_r g/mol | 1,000 / 24 / m_dry / M_r | 0.102881 / M_r |
+| plasma µM, all of the blood flow | 1.5 L/min · 60 / m_dry / 1,000 | 2.22222·10⁻⁴ |
 | plasma µM, a quarter of the flow | a quarter of the above | 5.55556·10⁻⁵ |
 
 The last two are ceilings: the liver cannot take up more of a substance than the blood brings. A flux of uptake changes sign: its range [a, b] becomes [−f b, −f a], and its mean −f x.
@@ -618,6 +646,8 @@ The last two are ceilings: the liver cannot take up more of a substance than the
 
 Rows of the condition `ceiling` are read only for a flux whose measurement is left out (6.9).
 
+Within one condition the row that was added later wins (column "Since" of [Appendix A](#appendix-a-the-table-of-limits)). In instance `v2` this replaces seven older rows: `MAR08539` for pku, and `MAR10440`, `MAR11438` and `MAR11440` for healthy and for mild.
+
 ### 6.3 Building one liver
 
 **Algorithm (A4). Limits of a person before the measurements narrow them.**
@@ -627,17 +657,19 @@ input   network (S, l, u) after the corrections; rows of the condition; person k
 1  every exchange:           l_j = u_j = 0        nothing enters or leaves unless the table says so
    every other reaction:     l_j, u_j clipped to [-1000, 1000]
    every row of the table:   l_j, u_j <- its range; an empty side keeps the side it had
-2  every reaction with a rule that fails with the genes of the liver:  l_j = u_j = 0        (E12)
-3  every two-way reaction that the balances force to zero:             l_j = u_j = 0        (below)
-4  targets: for each row with mean mu and sd s, the pair (mu + s * score_k, s)              (E14)
+2  every reaction with a rule that fails with the genes of the liver:  l_j = u_j = 0      (E12)
+3  every two-way reaction that the balances force to zero:            l_j = u_j = 0      (below)
+4  targets: for each row with mean mu and sd s, the pair (mu + s * score_k, s)            (E14)
 output  l, u, targets, number of reactions closed in steps 2 and 3
 ```
 
 Step 3 finds the reactions that the signs let move (E20), computes the null space of those columns of S modulo a prime, and closes the reactions that are zero in all of it. It changes nothing in the set of feasible fluxes. It only writes down what the balances already imply.
 
-### 6.4 The 23 measured fluxes
+### 6.4 The 23 fluxes with a mean
 
-These fluxes are held in a narrow window around a published mean. In the PKU column "same" means the same window as in the healthy liver, and phenylalanine uptake keeps only a range because no one has measured it.
+22 of these fluxes have a published measurement. The other one, the transamination `MAR06725`, has a mean that we worked out (6.8). Each is held in a narrow window around the value nearest to its mean that the balances allow (6.6, 6.7).
+
+In the PKU column "same" means the same window as in the healthy liver. Three means of PKU are our judgement: PAH, transamination and tyrosine uptake. Phenylalanine uptake keeps only a range there, because we found no measurement.
 
 | Reaction | Name | Published, healthy | Mean ± sd, mmol/gDW/h | Centre used | Window, healthy | Window, PKU |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -665,7 +697,9 @@ These fluxes are held in a narrow window around a published mean. In the PKU col
 | `MAR09064` | tyrosine | 14.3 ± 1.3 umol/min | -0.002119 ± 0.000193 | -0.0021185 | [-0.0021378, -0.0020993] | [-0.0013729, -0.0013481] |
 | `MAR06725` | phenylalanine transamination | 0.65 ± 0.325 umol/kg/h | 0.0001123 ± 5.62e-05 | 0.00011235 | [0.00010673, 0.00011796] | [0.0012069, 0.0013339] |
 
-Negative values are uptakes. The published values are of the whole liver or body; the fourth column has them after (E13).
+Negative values are uptakes. The published values are of the whole liver or body, except those of citrate synthase and pyruvate carboxylase, which are per gram of wet liver. The fourth column has them after (E13).
+
+Two windows do not contain the published mean. The balances do not allow all the means at once, and the nearest state puts the misfit on these two: the centre of the VLDL output is 0.90 standard deviations below its mean, and in the healthy liver the centre of the phenylalanine uptake is 0.49 below.
 
 ### 6.5 Virtual people
 
@@ -676,7 +710,7 @@ Person k = 0 … 19 has one score for each flux with a mean, the same in health 
 \qquad\text{(E14)}
 ```
 
-The ξ come from `numpy.random.default_rng([k, 7])`, one after another over the fluxes in alphabetical order of their identifiers. The scores of different fluxes are independent. Real people are not like that: someone who takes up more oxygen probably also burns more fat. The 20 people show how much the published spread matters, not how people vary (H8).
+The ξ come from `numpy.random.default_rng([k, 7])`, one after another over the 23 fluxes of 6.4, in alphabetical order of their identifiers. PKU uses the same 23 numbers, although phenylalanine uptake has no mean there and does not need its own. The scores of different fluxes are independent. Real people are not like that: someone who takes up more oxygen probably also burns more fat. The 20 people show how much the published spread matters, not how people vary (H8).
 
 ### 6.6 The nearest state that balances
 
@@ -690,7 +724,7 @@ Published means come from different studies and do not satisfy S v = 0 together.
 
 Each absolute value is split into two variables between 0 and 1,000, and a shared flux counts once. The program is solved by an interior-point method (HiGHS, 300 s at most) on the scaled matrix (E19).
 
-Solving all conditions together is what makes the comparison fair. When each condition was solved alone (instance `v1`), the shared fluxes moved apart in 19 of 20 people, and 110 reactions differed between the average livers instead of 40.
+Solving all conditions together is what makes the comparison fair. When each condition was solved alone (instance `v1`), the shared fluxes moved apart in 19 of 20 people. Then 110 reactions changed between the average livers instead of 40, counted as in [19.2](#192-which-fluxes-change).
 
 The cases that share one search are: the two of each person; the average group with five states (healthy, mild, pku, altpku, tyrpku), whose values the cases `budget`, `wide` and `gem211` use too; and the two cases `nogenes`.
 
@@ -703,7 +737,9 @@ l_j\leftarrow\max(l_j,\ y_j-w\,\sigma_j),\qquad u_j\leftarrow\min(u_j,\ y_j+w\,\
 \qquad\text{(E16)}
 ```
 
-So a run describes one person with well-known fluxes, not the spread of a population. The cases `wide` use w = 0.5, and [section 20](#20-results) shows that fluxes below 10⁻⁴ mmol/gDW/h depend on this choice.
+So a run describes one person with well-known fluxes, not the spread of a population.
+
+The size of many fluxes depends on this choice. The cases `wide` use w = 0.5. There the fluxes below 10⁻⁴ mmol/gDW/h are 4.4 times larger in the median, and those between 10⁻⁴ and 10⁻³ about twice as large. The fluxes above 10⁻³ stay near the same size in the median (0.95 times), but about 60 % of them change by more than a tenth ([20.5](#205-how-much-depends-on-our-choices)).
 
 ### 6.8 What differs between healthy and PKU
 
@@ -720,11 +756,11 @@ Exactly six reactions of the average liver have other limits in classic PKU. The
 
 | Reaction | Value used for PKU | Basis |
 |---|---|---|
-| PAH, `MAR08539` | 0.4 ± 0.2 µmol/kg/h; range 0.048 to 0.95 | classic PKU has 0.13 to 0.95 in the whole body (PMID 9637722). The mean and the deviation inside that range are our choice |
+| PAH, `MAR08539` | 0.4 ± 0.2 µmol/kg/h; range 0.048 to 0.95 | classic PKU has 0.13 to 0.95 in the whole body (PMID 9637722). The lower end is 0.13 × 0.37, the share of the liver; the upper end is not scaled. The mean and the deviation inside that range are our choice |
 | Transamination, `MAR06725` | 7.35 ± 3.675 µmol/kg/h; range 0 to 14.7 | (E17) at 1.2 mM of phenylalanine in plasma. That half of it runs in the liver is our judgement |
 | Tyrosine uptake, `MAR09064` | 9.18 ± 0.83 µmol/min | the healthy uptake times 41.1 / 64, the ratio of tyrosine in plasma (PMID 10870846). Our judgement |
-| Phenylalanine uptake, `MAR09043` | 4 to 29 µmol/min, no mean | no measurement found |
-| Phenylacetate and phenylacetylglutamine | ceilings × 2.6 | their ratio in plasma (PMC10343293) |
+| Phenylalanine uptake, `MAR09043` | 4 to 29.05 µmol/min, no mean | no measurement found. The upper end is that of the healthy range, 11.9, plus the most that transamination can take, 14.7 µmol/kg/h = 17.15 µmol/min |
+| Phenylacetate uptake, `MAR10439`, and phenylacetylglutamine output, `MAR09391` | ceilings × 2.6 | their ratio in plasma (PMC10343293) |
 
 The rate of transamination follows Michaelis and Menten with the published V_max = 0.063 mmol/L/h and K_m = 1.37 mM (PMC8298439):
 
@@ -744,7 +780,7 @@ A case is a network with one pair of vectors l and u. Instance `v2` freezes 77. 
 | `avg_healthy`, `avg_mild`, `avg_pku` | 3 | – | the main comparison, three seeds each |
 | `p00_…` to `p19_…`, healthy and pku | 40 | means moved by (E14) | spread, and training data |
 | `hepg2_healthy`, `hepg2_pku` | 2 | another cell with its own measured rates (6.10) | a system with more data |
-| `budget_healthy`, `budget_pku` | 2 | the same limits; the run adds a cap on the total flux (E31) | does the way of treating loops matter? |
+| `budget_healthy`, `budget_pku` | 2 | the same limits; the run adds a cap on the total flux (E32) | does the way of treating loops matter? |
 | `nogenes_healthy`, `nogenes_pku` | 2 | step 2 of (A4) is left out | does gene expression matter? |
 | `wide_healthy`, `wide_pku` | 2 | w = 0.5 | does the width of the windows matter? |
 | `altpku_pku` | 1 | PAH 1.8 ± 0.8 µmol/kg/h, from another study | does the PKU value matter? |
@@ -752,7 +788,7 @@ A case is a network with one pair of vectors l and u. Instance `v2` freezes 77. 
 | `gem211_healthy` | 1 | release 2.1.1 | does the release matter? |
 | `loo_<reaction>` | 23 | healthy, with the measurement of one flux removed. An uptake keeps what the blood can bring, any other flux 0 to 1,000 | can the model predict it? |
 
-For the 23 `loo` cases and for HepG2 the nearest state is searched alone, because values shared with another case would reveal the flux that was left out.
+For the 23 `loo` cases the nearest state is searched alone, because values shared with another case would reveal the flux that was left out. HepG2 is another network and has a search of its own (6.10).
 
 ### 6.10 HepG2
 
@@ -761,15 +797,23 @@ HepG2 is a line of liver tumour cells. A published study measured its growth and
 **Algorithm (A5). Limits of the HepG2 cell.**
 
 ```text
-1  every exchange may release; uptake is closed, except: 18 vitamins, lipids and other trace nutrients, at most 0.01 each;
-   water, phosphate, sulfate and Fe2+, at most 10 each; O2, at most 0.5. Hydroxide may not leave.
-   ATP for maintenance (MAR03964) is at least 1.0. The 24 measured rates get their 95 % intervals [lo, hi].
-2  h = (hi - lo) / 2;  D* = least possible value of the largest |v_j - best_j| / h_j
-   then the least sum of those distances with each one <= 1.001 D* + 1e-6. Its fluxes are the centres y.
-3  window: y -+ 0.02 h, inside [lo, hi]. For the records, sd = h / 1.96
+1  release: open in every exchange, except hydroxide and the 18 exchanges that the corrections close
+   uptake:  closed, except
+              18 vitamins, lipids and other trace nutrients   at most 0.01 each
+              water, phosphate, sulfate and Fe2+              at most 10 each
+              O2                                              at most 0.5
+   ATP for maintenance (MAR03964): at least 1.0
+   the 24 measured rates: their 95 % intervals [lo, hi]
+2  h = (hi - lo) / 2
+   D* = least possible value of the largest |v_j - best_j| / h_j
+   centres y: the fluxes with the least sum of those distances, each one <= 1.001 D* + 1e-6
+3  window: y -+ 0.02 h, inside [lo, hi].  For the records, sd = h / 1.96
 4  range of PAH that these rates force: its least and largest value, by two linear programs: [a, b]
-5  PKU: PAH <= 0.03 (a + b) / 2;  phenylalanine goes back to its whole interval;  tyrosine may be taken up as fast
-   as phenylalanine, because without PAH the measured tyrosine has no solution
+5  PKU: PAH <= 0.03 (a + b) / 2
+        phenylalanine goes back to its whole interval
+        tyrosine: the lower limit becomes that of phenylalanine, so it may be taken up as fast;
+        the upper limit goes back to that of its own whole interval.
+        Without PAH the measured rate of tyrosine has no solution
 6  step 3 of (A4)
 ```
 
@@ -815,14 +859,16 @@ A=\mathrm{diag}(e)\;S\;\mathrm{diag}(s),\qquad x_j=\frac{v_j}{s_j},\qquad S\,v=0
 \qquad\text{(E19)}
 ```
 
-Rounds 1 to 20 divide each row by the geometric mean of its nonzeros, and then each column by its own. Rounds 21 to 30 divide rows and columns at once by the square root of their largest entry, so that this entry tends to 1. The scaling changes no answer, only the accuracy.
+Rounds 1 to 20 divide each row by the geometric mean of its nonzeros, and then each column by its own. Rounds 21 to 30 divide rows and columns at once by the square root of their largest entry, so that this entry tends to 1. The scaling changes no answer, only the accuracy. It is computed again for every submatrix that is used, such as S_K below.
 
 ### 7.2 Reactions that are always zero
 
-A one-way reaction may be open and still never run, because nothing can use what it makes. Let O be the reactions with a limit at zero, σ_j = +1 if l_j = 0 and σ_j = −1 if u_j = 0. One linear program finds all of them at once:
+First the reactions with l_j = u_j leave the problem. In the average liver there are 3,937, all with the value zero.
+
+A one-way reaction may be open and still never run, because nothing can use what it makes. Let O be the open reactions with one limit at zero, and let ς_j be the sign that they may have: +1 if l_j = 0 and −1 if u_j = 0. One linear program finds all of them at once:
 
 ```math
-\max\ \sum_{j\in O}t_j\quad\text{subject to}\quad A\,x=0,\quad \sigma_j x_j\ge t_j,\quad 0\le t_j\le 1\ \ (j\in O)
+\max\ \sum_{j\in O}t_j\quad\text{subject to}\quad A\,x=0,\quad \varsigma_j x_j\ge t_j,\quad 0\le t_j\le 1\ \ (j\in O)
 \qquad\text{(E20)}
 ```
 
@@ -835,13 +881,13 @@ A two-way reaction can also be held at zero by the balances alone. These show up
 ```math
 \zeta=\max\ z\le 1\quad\text{subject to}\quad S\,v=0,\quad
 \frac{v_j-l_j}{w^l_j}\ge z\ (l_j\neq 0),\quad \frac{u_j-v_j}{w^u_j}\ge z\ (u_j\neq 0),\quad
-\sigma_jv_j\ge 0\ (j\in O)
+\varsigma_jv_j\ge 0\ (j\in O)
 \qquad\text{(E21)}
 ```
 
 with w = min(half the width of the interval, the size of the limit). ζ is the room of the case, and a case with ζ < 10⁻⁵ is refused. Let v¹ be its solution and v² the solution of (E20). Then v° = v¹ + ε v² is strictly inside every limit, where ε is half of the largest step that keeps the nonzero limits, or 1 if none stops it.
 
-Each program is solved with HiGHS on one thread: the simplex method with tolerances of 10⁻⁹, and if it does not finish, an interior-point method with crossover, 300 s at most.
+All programs are solved with HiGHS on one thread, 300 s at most. (E20) uses the interior-point method without crossover, and with it if some t_j stays undecided. (E21) uses the simplex method with tolerances of 10⁻⁹, and if that does not finish, the interior-point method with crossover.
 
 ### 7.4 The free fluxes
 
@@ -859,24 +905,34 @@ z holds the free fluxes themselves, so N has a 1 in the row of each free flux. W
 \qquad\text{(E23)}
 ```
 
-The elimination takes columns by decreasing ω_j / s_j, so wide fluxes become dependent and narrow ones stay free.
+The elimination takes columns by decreasing ω_j / s_j, with the column scales s of S_K, so wide fluxes become dependent and narrow ones stay free.
 
 **Algorithm (A6). From limits to a basis.**
 
 ```text
-input   S, l, u. Refused: NaN; l > u; a limit with 0 < |limit| < 1e-12; an interval narrower than 1e-9 of its limits
+input   S, l, u
+        refused: NaN; l > u; a limit with 0 < |limit| < 1e-12;
+                 an interval narrower than 1e-9 of its limits
 1  scale the matrix (E19); solve (E20) -> K, Z; solve (E21) -> room, v°
-2  numeric elimination of A on the columns K, in floating point:
-       columns by decreasing omega/s; in a column, the pivot is the largest entry of the rows left; none above 1e-9: free
+2  numeric elimination of the scaled S_K, in floating point:
+       columns by decreasing omega/s
+       in a column, the pivot is the largest entry of the rows left
+       if none is above 1e-9, the flux is free
        after each subtraction a - g, a result below 1e-11 max(|a|, |g|) is set to exactly 0
-3  the same elimination, with the dependent fluxes of step 2, in whole numbers modulo the prime p = 2,147,483,629:
-       coefficients as the exact decimals of the model; pivot = the row with fewest entries; inverse a^(p-2) mod p
+3  the same elimination, with the dependent fluxes of step 2, in whole numbers modulo the prime
+   p = 2,147,483,629:
+       coefficients as the exact decimals of the model
+       pivot = the row with fewest entries; the inverse of a is a^(p-2) mod p
        -> exact rank, exact pattern of zeros of N, rows of N that are proportional to one another
-   refused if those fluxes depend on one another, or if an independent balance is left over
-4  delete the entries of N that step 3 proves to be zero. Their largest effect is kept as `debris`; refused above 1e-6
-5  t0: zero in instance v2, where no flux is fixed at a value other than zero. In general, a sparse LU solution with
-   three rounds of refinement
-6  groups (7.5); centre = the first mix p v° + (1 - p) v, p in {0, 0.1, 0.3, 0.6, 0.9, 1}, strictly inside all intervals
+   refused if those fluxes depend on one another, if an independent balance is left over,
+   or if step 2 gave zero for an entry that is not zero modulo p
+4  delete the entries of N that step 3 proves to be zero
+       their largest effect is kept as `debris`; refused above 1e-6
+5  t0: zero in instance v2, where no flux is fixed at a value other than zero
+       in general, a sparse LU solution with three rounds of refinement
+6  groups (7.5)
+   centre = the first mix a v° + (1 - a) v, a in {0, 0.1, 0.3, 0.6, 0.9, 1}, that is strictly
+            inside all intervals
 output  K, Z, N, t0, groups with their intervals, centre
 ```
 
@@ -891,20 +947,30 @@ U_g=\min_{j\in g}\max\Bigl(\tfrac{l_j-\beta_j}{\alpha_j},\tfrac{u_j-\beta_j}{\al
 \qquad\text{(E24)}
 ```
 
-x_g is the flux of one member, a free one if there is any. The 5,999 fluxes of the liver form 4,037 groups, 2,722 of them free. The sampler works on groups and never repeats a wall.
+x_g is the flux of one member: the free one if there is any, otherwise the first. Groups are numbered in the order of their first members in K. The 5,999 fluxes of the liver form 4,037 groups, 2,722 of them free. The table T of the first basis consists of the rows of N of those members, for the groups that are not free. The sampler works on groups and never repeats a wall.
 
 ### 7.6 The proof
 
 Rounding could hide an error in either list, so both are proven with fractions of whole numbers, without rounding.
 
-**The set Z is right.** The dual solution of (E20) gives a vector y ∈ ℚᵐ, corrected to exact fractions, with
+**The set Z is right.** It is enough to show one vector y ∈ ℚᵐ, a weight for every balance, with
 
 ```math
-(y^{\top}S)_j=0\ \ (j\in K),\qquad \sigma_j\,(y^{\top}S)_j>0\ \ (j\in Z)
+(y^{\top}S)_j=0\ \ (j\in K),\qquad \varsigma_j\,(y^{\top}S)_j>0\ \ (j\in Z)
 \qquad\text{(E25)}
 ```
 
 For every feasible v, 0 = yᵀS v = Σ_{j∈Z} (yᵀS)_j v_j. Each term is a product of two numbers of equal sign, so it is at least 0. A sum of such terms is zero only if each one is, and therefore v_j = 0 for every j in Z. ∎
+
+The vector comes from a linear program of its own,
+
+```math
+\max\ \sum_{j\in Z}\tau_j\quad\text{subject to}\quad (y^{\top}A)_j=0\ (j\in K),\quad
+\varsigma_j\,(y^{\top}A)_j\ge\tau_j,\quad 0\le\tau_j\le 1\ (j\in Z)
+\qquad\text{(E26)}
+```
+
+Its solution is rounded in part and corrected in part. The weights of the balances that determine no dependent flux are rounded to fractions with a denominator of at most 10⁹. The others are then solved exactly from the equations for the dependent fluxes of K. Finally both conditions of (E25) are checked for every reaction, in exact fractions.
 
 **The set K is right.** Take the free fluxes at the centre as exact fractions, solve the dependent ones exactly, and check that every balance is exactly 0 and that every flux in K is strictly between its limits. Such a point exists, so no flux of K is stuck at a limit, and around it all d free fluxes can move. ∎
 
@@ -914,7 +980,9 @@ Both proofs run again in every one of the 83 runs (`proof_dual` and `proof_inter
 
 ### 7.7 Fingerprint
 
-The first 8 bytes of the SHA-256 of S, l and u, read as a whole number, name the polytope. The fingerprint enters every random seed (8.5), so two cases never share random numbers even with the same seed.
+The first 8 bytes of a SHA-256, read as a whole number, name the polytope. The bytes that are hashed are, one after another: the column pointers and the row numbers of S (int64), its values, l and u (float64), all little-endian and with the rows of each column in order.
+
+The fingerprint enters every random seed (8.5), so two cases with different limits never share random numbers, even with the same seed. The cap of 8.9 is not part of it. Each `budget` run therefore uses the same random numbers as the run `avg` of the same condition with seed 1, and equal rows of the two files are correlated (about 0.2). Compare their distributions, not their rows.
 
 ## 8. The sampler
 
@@ -928,7 +996,7 @@ A **direction** D ∈ ℝᴳ says how the groups change together without breakin
 
 ```math
 D_{F_a}=1,\qquad D_{F_{a'}}=0\ (a'\ne a),\qquad D_{E}=T_{\cdot a}
-\qquad\text{(E26)}
+\qquad\text{(E27)}
 ```
 
 From the point x the line x + t D stays inside the body for t between two ends:
@@ -936,25 +1004,27 @@ From the point x the line x + t D stays inside the body for t between two ends:
 ```math
 t_{\mathrm{lo}}=\max\Bigl\{\max_{D_g>0}\frac{L_g-x_g}{D_g},\ \max_{D_g<0}\frac{U_g-x_g}{D_g}\Bigr\},\qquad
 t_{\mathrm{hi}}=\min\Bigl\{\min_{D_g>0}\frac{U_g-x_g}{D_g},\ \min_{D_g<0}\frac{L_g-x_g}{D_g}\Bigr\}
-\qquad\text{(E27)}
+\qquad\text{(E28)}
 ```
 
 The step goes to a uniform point of this chord:
 
 ```math
 x\leftarrow x+t\,D,\qquad t=t_{\mathrm{lo}}+(t_{\mathrm{hi}}-t_{\mathrm{lo}})\,U,\qquad U\sim\mathrm{Uniform}[0,1)
-\qquad\text{(E28)}
+\qquad\text{(E29)}
 ```
 
 ### 8.3 Why the draws are uniform
 
 **Claim.** If x is uniform on the body and D is chosen without looking at x, the new point is uniform too.
 
-**Proof.** Split the body into the parallel chords of direction D. Given its chord, a uniform x is uniform on it, because equal lengths of a chord carry equal volume. (E28) replaces the place on the chord by a new uniform place on the same chord. Neither the law of the chord nor the law on the chord changes. ∎
+**Proof.** Split the body into the parallel chords of direction D. Given its chord, a uniform x is uniform on it, because equal lengths of a chord carry equal volume. (E29) replaces the place on the chord by a new uniform place on the same chord. Neither the law of the chord nor the law on the chord changes. ∎
 
 A mixture of such steps, or one after another, keeps the uniform law as well. The d directions of one basis span all the ways in which the body can move, and the body is convex with an interior. So the chain can reach every part of it, and the uniform law is the only one that it keeps. From any start the chain approaches that law.
 
-Two conditions carry the argument. The directions, their order and their number must not depend on the present point. That is why everything learned from the pilot runs is frozen before the draws begin. And the order must be random: a fixed order also keeps the uniform law, but it mixed sums of many fluxes slowly, a fault that an early version had and that the check of the sums (E38) now guards against.
+The argument needs one condition: the directions, their order and their number must not depend on the present point. That is why everything learned from the pilot runs is frozen before the draws begin.
+
+The random order of the directions is a matter of speed, not of the law. A fixed order keeps the uniform law too, but sums of many fluxes then mix hundreds of times more slowly than single ones. An early version had this fault, and the check of the sums (E39) now guards against it.
 
 ### 8.4 Good directions
 
@@ -966,7 +1036,7 @@ T_{ic}\leftarrow T_{ic}-f_i\,T_{pc}\ (c\ne a),\quad
 T_{ia}\leftarrow f_i\ (i\ne p),\quad
 T_{pc}\leftarrow-\frac{T_{pc}}{T_{pa}}\ (c\ne a),\quad
 T_{pa}\leftarrow\frac{1}{T_{pa}}
-\qquad\text{(E29)}
+\qquad\text{(E30)}
 ```
 
 **Algorithm (A7). One basis.**
@@ -977,12 +1047,13 @@ W_g <- W_g exp(0.7 e_g), e_g ~ N(0, 1)                      a different basis fo
 repeat up to 60 times:
     for each column a:
         p <- row with the largest |T_ia| W(free a) / W(dependent i)
-        if that is above 2 and fewer than 20,000 exchanges were made: exchange a and p by (E29)
+        if that is above 2 and fewer than 20,000 exchanges were made: exchange a and p by (E30),
+            and set to exactly 0 each difference below 1e-11 of the larger of its two terms
     stop when a pass exchanges nothing
-output  d directions (E26), with few entries each, whose steps are all of a similar relative size
+output  d directions (E27), whose steps are all of a similar relative size
 ```
 
-After the exchanges no coefficient is above 2 (`exchange` in the table of section 10). Twelve bases give 12 × 2,722 = 32,664 directions. Different bases move along different combinations, which helps where one basis is slow.
+After the exchanges no coefficient is above 2 (`exchange` in the table of section 10). A direction of the healthy average liver touches 13 of the 4,037 groups in the median, 128 on average and 593 at most. Twelve bases give 12 × 2,722 = 32,664 directions. Different bases move along different combinations, which helps where one basis is slow.
 
 ### 8.5 A whole run
 
@@ -991,19 +1062,27 @@ After the exchanges no coefficient is above 2 (`exchange` in the table of sectio
 ```text
 input   prepared body (section 7), seed, fingerprint f
 rng <- default_rng([seed, f])
-1  corners:   32 vertices of the body, each the solution of min g·x with g ~ N(0, I) over the scaled fluxes
-2  centre:    basis computed at the point 0.9 (mean of the corners, cut to the limits) + 0.1 v°
-3  pilot 1:   16 chains: 30 draws 10 sweeps apart on the plain basis; slack of the last 20 -> 4 bases;
-              40 draws 10 sweeps apart on those; drop 10. Basis computed again at the mean of the rest
-4  pilot 2:   the same with 64 chains -> widths W_g = median over the last 4,000 states of min(x_g - L_g, U_g - x_g),
-              but at least a thousandth of the standard deviation
-5  bases:     12 by (A7). From here on nothing changes any more
-6  starts:    chains 0-31 at the centre; chains 32-63 at the corners, pulled towards the centre by the first share of
+slack(states): for each group, W_g = median of min(x_g - L_g, U_g - x_g),
+               but at least a thousandth of the standard deviation of x_g
+
+1  corners:   32 vertices of the body, each the solution of min g·x with g ~ N(0, I)
+              over the scaled fluxes of K
+2  centre:    steps 2 to 6 of (A6) again, with the widths omega at the point
+              0.9 (mean of the corners, cut to the limits) + 0.1 v°
+3  pilot 1:   16 chains, all from the centre
+              part 1: 30 draws, 10 sweeps apart, on the first basis
+                      slack(the last 20) -> 4 bases by (A7)
+              part 2: 40 draws more, 10 sweeps apart, on those 4;  the first 10 are dropped
+              centre again as in step 2, now at the mean of the other 30 draws
+4  pilot 2:   the same two parts with 64 chains;  W <- slack(its 30 × 64 = 1,920 states)
+5  bases:     12 by (A7) with these W. From here on nothing changes any more
+6  starts:    chains 0-31 at the centre
+              chains 32-63 at the corners, pulled towards the centre by the first share of
               0.001, 0.003, 0.01, 0.03, 0.1, 0.3 that lies strictly inside
 7  burn-in:   2,000 sweeps per chain, thrown away
 8  draws:     160 per chain, one every 30 sweeps
-9  checks of section 10. If only checks of convergence fail, go on from the last state with twice the spacing,
-   three times at most
+9  checks of section 10. If a check of convergence fails, go on from the last state with twice
+   the spacing, three times at most
 output  x (160 × 64 × G) and v = t0 + N z
 ```
 
@@ -1013,23 +1092,27 @@ Draw s of chain c is row 64 s + c of the files. After each draw the dependent gr
 
 ### 8.6 The inner loop
 
-Eight chains share a thread and one register of the processor (AVX2). They use the same directions in the same order and have different random numbers and positions.
+Eight chains share a thread and two registers of the processor (AVX2, four numbers each). They use the same directions in the same order and have different random numbers and positions.
 
 **Algorithm (A9). Sweeps of eight chains.**
 
 ```text
-input   x (G × 8), directions stored as lists (group i, value D_i) with the positive values first
+input   x (G × 8), directions stored as lists (group i, value D_i) with the positive values first,
+        the sequence of bases of this block of sweeps, nine random states
+order <- 0, 1, ..., d - 1
 for each sweep:
-    b <- a basis at random, 0..11
-    order <- a new random permutation of its d directions (Fisher-Yates)
+    b <- the next basis of the sequence
+    for i = d - 1 down to 1:  swap order[i] with order[floor(U (i + 1))]        U from the ninth state
     for a in order:
-        hi <- +1e300; lo <- -1e300                                                     8 chains at once
+        hi <- +1e300; lo <- -1e300                                              8 chains at once
         for each (i, D_i) of direction (b, a):
             far, near <- (U_i, L_i) if D_i > 0 else (L_i, U_i)
             hi <- min(hi, (far - x_i) · (1 / D_i));   lo <- max(lo, (near - x_i) · (1 / D_i))
         t <- lo + (hi - lo) · uniform() if hi > lo, else 0
-        for each (i, D_i):  x_i <- fma(t, D_i, x_i)                         one rounding: x_i + t D_i
+        for each (i, D_i):  x_i <- fma(t, D_i, x_i)                     one rounding: x_i + t D_i
 ```
+
+A block is the burn-in or the sweeps between two stored draws, so `order` starts again from 0, 1, … after every stored draw.
 
 ### 8.7 Random numbers
 
@@ -1038,10 +1121,13 @@ NumPy's `default_rng` (PCG64) makes the numbers of the preparation. Inside the l
 ```math
 z\leftarrow z\oplus(z\gg12),\quad z\leftarrow z\oplus(z\ll25),\quad z\leftarrow z\oplus(z\gg27),\quad
 U=2^{-53}\Bigl\lfloor\frac{(2685821657736338717\,z)\bmod 2^{64}}{2^{11}}\Bigr\rfloor
-\qquad\text{(E30)}
+\qquad\text{(E31)}
 ```
 
-Stage number k of a run (pilots, draws, continuations) has the entropy (seed, f, k). `SeedSequence` splits it into 8 independent streams, one per group of 8 chains. Each stream gives nine states, eight for the chains and one for the order of the directions, and the random sequence of bases.
+Stage number k of a run has the entropy (seed, f, k). Stages 1 and 2 are the two parts of pilot 1, 3 and 4 those of pilot 2, 5 the draws, and 6 to 8 the continuations, if there are any. `SeedSequence` splits the entropy into independent streams, one per group of 8 chains: two in pilot 1 and eight in the others. A stream is a `default_rng` and draws, in this order:
+
+1. nine states with `integers(1, 2**63, 9)`: eight for the chains and one for the order of the directions;
+2. before each block of sweeps, its sequence of bases with `integers(0, B, sweeps)`, where B is 1, 4 or 12.
 
 ### 8.8 Same input, same bytes
 
@@ -1051,22 +1137,26 @@ Stage number k of a run (pilots, draws, continuations) has the entropy (seed, f,
 
 ### 8.9 A cap on the total flux
 
-The two `budget` runs do not remove loops afterwards. They forbid them to grow, with one more limit:
+The two `budget` runs do not remove loops afterwards. They keep them small with one more limit:
 
 ```math
 \sum_{j=0}^{n-1}w_j\,|v_j|\le R_{\max}=250\ \mathrm{mmol/gDW/h},\qquad
 w_j=0\ \text{for exchanges and totals},\quad w_j=1\ \text{otherwise}
-\qquad\text{(E31)}
-```
-
-The body stays convex, so (E28) stays valid with shorter chords. Along a direction the total f(t) = Σ w_i(|x_i + t D_i| − |x_i|) is convex and piecewise linear. With R = R_max minus the present total, the upper end of the chord comes from Newton steps, which reach the crossing from outside:
-
-```math
-t\leftarrow\max\Bigl(0,\ t-\frac{f(t)-R}{f'(t)}\Bigr)\quad\text{while}\quad f(t)>R+10^{-13}\sum_i w_i|x_i|+10^{-11}R
 \qquad\text{(E32)}
 ```
 
-at most 200 times, and the lower end in the same way. The chains start at a mix of the centre and the state with the least total. 250 is about 22 times that least total.
+The cap bounds the loops but does not stop them: the draws fill the room that it leaves. In the healthy liver the total is 249.8 on average, and 241 of it runs in the reactions that can loop. Without loops the average total is 13.6.
+
+The body stays convex, so (E29) stays valid with shorter chords. A group has the weight w_g = Σ w_j |α_j| over its members j. Along a direction the change of the total, f(t) = Σ_g w_g (|x_g + t D_g| − |x_g|), is convex and piecewise linear. With R = R_max minus the present total, the upper end of the chord comes from Newton steps, which reach the crossing from outside:
+
+```math
+t\leftarrow\max\Bigl(0,\ t-\frac{f(t)-R}{f'(t)}\Bigr)\quad\text{while}\quad f(t)>R+10^{-13}\sum_g w_g|x_g|+10^{-11}R
+\qquad\text{(E33)}
+```
+
+at most 200 times, and the lower end in the same way. The sum over g in the last formula takes the groups of the direction.
+
+Three steps of (A8) change under a cap. Step 2 uses the point (1 − a) v_least + a v° instead, where v_least is the state with the least total and a = min(½, ½ (R_max − total of v_least) / (total of v° − total of v_least)). The widths W_g are cut to the standard deviation of x_g, because the cap stops most fluxes long before their walls. In step 6 the corners are pulled towards the centre until their total is 0.1 % under the cap. 250 is about 22 times that least total.
 
 ### 8.10 A second sampler, for contrast
 
@@ -1074,7 +1164,7 @@ at most 200 times, and the lower end in the same way. The chains start at a mix 
 
 ### 8.11 Why this method
 
-General samplers take dense directions, so each step touches thousands of fluxes and is stopped by the nearest wall. Here a direction touches few groups, and the bases are chosen so that the steps are long. The idea of choosing by slack, freezing and mixing bases comes from network tomography (Hazelton 2015, doi 10.1214/15-AOAS805; Hazelton et al. 2021, doi 10.1093/biomet/asaa083), and the exchange of rows and columns to keep coefficients small from linear programming (Schork and Gondzio 2020).
+General samplers take dense directions, so each step touches thousands of fluxes and is stopped by the nearest wall. Here half of the directions touch 13 groups or fewer, and the bases are chosen so that the steps are long. The idea of choosing by slack, freezing and mixing bases comes from network tomography (Hazelton 2015, doi 10.1214/15-AOAS805; Hazelton et al. 2021, doi 10.1093/biomet/asaa083), and the exchange of rows and columns to keep coefficients small from linear programming (Schork and Gondzio 2020).
 
 ## 9. Removing loops
 
@@ -1086,37 +1176,42 @@ The reactions that can take part are those that can carry flux with every exchan
 
 ```math
 J=\bigl\{\,j:\ \exists\,w,\ S\,w=0,\ w_j\ne 0,\ w_i=0\ (i\ \text{exchange}),\ \mathrm{sign}(w)\ \text{allowed}\,\bigr\}
-\qquad\text{(E33)}
+\qquad\text{(E34)}
 ```
 
-In the liver |J| = 1,815, and loops span a space of dimension 1,248. Almost half of the 2,722 free fluxes are therefore loops.
+In the liver |J| = 1,815, and loops span a space of dimension 1,248: 46 % of the 2,722 dimensions are loops and nothing else.
 
 ### 9.2 The remedy
 
 In each draw the fluxes outside J stay as they are. Those inside are replaced by the smallest ones that do the same net work:
 
 ```math
-F_J=\arg\min_{w}\ \sum_{j\in J}\omega_j\,|w_j|
+F_J=\arg\min_{w}\ \sum_{j\in J}\lambda_j\,|w_j|
 \quad\text{subject to}\quad S_J\,w=b,\quad l_J\le w\le u_J,\qquad
 b=-S_{\bar J}\,v_{\bar J}
-\qquad\text{(E34)}
+\qquad\text{(E35)}
 ```
 
-J̄ are the reactions outside J. ω_j = 1 + 0.01 U_j, with U from `default_rng(11)`, the same in all draws. These weights break ties between equal routes, so that the answer does not depend on the solver. A circle added to w only makes the sum larger, so the smallest solution has none.
+J̄ are the reactions outside J. λ_j = 1 + 0.01 U_j, with U_j ∈ [0, 1) from `default_rng(11).random(|J|)`, the same in all draws. These weights break ties between equal routes, so that the answer does not depend on the solver.
+
+The smallest solution contains no circle. If w contained one that runs along its own fluxes, taking the circle away would leave S_J w as it is and make the sum smaller, so w would not be the smallest.
 
 **Algorithm (A10). Remove loops.**
 
 ```text
 input   S, l, u, draws v (n × 10,240), J
 b <- -S_rest v_rest, on the balances that J touches
-Q <- orthonormal basis of {y : y S_J = 0};  b <- b - Q Qᵀ b          what no loop flux can balance: rounding only
-     refuse the run if this moves a balance by more than 1e-10
-split w = w⁺ - w⁻ with w⁺, w⁻ >= 0; solve in µmol, simplex with tolerances 1e-9
-64 fixed blocks of 160 draws; inside a block each program starts from the solution of the one before
-values below 1e-9 become 0; the rest is cut to the limits
+Y <- orthonormal basis of {y : y S_J = 0}
+b <- b - Y Yᵀ b                         what no loop flux can balance: rounding only
+     the run is refused if this moves a balance by more than 1e-10 mmol/gDW/h
+split w = w⁺ - w⁻ with w⁺, w⁻ >= 0
+solve in µmol, by the simplex method with tolerances of 1e-9 µmol/gDW/h
+64 fixed blocks of 160 consecutive rows of the file; inside a block, each program starts from the
+     solution of the one before
+values below 1e-9 mmol/gDW/h become 0; the rest is cut to the limits
 ```
 
-The blocks are fixed so that the result does not depend on the number of threads.
+The blocks are fixed so that the result does not depend on the number of threads. A block is not a chain: row 64 s + c holds draw s of chain c, so 160 rows are two and a half draws of all chains.
 
 ### 9.3 What the result is
 
@@ -1124,7 +1219,7 @@ The blocks are fixed so that the result does not depend on the number of threads
 - For j in J, F_j depends only on the fluxes outside J. It is the least flux that the rest of the network asks for, and not a uniform sample of the loop.
 - Of the 1,815 reactions, about 550 are used in at least 1 % of the draws, and most others are zero in all of them. The largest flux falls from 1,000 to 1.17 mmol/gDW/h in the healthy average liver.
 - The file keeps both: `flux` without loops, and `flux_uniform` with the uniform draws of J.
-- With the minimum of (E34) a reaction inside J never runs against a parallel one. If real enzymes do run such futile cycles, they are not in F.
+- With the minimum of (E35) a reaction inside J never runs against a parallel one. If real enzymes do run such futile cycles, they are not in F.
 
 ## 10. The checks of a run
 
@@ -1132,34 +1227,37 @@ A run is saved as valid only if every check passes. Otherwise it leaves a file `
 
 ### 10.1 Have the chains forgotten their start?
 
-Let y be one flux: 64 chains of 160 draws. The checks follow Vehtari et al. 2021 (doi 10.1214/20-BA1221), with ranks in place of values, so that heavy tails do no harm. With r the average rank of a draw among all M = 10,240,
+Let y be one flux: 64 chains of 160 draws. The checks follow Vehtari et al. 2021 (doi 10.1214/20-BA1221), with ranks in place of values, so that heavy tails do no harm. With r the average rank of a draw among all Q = 10,240, from 1,
 
 ```math
-z=\Phi^{-1}\Bigl(\frac{r-3/8}{M+1/4}\Bigr)
-\qquad\text{(E35)}
+z=\Phi^{-1}\Bigl(\frac{r-3/8}{Q+1/4}\Bigr)
+\qquad\text{(E36)}
 ```
 
-Each chain is cut in two, which gives 128 half chains of h = 80 draws. Let κ number them, 1 … 𝒦, with means z̄_κ and total mean z̄:
+Each chain is cut in two, which gives 128 half chains of h = 80 draws. Let κ number them, 1 … 𝒦, with means z̄_κ and total mean z̄. The spread inside the half chains and the spread between them give R̂:
 
 ```math
-W=\frac{1}{{𝒦}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
-B=\frac{h}{{𝒦}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2,\quad
-\widehat{\mathrm{var}}=\frac{h-1}{h}W+\frac{B}{h},\quad
-\hat R=\sqrt{\widehat{\mathrm{var}}/W}
-\qquad\text{(E36)}
+W_{\mathrm{in}}=\frac{1}{{𝒦}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
+B_{\mathrm{btw}}=\frac{h}{{𝒦}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2
+```
+
+```math
+\widehat{\mathrm{var}}=\frac{h-1}{h}W_{\mathrm{in}}+\frac{B_{\mathrm{btw}}}{h},\qquad
+\hat R=\sqrt{\widehat{\mathrm{var}}/W_{\mathrm{in}}}
+\qquad\text{(E37)}
 ```
 
 R̂ is 1 when all half chains agree. The larger of two values counts: that of y, and that of |y − median(y)|, which sees chains that differ in spread. The **effective sample size** says how many independent draws the 10,240 are worth. With the autocovariance γ_t at a distance of t draws,
 
 ```math
 \gamma_t=\frac{1}{{𝒦}(h-1)}\sum_{\kappa}\sum_{s=0}^{h-t-1}\tilde z_{\kappa s}\,\tilde z_{\kappa,s+t},\qquad
-\varrho_0=1,\quad \varrho_t=1-\frac{W-\gamma_t}{\widehat{\mathrm{var}}}
+\varrho_0=1,\quad \varrho_t=1-\frac{W_{\mathrm{in}}-\gamma_t}{\widehat{\mathrm{var}}}
 ```
 
 ```math
 \tau=-1+2\sum_{i=0}^{i^*}P_i,\quad P_i=\min_{i'\le i}\bigl(\varrho_{2i'}+\varrho_{2i'+1}\bigr),\qquad
 \mathrm{ESS}=\frac{{𝒦}h}{\max\bigl(\tau,\ 1/\log_{10}({𝒦}h)\bigr)}
-\qquad\text{(E37)}
+\qquad\text{(E38)}
 ```
 
 z̃ = z − z̄_κ, and i\* is the last pair before the first one that is zero or negative.
@@ -1172,10 +1270,10 @@ Two more checks see what single fluxes hide:
 \sum_{a=0}^{d-1}\cos\!\Bigl(\frac{2\pi k a}{d}\Bigr)\tilde x_a,\qquad
 \sum_{a=0}^{d-1}\sin\!\Bigl(\frac{2\pi k a}{d}\Bigr)\tilde x_a,\qquad
 \sum_{a=0}^{d-1}\tilde x_a^2
-\qquad\text{(E38)}
+\qquad\text{(E39)}
 ```
 
-- **Starts.** The 32 chains that began at the centre and the 32 that began near corners must have the same means. For each group, z = (x̄₁ − x̄₂) / √(s₁²/32 + s₂²/32), with s² the variance of the 32 means of chains.
+- **Starts.** The 32 chains that began at the centre and the 32 that began near corners must have the same means. For each group, z = (x̄₁ − x̄₂) / √(s₁²/32 + s₂²/32), with s² the variance of the 32 means of chains. The table shows the root mean square and the largest |z| over the groups.
 
 ### 10.2 Is it the uniform law?
 
@@ -1184,12 +1282,12 @@ Along any direction, a uniform draw sits at a uniform place of its chord. For a 
 ```math
 p=\frac{-t_{\mathrm{lo}}}{t_{\mathrm{hi}}-t_{\mathrm{lo}}}\in(0,1),\qquad
 {𝔼}[p]=\tfrac12,\qquad 12\,{𝔼}\bigl[(p-\tfrac12)^2\bigr]=1
-\qquad\text{(E39)}
+\qquad\text{(E40)}
 ```
 
-It is measured on the last 2,560 draws and 600 directions. Each direction is a sum of three vectors of two fresh bases (noise 1.5 in place of 0.7) with normal weights. The mean, the spread and their z values over chains must stay within the limits of the table.
+It is measured on the last 2,560 draws and 600 directions. Each direction is a sum of three vectors, taken at random from two fresh bases (noise 1.5 in place of 0.7). Their weights are normal numbers divided by the largest |D_g| / W_g of the vector, so that the three count alike. The random numbers come from `default_rng([seed, f, 77])`. The mean, the spread and their z values over chains must stay within the limits of the table.
 
-Two exact comparisons complete it: the walls that the kernel uses against the limits of every reaction, and the directions of every basis against the balances.
+Two direct comparisons complete it, both with a limit of 10⁻⁶ of the typical distance to the walls: the walls that the kernel uses against the limits of every reaction (`wall_error`), and the longest step along each direction of every basis against the balances (`step_error`).
 
 ### 10.3 Do the draws obey?
 
@@ -1197,7 +1295,7 @@ Two exact comparisons complete it: the walls that the kernel uses against the li
 \text{balance}=\max_{i,q}\bigl|(S\,v^{(q)})_i\bigr|,\qquad
 \text{relative}=\max_i\frac{\max_q|(S\,v^{(q)})_i|}{\mathrm{mean}_q\sum_j|S_{ij}|\,|v^{(q)}_j|},\qquad
 \text{violation}=\max_{j,q}\bigl(l_j-v^{(q)}_j,\ v^{(q)}_j-u_j\bigr)
-\qquad\text{(E40)}
+\qquad\text{(E41)}
 ```
 
 After loops are removed the same is measured again, and R̂ and ESS are computed for every remade flux that at least 1 % of the draws use.
@@ -1235,14 +1333,14 @@ The two runs with a cap keep their loops, so the rows on loops cover the other 8
 | `loops_moved` | Balance moved by loop removal | ≤ 1e-10 | 2.5e-15 | 1.3e-14 | 2.1e-13 |
 | `loops_violation` | Largest step beyond a bound after it | ≤ 0 | 0 | 0 | 0 |
 | `stored_balance` | Largest \|S v\| of the stored float32 | measured only | 3.9e-07 | 4.2e-07 | 1.9e-06 |
-| `exchange` | Largest entry of a basis after the pivots | ≤ 2 | 1.997 | 2.000 | 2.000 |
+| `exchange` | Largest entry of a basis after the pivots | aim: 2; not judged | 1.997 | 2.000 | 2.000 |
 | `debris` | Rounding cleaned from the basis, over the slack | ≤ 1e-6 | 5.4e-17 | 2.6e-12 | 9.0e-11 |
 | `near_vertices` | Chains started near a vertex | ≥ 16 | 32 | 32 | 32 |
-| `room` | Room ρ of the case | ≥ 1e-5 | 0.052 | 0.127 | 0.386 |
+| `room` | Room ζ of the case | ≥ 1e-5 | 0.052 | 0.127 | 0.386 |
 
-Four more conditions are yes or no, and all hold: no value that is not a finite number, no flux that a chain never moves, all 10,240 programs of (E34) solved, and both proofs of [7.6](#76-the-proof). In the runs with a cap, the largest total is within one part in 10⁹ of the cap.
+Four more conditions are yes or no, and all hold: no value that is not a finite number, no flux that a chain never moves, all 10,240 programs of (E35) solved, and both proofs of [7.6](#76-the-proof). In the runs with a cap no total goes above it by more than one part in 10⁹, which is the limit; the largest totals are 249.9999970 and 249.9999910.
 
-If only checks of convergence fail, the run goes on with twice the spacing, up to three times. If only the remade fluxes fail to converge, it starts again with a spacing of 60 and then 120. Neither happened.
+If a check of convergence of the uniform draws fails, the chains go on with twice the spacing, up to three times. If only the remade fluxes fail to converge, the run starts again with a spacing of 60 and then 120. Neither happened.
 
 ### 10.5 What the draws are good for
 
@@ -1279,12 +1377,13 @@ Folder `results/human_gem_sampling/v2/runs/<run_id>/`:
 | File | Contents |
 |---|---|
 | `fluxes.safetensors` | `v` float32 [10,240 × fluxes that ever move], loops removed; `rxn` int32, the column of S of each column of `v`; `v_uniform`, `rxn_uniform`: the same for the uniform draws of J. Row 64 s + c is draw s of chain c |
-| `summary.parquet` | one row per reaction, 12,685: id, mean, sd, q05, q25, q50, q75, q95, ess, rhat, moves, in_loop |
+| `summary.parquet` | one row per reaction of the network (12,685; HepG2 12,677; release 2.1.1 12,756): id, mean, sd, q05, q25, q50, q75, q95, ess, rhat, moves, in_loop |
 | `DONE.json` | parameters, hashes of code, instance and files, all checks, attempts, threads, seconds, time |
+| `attempts.json` | how often the unit was started with these parameters, and the errors |
 
 Example, `avg_healthy_s1`: `v` is 10,240 × 4,792 and `v_uniform` 10,240 × 1,815, in 270,649,780 bytes.
 
-The summary uses all 10,240 draws. The deviation divides by M, not by M − 1. Quantiles interpolate linearly between ordered draws.
+The summary uses all 10,240 draws. The deviation divides by Q, not by Q − 1. Quantiles interpolate linearly between ordered draws. `ess` and `rhat` are empty for fluxes that never move, and for the remade fluxes of loops that fewer than 1 % of the draws use.
 
 ### 11.3 Files of an instance
 
@@ -1298,7 +1397,7 @@ Folder `results/human_gem_sampling/instances/v2/`. An instance is written once a
 | `networks/<network>/corrections.parquet` | every corrected limit, before and after, with reason and source |
 | `bounds.safetensors` | `<case>.lb` and `<case>.ub`, float64, for 77 cases |
 | `cases.parquet`, `inputs.parquet` | one row per case; one row per case and measured flux |
-| `INSTANCE.json` | version, commit and SHA-256 of every file above |
+| `INSTANCE.json` | version, commit and SHA-256 of every file above. The SHA-256 of the instance is that of this list of files and hashes, written as JSON with sorted keys |
 
 ### 11.4 From the release to a number in the graph
 
@@ -1317,7 +1416,7 @@ Human-GEM commit 142eb12c…  +  config/*.csv at a commit of this repository
 
 ### 12.1 From the release to nodes and edges
 
-The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if the 15 files can be written again from it without a single difference (check 1 of [section 18](#18-the-checks-of-the-graph)).
+The nodes of the network come from 15 files of the release: the model itself, the annotation tables, the published energies, the quality reports and the lists of retired identifiers. The model file is YAML, and it is read with a loader that keeps every value as text or number exactly as written, because a plain loader turns the metabolite code `NO` into "false". The object is accepted only if 13 of the 15 files can be written again from it without a single difference (check 4 of [section 18](#18-the-checks-of-the-graph)). The other two, the lists of retired identifiers, are kept as tables.
 
 | Node type | Order of its nodes | How it is made |
 |---|---|---|
@@ -1341,18 +1440,18 @@ Each nonzero S_ij is one edge with the signed value in `stoich`:
 S_{ij}<0:\ \ (i,\ \texttt{substrate\_of},\ j),\qquad
 S_{ij}>0:\ \ (j,\ \texttt{produces},\ i),\qquad
 S_{m'+k,\,j}=c_{kj}:\ \ (j,\ \texttt{enters},\ k)
-\qquad\text{(E41)}
+\qquad\text{(E42)}
 ```
 
-with m′ = 8,349 metabolites. `position` keeps the place of the metabolite in the equation of the source. The matrix comes back by adding the three lists into a sparse matrix. The function `matrix()` of `load_bundle.py` does this.
+with m′ = 8,349 metabolites. `position` keeps the place of the metabolite in the equation of the source. The matrix comes back by adding the three lists into a sparse matrix. The function `balance(num, rows, v)` of `load_bundle.py` builds it that way and returns S v for draws v of the reactions `rows`.
 
 ### 12.3 Lists of unequal length
 
-A molecule has 1 to 786 atoms, a protein up to 5,537 residues. Such lists are stored one after another in one array, with an array of pointers `<name>_ptr`. Item k has rows
+A molecule has 1 to 786 atoms, a model of a protein 51 to 2,696 residues. Such lists are stored one after another in one array, with an array of pointers `<name>_ptr`. Item k has rows
 
 ```math
 \mathrm{rows}(k)=\{\mathrm{ptr}_k,\ \mathrm{ptr}_k+1,\ \dots,\ \mathrm{ptr}_{k+1}-1\},\qquad \mathrm{ptr}_0=0
-\qquad\text{(E42)}
+\qquad\text{(E43)}
 ```
 
 An item without data has ptr_k = ptr_{k+1}.
@@ -1361,24 +1460,31 @@ An item without data has ptr_k = ptr_{k+1}.
 
 **Type.** The first rule that applies gives `type_code`:
 
-| Order | Type | Rule | Reactions |
-|---|---|---|---|
-| 1 | exchange | one side of the equation is empty and its only metabolite is outside the cell | 1,654 |
-| 2 | transport | the same compounds on both sides, in different compartments | 4,117 |
-| 3 | pool_or_biomass | the objective, the subsystem of pool reactions, or "pool" or "biomass" in the name | 109 |
-| 4 | transport_coupled | some compound on both sides, together with chemistry | 486 |
-| 5 | chemical | everything else | 6,311 |
-| – | unknown (code 0) | the 8 added reactions | 8 |
+| Order | Type | Code | Rule | Reactions |
+|---|---|---|---|---|
+| 1 | exchange | 2 | one side of the equation is empty and its only metabolite is outside the cell | 1,654 |
+| 2 | transport | 4 | some compound is on both sides, and no compound is made or used in total | 4,117 |
+| 3 | pool_or_biomass | 3 | the objective of the release; or its subsystem is "Pool reactions" or "Artificial reactions"; or its name has the word "pool" or contains "biomass" | 109 |
+| 4 | transport_coupled | 5 | some compound is on both sides, together with chemistry | 486 |
+| 5 | chemical | 1 | everything else | 6,311 |
+| – | unknown | 0 | the 8 added reactions | 8 |
 
-`sbo_code` gives the matching term of the Systems Biology Ontology.
+`sbo_code` holds a term of the Systems Biology Ontology, with a rule of its own. The first that applies decides:
 
-**Residuals.** With A the atoms and q the charges of the metabolites, what a reaction creates or destroys is
+| Order | Term | Code | Rule | Reactions |
+|---|---|---|---|---|
+| 1 | SBO:0000629, biomass production | 3 | the objective of the release | 1 |
+| 2 | SBO:0000627, exchange reaction | 2 | one side of the equation is empty | 1,654 |
+| 3 | SBO:0000655, transport reaction | 4 | some compound appears twice, in two compartments | 4,609 |
+| 4 | SBO:0000176, biochemical reaction | 1 | everything else | 6,413 |
+
+**Residuals.** With A_ie the number of atoms of element e in metabolite i, χ_i its charge and M_i its mass, what a reaction creates or destroys is
 
 ```math
 \Delta A_{je}=\sum_i S_{ij}\,A_{ie},\qquad
-\Delta q_j=\sum_i S_{ij}\,q_i,\qquad
+\Delta\chi_j=\sum_i S_{ij}\,\chi_i,\qquad
 \Delta M_j=\sum_i S_{ij}\,M_i
-\qquad\text{(E43)}
+\qquad\text{(E44)}
 ```
 
 Values below 10⁻⁶ are set to 0. Formulas are known for all metabolites of 12,666 reactions, and 10,957 reactions balance every atom. Most of the others are exchanges, which end outside the model.
@@ -1394,7 +1500,7 @@ F^r is the matrix of draws without loops (section 9). Column r of these attribut
 p^{+}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}>10^{-9}\}\bigr|,&
 p^{-}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
 \end{aligned}
-\qquad\text{(E44)}
+\qquad\text{(E45)}
 ```
 
 | Attribute | Shape | Content |
@@ -1402,7 +1508,7 @@ p^{-}_{jr}&=\frac1Q\,\bigl|\{q:F^r_{qj}<-10^{-9}\}\bigr|
 | `flux_mean`, `flux_sd` | 12,685 × 59 | μ and σ |
 | `p_forward`, `p_reverse` | 12,685 × 59 | p⁺ and p⁻ |
 | `flux_quantiles` | 12,685 × 59 × 5 | 5, 25, 50, 75 and 95 % |
-| `flux_ess`, `flux_rhat` | 12,685 × 59 | convergence; unknown where nothing moves |
+| `flux_ess`, `flux_rhat` | 12,685 × 59 | convergence. Unknown where the flux is constant, for the remade fluxes of loops that fewer than 1 % of the draws use (59 in `avg_healthy_s1`, 67 in `avg_pku_s1`), and for the totals of the HepG2 runs |
 | `lb_run`, `ub_run` | 12,685 × 59 | the limits given to the sampler, l^r and u^r |
 | `status_run` | 12,685 × 59 | codes 0 to 7, table in [6.11](#611-what-the-limits-leave) |
 | `is_input_run` | 12,685 × 59 | the flux was held in a narrow window, so it is not a prediction |
@@ -1430,7 +1536,7 @@ For the two HepG2 runs, whose network lacks the 8 added reactions, the totals ar
 |---|---|---|
 | `flux` | 10,240 × 8,483, float32 | F^r in the columns `active_rows`, the same columns in every run |
 | `active_rows` | 8,483, int64 | numbers of the reactions |
-| `flux_uniform` | 10,240 × 1,815, float32 | uniform draws of the reactions of J; other widths in 1.2 |
+| `flux_uniform` | 10,240 × 1,815, float32 | uniform draws of the reactions of J; 1,975 columns without gene rules, 1,982 in HepG2, none under a cap |
 | `uniform_rows` | 1,815, int64 | their numbers |
 | `num_reactions` | 1 | 12,685 |
 
@@ -1438,12 +1544,12 @@ The header holds the run, person, condition, seed, variant, split, number of cha
 
 ```math
 v^{(q)}\in{ℝ}^{12685},\qquad v^{(q)}_{\mathrm{active\_rows}[k]}=\texttt{flux}[q,k]
-\qquad\text{(E45)}
+\qquad\text{(E46)}
 ```
 
 ### 12.7 Runs in the graph
 
-59 of the 83 runs are in the graph. The 23 `loo` runs are tests of the study and `gem211` uses another list of reactions; the table `excluded_run` names them. The runs are split by person, so that no one is on two sides:
+59 of the 83 runs are in the graph. The 23 `loo` runs are tests of the study, not states of the liver. The run `gem211` uses release 2.1.1, and 47 of its metabolites are not in release 2.2.0. The table `excluded_run` names all 24. The runs are split by person, so that no one is on two sides:
 
 | Split | Who | Runs |
 |---|---|---|
@@ -1467,36 +1573,59 @@ Row k of `elements` counts the atoms of compound k in 25 columns:
 | Element | H | C | N | O | P | S | F | Cl | Br | I | Se | Fe | Co | Na | K | Li | Mg | Ca | Zn | Cu | As | Ba | R | X | Y |
 | Atomic mass, Da | 1.008 | 12.011 | 14.007 | 15.999 | 30.9738 | 32.06 | 18.9984 | 35.45 | 79.904 | 126.904 | 78.971 | 55.845 | 58.9332 | 22.9898 | 39.0983 | 6.94 | 24.305 | 40.078 | 65.38 | 63.546 | 74.9216 | 137.327 | – | – | – |
 
-R, X and Y stand for groups that the release does not specify; 702 compounds have one (`is_generic`), and 7 have no formula at all. The mass is M_k = Σ_e A_ke · m_e, partial for a generic compound. `charge` is the net charge of the form that the model uses.
+R, X and Y stand for groups that the release does not specify; 702 compounds have one (`is_generic`, which is unknown for the 7 compounds without a formula). The mass is M_k = Σ_e A_ke · m_e, partial for a generic compound. `charge` is the net charge of the form that the model uses.
 
 42 compounds take part in very many reactions and link everything with everything. They are marked `is_currency`, a judgement: ADP, AMP, ATP, Ca2+, CDP, chloride, CMP, CO2, CoA, CTP, FAD, FADH2, ferricytochrome C, ferrocytochrome C, GDP, GMP, GTP, H+, H2O, H2O2, HCO3-, K+, Na+, NAD+, NADH, NADP+, NADPH, NH3, NH4+, O2, PAP, PAPS, Pi, PPi, SAH, SAM, sulfate, ubiquinol, ubiquinone, UDP, UMP, UTP.
 
 ### 13.3 From SMILES to the protonation of the model
 
-A SMILES is a line of text that describes a molecule, such as `[NH3+][C@@H](Cc1ccccc1)C(=O)[O-]` for phenylalanine. The release gives one for 3,312 of the compounds, often in another state of protonation than its formula. The structure must have the atoms and the charge of the model, or the balances of the graph and its chemistry would disagree.
+A SMILES is a line of text that describes a molecule, such as `[NH3+][C@@H](Cc1ccccc1)C(=O)[O-]` for phenylalanine. The release gives one for 3,312 of the compounds. The structure must have the atoms and the charge of the model, or the balances of the graph and its chemistry would disagree. In 27 compounds the number of protons had to change for that. In 425 others a proton only moved from an acid to an amine, which is the real form in water and leaves formula and charge as they are.
 
 **Algorithm (A12). Fit a structure to the model.**
 
 ```text
 input   SMILES; formula and charge of the model
-remove isotopes. No SMILES -> "missing"; unreadable -> "unparsable"
-a group R in the structure               -> "generic": keep it
-a group R only in the formula            -> "model formula generic": keep it
-same atoms, same charge                  -> "identical"
-     if an acid group of pKa <= 7 (sulfonic, phosphoric, carboxylic) and an amine, amidine or guanidine
-     are both neutral, move the proton from the first to the second: the real form in water
-different heavy atoms                    -> "different"
-hydrogens and charge differ unequally    -> "hydrogens"
-otherwise the difference is a number of protons, x:
-     x < 0: |x| times, take a proton from the strongest acid of the table of acids that is present
-     x > 0: x times, give a proton to the strongest base of the table of bases
-     among equal groups, the first in the canonical order of RDKit
-     -> "protons" if atoms and charge now agree, else "protons unresolved"
+no SMILES -> "missing";  unreadable -> "unparsable".  Isotopes are removed
+
+settle(molecule): at most 20 times, and never in a molecule with a metal:
+     if a sulfonic, phosphoric or carboxylic acid with a pKa <= 7 in the table of acids and
+     a guanidine, an amidine or an amine are both neutral:  take one proton, then give one proton
+take one proton:  from the first group of the table of acids that is present
+give one proton:  to the first group of the table of bases that is present
+     several places for the same group: the first in the canonical order of RDKit
+
+a group R in the structure                 -> "generic": settle, keep
+no formula in the model, or R or X in it   -> "model formula generic": keep as it is
+same atoms, same charge                    -> "identical": settle, keep
+atoms other than hydrogen differ           -> "different": keep as it is
+hydrogens and charge differ unequally      -> "hydrogens": keep as it is
+otherwise x = charge of the model - charge of the structure is a number of protons:
+     settle;  x < 0: take one proton |x| times;  x > 0: give one proton x times
+     atoms and charge now agree            -> "protons": settle, keep
+     else                                  -> "protons unresolved": keep as it was
 ```
 
-The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns). Two SMILES were corrected by hand.
+The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns). Their order decides, not the pKa. Two SMILES were corrected by hand.
 
-**Gaps.** For a compound without structure, a reaction may give it. If exactly one unknown acyl group is joined to coenzyme A, glycine, taurine, carnitine or cholesterol, in a reaction with at most 14 compounds, the structure is the known acid joined to the known carrier. This gave 37 structures. MetaNetX gave 9 more. All must have the formula of the model (class "filled").
+**Gaps.** A compound without a SMILES in the release can get its structure from the reactions around it:
+
+```text
+input   compound without SMILES, whose formula has no R, X or Y
+near    <- the other compounds of its reactions, in reactions of at most 14 compounds,
+           with a structure of class "identical" or "protons"
+for each of them:
+     acyls <- the compound itself if it is a carboxylic acid
+              the acid cut from it if it is a CoA thioester
+     for each carrier with fewer carbons than the compound without SMILES
+     (coenzyme A, glycine, taurine, L-carnitine, cholesterol):
+          join the acyl to the carrier (patterns of appendix G)
+          fit the product to the model with (A12)
+          keep it if its class is "identical" or "protons"
+if all that was kept is one single molecule: that is the structure
+otherwise: the first SMILES of its MetaNetX entries, in alphabetical order, that fits in the same way
+```
+
+The reactions gave 37 structures and MetaNetX 9. Their class is "filled".
 
 | Class | Compounds | Structure equals the model |
 |---|---|---|
@@ -1504,7 +1633,7 @@ The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns)
 | filled | 46 | yes |
 | protons | 27 | yes |
 | generic | 403 | known part only |
-| model formula generic | 6 | – |
+| model formula generic | 6 | cannot be compared |
 | different | 1 | no |
 | missing | 738 | no structure |
 
@@ -1522,6 +1651,8 @@ Molecule k is a small graph of its own, with atoms in the rows of `atom_ptr` and
 | `bond_ends`, int32 | the two atoms, counted from 0 inside the molecule |
 | `bond_feat`, int8 | order (1, 2, 3, 4 aromatic, 5 dative); stereo (1 Z or cis, 2 E or trans, 0 none); conjugated; in a ring |
 
+"Aromatic" and bond order 4 follow the rules of the MMFF94 force field, because the atoms are written after it has been set up. RDKit's own rules differ in 169 of the 3,293 molecules relaxed with it. In tetrahydrobiopterin, for example, no atom is marked, while `aromatic_rings`, which follows RDKit, is 1. The partial charges are unknown in 51 structures that the force field does not cover. A single atom has its formal charge.
+
 ### 13.5 Shapes in space
 
 **Algorithm (A13). One conformer per molecule.**
@@ -1532,11 +1663,13 @@ groups R are methyl groups while the molecule is folded, then they become z = 0 
 embed with ETKDGv3, seed 42 + number of the attempt, 40 tries in each of up to five ways:
      1 standard; 2 random start coordinates; 3 the same with a new seed;
      4 also ignore failures of smoothing and drop the torsion preferences; 5 the same with a new seed
-relax with the MMFF94s force field, dielectric constant 80, up to 10 × 500 steps; UFF if MMFF94s has no parameters
+relax with the MMFF94s force field, dielectric constant 80, up to 10 × 500 steps
+     UFF, without charges, if MMFF94s has no parameters for the molecule
+     not relaxed if UFF has none either
 check that the stereochemistry survived
 ```
 
-MMFF94s was used for 3,293 molecules and UFF for 33. Another 14 are only embedded, and 13 are single atoms. 5 structures have no conformer. In 20 molecules the relaxation did not finish (`converged`), and 2 lost some stereochemistry (`stereo_kept`). A conformer is one plausible shape in water, not a measured one, and not the shape inside an enzyme.
+MMFF94s was used for 3,293 molecules and UFF for 33. Another 14 are only embedded, and 13 are single atoms. 5 structures have no conformer. `converged` is 0 for 20: one relaxation did not finish, 14 were only embedded, and 5 have no conformer. Two molecules lost some stereochemistry (`stereo_kept`). A conformer is one plausible shape in water, not a measured one, and not the shape inside an enzyme.
 
 The dielectric constant weakens the attraction of charges as water does. Without it, molecules such as ATP fold onto themselves.
 
@@ -1547,7 +1680,7 @@ The dielectric constant weakens the attraction of charges as water does. Without
 
 ```math
 \mathrm{Tanimoto}(a,b)=\frac{|a\wedge b|}{|a\vee b|}
-\qquad\text{(E46)}
+\qquad\text{(E47)}
 ```
 
 ### 13.7 The example
@@ -1568,7 +1701,7 @@ Tyrosine is phenylalanine with one oxygen more, on the ring. The oxygen comes fr
 
 ### 14.1 What the energies are for
 
-A reaction runs only in the direction in which its Gibbs energy falls. The graph gives an energy for the compounds and reactions where one can be estimated. These energies are attributes. No limit of a run depends on them; only the 14 corrections of (E6) use energies, and those are the ones published with the release.
+A reaction runs only in the direction in which its Gibbs energy falls. The graph gives an energy for the compounds and reactions where one can be estimated. These energies are attributes. No limit of a run depends on them. Only 14 of the corrections of [4.5](#45-corrections-of-the-release) rest on energies: 13 on those published with the release, and `MAR08987` on an estimate that we made before.
 
 The method is component contribution as fitted by eQuilibrator 0.8.1. It joins measured equilibrium constants with estimates from the chemical groups of a molecule. We read its data files and compute the energies ourselves, because the reactions here cross membranes and use the compounds of Human-GEM.
 
@@ -1577,15 +1710,25 @@ The method is component contribution as fitted by eQuilibrator 0.8.1. It joins m
 **Algorithm (A14). Find a compound in eQuilibrator.**
 
 ```text
-input   formula, charge, names, identifiers, InChI, SMILES of the compound
-a group R in the formula -> "generic formula"
-candidates in this order: cross-references (MetaNetX, KEGG, ChEBI, HMDB, LIPID MAPS, BiGG, SEED), InChI, InChIKey,
-     its first 14 letters (same atoms and bonds, other stereochemistry), name
-take the first candidate whose formula, with the charge taken away as protons, equals that of the model,
-     and that has an energy
-if a candidate is the right compound but the method cannot decompose it: stop, "not decomposable".
-     It never gets the energy of an isomer: this is the case of quinonoid dihydrobiopterin
-otherwise an isomer of the same formula with Tanimoto >= 0.9 (Morgan, radius 2) may stand in: "proxy"
+input   formula, charge, name, identifiers, InChI, SMILES of the compound
+no formula, a group in it, or an element that the method does not know -> "generic formula"
+want <- the formula with its charge taken away as protons
+candidates, in this order:
+     1  cross-references: MetaNetX, KEGG, ChEBI, HMDB, LIPID MAPS, BiGG, SEED
+     2  the same InChI
+     3  the same InChIKey
+     4  the same first 14 letters of the InChIKey: same atoms and bonds, other stereochemistry
+     5  the same name among the synonyms
+for each candidate:
+     its formula, taken in the same way, is not `want`:  remember "formula differs"
+     it has an energy:                                   take it and stop
+     it has none:                                        remember "not decomposable"; while this is the
+                                                         last thing remembered, skip kinds 4 and 5
+nothing taken:  the last thing remembered, or "no match" if there was no candidate
+then, except after "not decomposable", an isomer may stand in:
+     among the first 400 entries with the formula `want`, with groups and an InChI,
+     the one with the largest Tanimoto similarity, if this is at least 0.9
+     (Morgan fingerprint, radius 2, 2,048 bits, no chirality):  "proxy"
 ```
 
 | Result | Compounds |
@@ -1600,25 +1743,55 @@ otherwise an isomer of the same formula with Tanimoto >= 0.9 (Morgan, radius 2) 
 | formula differs | 625 |
 | not decomposable | 100 |
 
+"Generic formula" covers 702 compounds with a group, 7 without formula and 5 with an element that the method does not know.
+
+A compound that is known but cannot be decomposed never gets the energy of an isomer. This matters for PKU: `MAM01698`, the quinonoid form of dihydrobiopterin that PAH leads to, has no energy. In the release the two forms carry each other's names: `MAM01698` is called "dihydrobiopterin", and `MAM02823`, whose structure is the 7,8 form and which has an energy, is called "quinonoid dihydrobiopterin".
+
 ### 14.3 Energy of formation
 
-Compound c is a vector x_c over the compounds with measurements and the chemical groups. It has a single 1 if the compound was measured (354 compounds), or its numbers of groups (1,220). With the fitted energies μ,
+Compound c is a vector x_c of 794 numbers, one for each of the 631 compounds with measurements and the 163 chemical groups of the method. It has a single 1 if the compound was measured (354 compounds), or its numbers of groups (1,220). With the fitted energies μ, in the same order,
 
 ```math
 \Delta_fG^{\circ}_c=x_c\cdot\mu
-\qquad\text{(E47)}
-```
-
-Errors of different compounds are related, because they share measurements and groups. The covariance of the fit, C, is factored once, and each compound keeps 590 numbers:
-
-```math
-C=\mathrm{MSE}_{rc}\,R_r^{\top}R_r+\mathrm{MSE}_{gc}\,R_g^{\top}R_g=L^{\top}L,\qquad
-U_c=x_c\,L^{\top}\in{ℝ}^{590},\qquad
-\mathrm{sd}(\Delta_fG^{\circ}_c)=\lVert U_c\rVert
 \qquad\text{(E48)}
 ```
 
-R_r = [S⁺P_r, 0] and R_g = [(GS)⁺Gᵀ P_n, (GS)⁺] are matrices of the fit, read from its parameters. Eigenvalues of C below 10⁻⁹ of the largest are dropped. The factor is `ragged/compound/dGf_cov_factor`.
+Errors of different compounds are related, because they share measurements and groups. The covariance Γ of μ is factored once, and each compound keeps 590 numbers:
+
+```math
+\Gamma=\mathrm{MSE}_{rc}\,R_r^{\top}R_r+\mathrm{MSE}_{gc}\,R_g^{\top}R_g=L^{\top}L,\qquad
+U_c=L\,x_c\in{ℝ}^{590},\qquad
+\mathrm{sd}(\Delta_fG^{\circ}_c)=\lVert U_c\rVert
+\qquad\text{(E49)}
+```
+
+```math
+R_r=\bigl[\,S_t^{+}P_r\ \ 0\,\bigr],\qquad
+R_g=\bigl[\,(G_t^{\top}S_t)^{+}G_t^{\top}P_n\ \ (G_t^{\top}S_t)^{+}\,\bigr]
+\qquad\text{(E50)}
+```
+
+These matrices are read from the file of the fit, `cc_params.npz`. S_t is the stoichiometric matrix of its 3,999 measured reactions over 631 compounds, and G_t gives the numbers of 213 groups in each of those compounds.
+
+| Symbol | Name in the file | Shape |
+|---|---|---|
+| S_t⁺, pseudo-inverse of S_t | `inv_S` | 3,999 × 631 |
+| (G_tᵀS_t)⁺ | `inv_GS`, of which the second block of R_g keeps the first 163 columns | 3,999 × 213 |
+| G_t | `train_G_values` | 631 × 213 |
+| P_r and P_n, projections on the part that the reactions determine and on the rest | `P_R_rc`, `P_N_rc` | 631 × 631 |
+| μ | `dG0_cc`, then the first 163 of `dG0_gc` | 631 + 163 |
+| MSE_rc, MSE_gc | `MSE_values`: 8.596 and 48.706 (kJ/mol)² | – |
+
+L comes from the eigenvalues and eigenvectors of Γ; those below 10⁻⁹ of the largest are dropped, which leaves 590 rows. The vectors U_c are `ragged/compound/dGf_cov_factor`.
+
+Part of x_c may lie outside all that was measured. With P_g the projection `P_N_gc` (213 × 213), and the 163 groups of x_c filled up with zeros to 213,
+
+```math
+r_c=P_g\bigl(G_t^{\top}x_c^{\mathrm{compounds}}+x_c^{\mathrm{groups}}\bigr)
+\qquad\text{(E51)}
+```
+
+The energy of a reaction is determined only if Σ_c ν_c r_c = 0. The graph keeps the length of r_c, `dGf0_unspanned`, but not r_c itself, so this test cannot be repeated from the graph alone.
 
 ### 14.4 The conditions of a compartment
 
@@ -1632,16 +1805,18 @@ a_s=-\delta_s-h_s\ln(10)\,\mathrm{pH}-g_s\Bigl(\ln(10)\,\mathrm{pMg}+\frac{455.3
 \mathrm{shift}=-RT\,\ln\sum_s e^{a_s},\qquad
 \pi_s=\frac{e^{a_s}}{\sum_{s'}e^{a_{s'}}},\qquad
 \Delta_fG'^{\circ}=\Delta_fG^{\circ}+\mathrm{shift}
-\qquad\text{(E49)}
+\qquad\text{(E52)}
 ```
 
 ```math
 D(I)=\frac{\alpha}{I^{-1/2}+1.6},\qquad
 \alpha=9.20483\cdot10^{-3}\,T-1.284668\cdot10^{-5}\,T^2+4.95199\cdot10^{-8}\,T^3
-\qquad\text{(E50)}
+\qquad\text{(E53)}
 ```
 
 T = 298.15 K, RT = 8.31·10⁻³ · T = 2.478 kJ/mol, pMg = 3, and 455.3 kJ/mol is the energy of the magnesium ion with its sign changed. π_s are the shares of the forms. The means Σ π_s h_s, Σ π_s g_s and Σ π_s z_s are `mean_bound_H`, `mean_bound_Mg` and `mean_charge`.
+
+A compound without energy can still appear in a reaction if it cancels, as the carrier of a transport does. Leaving H⁺ aside, this is so in 2,354 of the 6,975 reactions with an energy. Its shift then uses one single form, with the charge and the hydrogens of the model, δ = 0 and no magnesium.
 
 | Code | Compartment | Metabolites | pH | Ionic strength, M | Electric potential, mV |
 | --- | --- | --- | --- | --- | --- |
@@ -1661,17 +1836,17 @@ Let ν_i = S_ij be the coefficients of the metabolites and ν_c their sums per c
 
 ```math
 \Delta_rG'^{\circ}=\sum_{c\neq H^+}\nu_c\,\Delta_fG^{\circ}_c+\sum_{i\neq H^+}\nu_i\,\mathrm{shift}_i
-\;-\;RT\ln(10)\sum_i\nu_i\,\mathrm{pH}_i\,n^H_i\;+\;{ℱ}\sum_i\nu_i\,\varphi_i\,q_i
-\qquad\text{(E51)}
+\;-\;RT\ln(10)\sum_i\nu_i\,\mathrm{pH}_i\,n^H_i\;+\;{ℱ}\sum_i\nu_i\,\varphi_i\,\chi_i
+\qquad\text{(E54)}
 ```
 
-The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving charge q through the potential φ, with ℱ = 96.485·10⁻³ kJ/mol/mV. From it follow
+The last two sums apply only when the reaction touches several compartments. The first is the work of moving protons between places of different pH, with n^H the hydrogens of the formula in the model. The second is the work of moving the charge χ of the model through the potential φ, with ℱ = 96.485·10⁻³ kJ/mol/mV. `charge_moved` has the charge that the reaction brings into each compartment, Σ ν_i χ_i over the metabolites i of that compartment, and it is 0 for a reaction inside one compartment. From the energy follow
 
 ```math
 \Delta_rG'^{m}=\Delta_rG'^{\circ}+RT\ln(10^{-3})\sum_i{}^{*}\nu_i,\qquad
 \mathrm{sd}=\Bigl\lVert\sum_c\nu_c\,U_c\Bigr\rVert,\qquad
 \log_{10}K'_{eq}=-\frac{\Delta_rG'^{\circ}}{RT\ln 10}
-\qquad\text{(E52)}
+\qquad\text{(E55)}
 ```
 
 ```math
@@ -1681,7 +1856,7 @@ The last two sums apply only when the reaction touches several compartments. The
 \end{aligned}
 \qquad c\in[10^{-6},10^{-2}]\ \mathrm{M},\qquad
 \ln\gamma=\frac{2}{\sum_i^{*}|\nu_i|}\,\frac{\Delta_rG'^{m}}{RT}
-\qquad\text{(E53)}
+\qquad\text{(E56)}
 ```
 
 Σ\* leaves out water and H⁺. `dGm_prime` is the energy with every reactant at 1 mM, `ln_gamma` the reversibility index of Noor et al.: near 0 the direction is open, far from 0 it is fixed.
@@ -1691,21 +1866,21 @@ The last two sums apply only when the reaction touches several compartments. The
 | Reason | Reactions | Meaning |
 |---|---|---|
 | boundary | 1,654 | an exchange |
-| not balanced | 153 | an atom other than hydrogen is missing, or hydrogen and charge do not agree |
+| not balanced | 153 | an atom other than hydrogen does not balance; or the hydrogens and the charge that are missing are not the same number; or the reaction crosses compartments and its hydrogens do not balance |
 | compound without energy | 3,712 | a compound that changes has none |
-| outside group contribution | 183 | the fit cannot determine the sum: the part of the vectors outside the measured space does not cancel (above 10⁻⁶) |
+| outside group contribution | 183 | the measurements do not determine the sum: the length of Σ ν_c r_c (E51) is above 10⁻⁶ |
 | **with energy** | **6,975** | 4,117 exact (only transport, no compound changes), 1,084 from measurements, 1,774 with groups |
 
 ### 14.6 How sure they are
 
-- `dG_flag_proxy` (283 reactions): an isomer stands in for a compound.
-- `dG_flag_bound_cofactor` (301): FAD, FMN or ubiquinone, which work bound to a protein or in the membrane, are treated as free.
+- `dG_flag_proxy` (283 reactions, 81 of them with an energy): an isomer stands in for a compound.
+- `dG_flag_bound_cofactor` (301, 154 with an energy): FAD, FMN or ubiquinone, which work bound to a protein or in the membrane, are treated as free.
 - `dGm_release` is the value published with Human-GEM; it is marked usable when its error is below 1,000 kJ/mol (3,130 of 3,583).
 - `dGm_best` is our own estimate where there is one (6,975). Otherwise it is the published one if its error is below 100 kJ/mol (909). Otherwise it is unknown (4,801).
 
 ### 14.7 The example
 
-The energies of all five compounds of PAH are known, but not that of the reaction: 4a-hydroxytetrahydrobiopterin has a group that no measured reaction fixes, so the reason is "outside group contribution". The release publishes −226 ± 49,656 kJ/mol, an error that makes it unusable. The graph says "unknown", which is the honest answer, although chemists know that breaking the O–O bond makes this reaction run one way.
+The energies of all five compounds of PAH are known, but not that of the reaction. The energies of the two pterins have a part that no measurement fixes: r_c has the length 0.677 for tetrahydrobiopterin and 0.314 for its 4a-hydroxy form. In the reaction they do not cancel, and 0.496 is left. So the reason is "outside group contribution". The release publishes −226 ± 49,656 kJ/mol, an error that makes it unusable. The graph says "unknown", which is the honest answer, although chemists know that breaking the O–O bond makes this reaction run one way.
 
 ## 15. Proteins and their structures
 
@@ -1727,30 +1902,30 @@ The models of AlphaFold DB (version 6) give coordinates for each residue. A mode
 
 All models together have 1,554,283 residues. The mean confidence of a protein is 85.4 on average, and 20.5 % of the residues are below 70, where the position means little; many of these are loose tails. The models have no ligand, no metal, no partner chain and no movement.
 
-A check of geometry: two neighbouring Cα atoms of a real chain are 3.8 Å apart. In every model more than 95 % of the steps are within 0.3 Å of it.
+A check of geometry: two neighbouring Cα atoms of a real chain are 3.8 Å apart. Over all models together, 98 % of the steps are within 0.3 Å of it. 149 models have less than 95 %, and the worst, `P30414`, has 72 %; 92 % of all the odd steps are at residues with a confidence below 70.
 
 ### 15.3 A vector that stands for the sequence
 
-`emb_prott5` has 1,024 numbers per protein, float16. They are the mean over the residues of the last layer of ProtT5, a language model trained on protein sequences, as published by UniProt. Proteins of similar family and function get similar vectors. No single coordinate has a meaning.
+`emb_prott5` has 1,024 numbers per protein, float16. They are the mean over the residues of the last layer of ProtT5, a language model trained on protein sequences, as published by UniProt. Proteins of similar family and function get similar vectors. No single coordinate has a meaning. UniProt has no vector for 6 of the proteins: `A0A087WZU1`, `Q3LFD5`, `O96033`, `A0A087X009`, `A0A6Q8PGB0` and `P0DPB5`.
 
 ### 15.4 Measured structures of PAH
 
-Two crystal and electron microscopy structures of the human enzyme are kept apart, in `ragged/experimental/*`:
+Two crystal structures of the human enzyme are kept apart, in `ragged/experimental/*`:
 
 | Entry | What it is | Chains and residues |
 |---|---|---|
-| 6N1K | resting tetramer, without activator | A 419, B 420, C 423, D 414 |
-| 6HYC | with tetrahydrobiopterin bound; two half tetramers in the unit | A 423, B 424, C 423, D 423 |
+| 6N1K, 3.06 Å | resting tetramer, without activator | A 419, B 420, C 423, D 414 |
+| 6HYC, 3.18 Å | with tetrahydrobiopterin bound; two half tetramers in the unit | A 423, B 424, C 423, D 423 |
 
 `residue_number` gives the place of each residue in the sequence, since measured structures lack the parts that are disordered. `residue_b_factor` tells how much an atom moves or how uncertain it is; it is the opposite of a confidence.
 
 ### 15.5 Enzymes
 
-An enzyme node is one alternative of a gene rule: the least set of genes that catalyses the reaction, by (E10). Genes join it by `subunit_of`, and it joins reactions by `catalyses`. The graph has 2,913 enzymes. The relation says which genes must be there together; it does not say how many copies of each. PAH, for example, is one node with one gene, although four copies of the chain form the enzyme.
+An enzyme node is one alternative of a gene rule: the least set of genes that catalyses the reaction, by (E10). Genes join it by `part_of`, and it joins reactions by `catalyses`. The graph has 2,913 enzymes. The relation says which genes must be there together; it does not say how many copies of each. PAH, for example, is one node with one gene, although four copies of the chain form the enzyme.
 
 ### 15.6 Expression
 
-`hpa_ntpm` is the amount of messenger RNA of each gene in 51 tissues, in normalised transcripts per million, from the consensus table of the Human Protein Atlas. `liver_ntpm` is its liver column. PAH has 1,317 in the liver, the highest of all tissues; the kidney follows with 464. These columns describe the gene. They are not what opened or closed the limits: that was the choice of [5.4](#54-expression-and-which-reactions-the-liver-lacks).
+`hpa_ntpm` is the amount of messenger RNA of each gene in 51 tissues, in normalised transcripts per million, from the consensus table of the Human Protein Atlas. `liver_ntpm` is its liver column. PAH has 1,317 in the liver, the highest of all tissues; the kidney follows with 464. Only the liver column enters the limits, and only through the threshold of 1 nTPM of [5.4](#54-expression-and-which-reactions-the-liver-lacks). No value scales a flux.
 
 ### 15.7 The example
 
@@ -1766,7 +1941,7 @@ An enzyme node is one alternative of a gene rule: the least set of genes that ca
 | Measured structures | 20 entries in the Protein Data Bank |
 | Row of the protein in the graph | 2,197 |
 
-In phenylketonuria changes in this gene make the enzyme unstable or slow. The runs express that only as a lower limit u for the flux of `MAR08539`. They do not model a particular mutation.
+In phenylketonuria changes in this gene make the enzyme unstable or slow. The runs express that only as a narrow window at a lower flux of `MAR08539`, together with the other limits of [6.8](#68-what-differs-between-healthy-and-pku). They do not model a particular mutation.
 
 ## 16. Texts, ontologies and diseases
 
@@ -1774,7 +1949,7 @@ These columns are for reading and searching. None of them is a number that enter
 
 ### 16.1 The rule for outside identifiers
 
-An identifier from another database is added to a compound only if that entry has the same atoms, hydrogen aside; among several, those with the same charge come first. The charge and the formula of a compound always come from Human-GEM, since ChEBI often describes another state of protonation. `chebi_from` and `metanetx_from` tell the route: "release" or "via" another database.
+The release gives identifiers of other databases for many compounds. Those are kept as they are, or replaced by their successors if the database has retired them. An identifier that the release does not give is added only if that entry has the same atoms, hydrogen aside; among several, those with the same charge come first. The charge and the formula of a compound always come from Human-GEM, since ChEBI often describes another state of protonation. `chebi_from` and `metanetx_from` tell the route: "release" (2,200 compounds for ChEBI, 3,582 for MetaNetX) or "via" another database (492 and 266).
 
 2,692 compounds have an entry of ChEBI and 3,848 one of MetaNetX. 1,892 have a definition in words and 1,627 a list of roles, such as "human metabolite". If the entry lacks one, it is taken from its conjugate acid or base, and `definition_from` says so.
 
@@ -1830,22 +2005,32 @@ The equation of PAH is RHEA:20273 in Rhea, R07211 in KEGG and MNXR190072 in Meta
 
 ### 17.1 The view for PyTorch Geometric
 
-`pyg/hetero.pt` holds a `HeteroData` that `torch.load(..., weights_only=True)` opens without any code of this project. It has every tensor of `graph.safetensors`, with these changes: unknown values become 0 beside their mask, float64 and float16 become float32, and the packed fingerprint becomes 2,048 columns of 0 and 1. For metabolite m, reaction r and relation e,
-
-```math
-\texttt{data[m].x}\in{ℝ}^{|V_m|\times f_m},\qquad
-\texttt{data[a, e, b].edge\_index}\in\{0,1,\dots\}^{2\times|E_e|}
-\qquad\text{(E54)}
-```
-
-The module `pku_wbm.graph.pyg` adds what a model needs: the draws of a run on the reactions, batches of draws, features ready for a network, and graphs of single molecules and proteins.
+`pyg/hetero_data.pt` holds a `HeteroData` as a plain dictionary, so it opens without any code of this project:
 
 ```python
-from pku_wbm.graph.pyg import ResultsGraph, run_view, features, DrawDataset
+import torch
+from torch_geometric.data import HeteroData
 
-g = ResultsGraph("path/to/graph")
-data = g.hetero(reverse=True)                      # also edges in the opposite direction
-one = run_view(data, g.run("avg_pku_s1"), [0, 1])   # reactions carry draws 0 and 1, and the limits of that run
+data = HeteroData.from_dict(torch.load("pyg/hetero_data.pt", weights_only=True))
+data["reaction"].flux_mean          # 12,685 × 59, the attribute of the same name in graph.safetensors
+```
+
+It has every tensor of `graph.safetensors`, with these changes: unknown values become 0 beside their mask, float64 and float16 become float32, and the packed fingerprint becomes 2,048 columns of 0 and 1. Every attribute keeps its own name. No node type has a matrix `x`: which attributes enter a model is a choice (17.2), and `features()` makes the matrix from that choice. For node type τ with n_τ nodes and relation ρ from type a to type b with E_ρ edges,
+
+```math
+\texttt{data[a, }\rho\texttt{, b].edge\_index}\in\{0,1,\dots\}^{2\times E_\rho},\qquad
+\texttt{features(data, }\tau\texttt{, names)}=X_\tau\in{ℝ}^{n_\tau\times f_\tau}
+\qquad\text{(E57)}
+```
+
+`load_bundle.py`, a copy of the module `pku_wbm.graph.pyg` inside the bundle, adds what a model needs: the draws of a run on the reactions, batches of draws, features ready for a network, and graphs of single molecules and proteins.
+
+```python
+from load_bundle import ResultsGraph, run_view, features, DrawDataset
+
+g = ResultsGraph("humangem-liver-pku-graph-v2")
+data = g.hetero(reverse=True)       # also edges in the opposite direction
+one = run_view(data, g.run("avg_pku_s1"), [0, 1])   # draws 0 and 1 on the reactions, and the limits
 x = features(one, "reaction", g.inputs("reaction", "avg_pku_s1"))
 ```
 
@@ -1855,10 +2040,10 @@ Every attribute has a role in `schema.json`, because a column computed from the 
 
 | Role | Attributes | Meaning |
 | --- | --- | --- |
-| `input` | 133 | the same in every run; may be given to a model |
+| `input` | 128 | the same in every run; may be given to a model |
 | `condition` | 2 | known before the sampling and different in every run; may be given to a model that is told which run it looks at |
 | `target` | 28 | computed from the draws: the answer, never an input |
-| `info` | 343 | identifiers, texts, records and pointers |
+| `info` | 348 | identifiers, texts, records and pointers |
 
 `condition` holds the limits of a run, l^r and u^r. They tell PKU from healthy by themselves, since the two differ in the limits of six reactions. A test of whether fluxes tell the two apart must leave them out.
 
@@ -1868,14 +2053,14 @@ For a column x with known values K,
 
 ```math
 \tilde x_i=\begin{cases}\mathrm{clip}\Bigl(\dfrac{g(x_i)-\mathrm{mean}_K\,g(x)}{\max(\mathrm{sd}_K\,g(x),\,10^{-6})},\,-10,\,10\Bigr)&i\in K\\ 0&i\notin K\end{cases}
-\qquad\text{(E55)}
+\qquad\text{(E58)}
 ```
 
-with g(x) = sign(x)·ln(1 + |x|) for counts and masses, which span many powers of ten, and g(x) = x for the others. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
+with g(x) = sign(x)·ln(1 + |x|) for counts and masses that span many powers of ten, and g(x) = x for the others. The logarithm goes to the attributes whose name contains `elements`, `n_carbon`, `n_heavy`, `mw`, `mass`, `degree`, `n_reactions`, `length`, `ntpm`, `n_pdb` or `n_genes`. The deviation sd divides by the number of known values. Codes of categories enter as plain numbers, so turn them into separate columns first if the model needs that. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
 
 ```math
 b(x)=\tfrac14\,\mathrm{sign}(x)\,\ln\bigl(1+|x|/10^{-6}\bigr)
-\qquad\text{(E56)}
+\qquad\text{(E59)}
 ```
 
 ### 17.4 A message along the edges
@@ -1884,10 +2069,10 @@ One layer of a network on this graph makes a new vector for each node from those
 
 ```math
 h_v^{(\ell+1)}=\mathrm{LayerNorm}\Bigl(h_v^{(\ell)}+\mathrm{GELU}\Bigl[\sum_{e}\Bigl(W_1^{e}h_v^{(\ell)}+W_2^{e}\,\mathrm{agg}_{u\in N_e(v)}\,w_{uv}\,h_u^{(\ell)}\Bigr)\Bigr]\Bigr)
-\qquad\text{(E57)}
+\qquad\text{(E60)}
 ```
 
-e runs over the relations that end in the type of v, and w_uv is the weight of the edge: here sign(S)·ln(1 + |S|), which keeps the direction and tames the large coefficients. In `HeteroNet`, agg is the mean and h has 32 numbers.
+e runs over the relations that end in the type of v, and w_uv is the weight of the edge: sign(S)·ln(1 + |S|) where the relation has a coefficient, which keeps the direction and tames the large ones, and 1 elsewhere. In `HeteroNet`, agg is the mean and h has 32 numbers.
 
 Information from a protein needs three steps to reach a reaction: protein → gene → enzyme → reaction, with the opposite edges for the first one. A network with fewer layers does not see the proteins.
 
@@ -1906,38 +2091,46 @@ A position has no meaning by itself, only distances and angles do. A network tha
 
 `scripts/flux_completion_network.py` tests whether the map helps to guess fluxes that are hidden. It is a baseline, not a final model.
 
-**Data.** z = (v − mean)/sd with the mean and deviation of the training draws, over the 4,881 fluxes with sd > 10⁻⁸. Training: persons p00 to p13 and the average person, healthy and classic PKU, 30 runs of 1,000 draws. Test: p17 to p19, 6 runs of 200 draws. A random share η of the fluxes, 50 or 90 %, is hidden: h_j ∈ {0, 1}, 1 = seen.
+**Data.** z_j = (v_j − mean_j)/sd_j with the mean and deviation of the training draws, over the 4,881 fluxes with sd > 10⁻⁸. Training: persons p00 to p13 and the average person, healthy and classic PKU, 30 runs of 1,000 draws. Test: p17 to p19, 6 runs of 200 draws. Each flux is hidden with probability η, 50 or 90 %: o_j ∈ {0, 1}, 1 = seen. In training every draw gets a mask of its own; in the test all draws share one mask.
 
-**Network.** With r and m the vectors of reactions and metabolites, 32 numbers each, and e_j a vector of 16 numbers learned for reaction j,
+**Network.** r_j and m_i are the vectors of reaction j and metabolite i, with 32 numbers each. m_i⁽⁰⁾ is learned, one vector per metabolite, and so is e_j, a vector of 16 numbers for each reaction.
 
 ```math
 \begin{aligned}
-r_j^{(0)}&=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr)\\
+r_j^{(0)}&=\mathrm{MLP}\bigl(o_jz_j,\ o_j,\ e_j\bigr)\\
 m^{(\ell+1)}&=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr)\\
 r^{(\ell+1)}&=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)\\
 \hat z_j&=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
 \end{aligned}
-\qquad\text{(E58)}
+\qquad\text{(E61)}
 ```
 
-Six rounds up and down, with sums as agg and one convolution for substrates and one for products. The weights of the edges are the entries of A = S·diag(sd), each row scaled to length 1. The last layer starts at zero, which is the answer "the mean". It has 242,833 parameters.
+There are six rounds, ℓ = 0 … 5. MLP is linear, GELU, linear, with 32 numbers in the middle. conv adds up two graph convolutions, one over the substrates and one over the products, each with matrices of its own:
 
-**Training.** Batches of 16 draws; the smooth L1 loss over the hidden fluxes, with targets cut at ±10; AdamW with rate 0.003, weight decay 10⁻⁴, 100 steps of warm-up, then half a cosine down to 3 % of the rate; gradients cut at length 1; 60 seconds on one graphics card. Because the limit is time, the number of steps depends on the machine.
+```math
+\mathrm{conv}(r\to m)_i=\sum_{\pm}\Bigl(W^{\pm}_1m_i+W^{\pm}_2\sum_{j:\ \pm A_{ij}>0}A_{ij}\,r_j\Bigr),\qquad
+A_{ij}=\frac{S_{ij}\,\mathrm{sd}_j}{\lambda_i},\qquad \lambda_i=\Bigl(\sum_j(S_{ij}\,\mathrm{sd}_j)^2\Bigr)^{1/2}
+\qquad\text{(E62)}
+```
+
+The weight A_ij keeps its sign, and conv(m → r) is the same with the roles exchanged. LN is a layer norm. The last layer of the network starts at zero, which is the answer "the mean". The network has 242,833 parameters.
+
+**Training.** Batches of 16 draws; the smooth L1 loss over the hidden fluxes, with targets cut at ±10; AdamW with weight decay 10⁻⁴; gradients cut at length 1; 60 seconds on one graphics card. With t the seconds since the start, step number k (from 1) has the rate 0.003 · min(1, k/100) · max(0.03, ½(1 + cos(πt/60))). Because the limit is time, the number of steps depends on the machine.
 
 **The balance step.** Any guess z̃ of the hidden fluxes can be corrected by the least change that makes the balances hold:
 
 ```math
-\hat z_h\ \leftarrow\ \tilde z_h+A_h^{\top}\bigl(A_hA_h^{\top}\bigr)^{+}\bigl(y-A_h\tilde z_h\bigr),\qquad y=b-A_s z_s
-\qquad\text{(E59)}
+\hat z_H\ \leftarrow\ \tilde z_H+A_H^{\top}\bigl(A_HA_H^{\top}\bigr)^{+}\bigl(b-A_O\,z_O-A_H\tilde z_H\bigr),\qquad b_i=-\frac{1}{\lambda_i}\sum_jS_{ij}\,\mathrm{mean}_j
+\qquad\text{(E63)}
 ```
 
-h and s are hidden and seen fluxes; b = −S̄ mean, the same for every draw. The pseudo-inverse keeps eigenvalues above 10⁻¹⁰ of the largest. "Least squares" is this step from the guess 0.
+H are the hidden fluxes and O the seen ones. S v = 0 reads A z = b in these units, with the same b for every draw. The pseudo-inverse keeps eigenvalues above 10⁻¹⁰ of the largest, and the step is repeated twice on what is left over, against rounding. "Least squares" is this step from the guess 0.
 
-**Score.** The mean of (ẑ − z)² over the hidden fluxes and test draws, both cut at ±10, for two random choices of hidden fluxes per seed and three seeds. The answer "mean" scores near 1; less is better. "Shuffled" is the same network with its edges joined to random metabolites, to show whether the map itself helps.
+**Score.** The mean of (ẑ − z)² over the hidden fluxes and test draws, both cut at ±10, for two random choices of hidden fluxes per seed and three seeds. Less is better. The answer "mean", which is 0 everywhere, scores 0.77 to 0.80; it would be 1 if the people of the test varied as those of the training do. "Shuffled" is the same network with its edges joined to random metabolites, to show whether the map itself helps.
 
 ## 18. The checks of the graph
 
-After the files are written, a separate program opens them as a stranger would, with public libraries, and tests them. It never uses the objects in memory that wrote them. The result is in `check.json`: 18 of 18 checks pass.
+After the files are written, the function `check()` of `graph/bundle.py` reads them back from the disk and tests them. It is code of this project, but it does not use the objects in memory from which the files were written. The result is in `check.json`, beside the folder of the graph: 18 of 18 checks pass.
 
 | # | Check | Passes | What it found |
 | --- | --- | --- | --- |
@@ -1962,7 +2155,8 @@ After the files are written, a separate program opens them as a stranger would, 
 
 What the numbers mean:
 
-- **Rebuilt from the graph.** The 15 files of the release are written again from the nodes, edges and tables, and compared value by value.
+- **Rebuilt from the graph.** 13 of the 15 files of the release are written again from the nodes, edges and tables, and compared value by value. The other two are the lists of retired identifiers, which the graph keeps as tables.
+- **Unknown numbers have a mask.** This check reads `graph.safetensors`. The four attributes without a mask are in `structures.safetensors` (2.6).
 - **Largest S v.** Computed from the edges and the draws alone. It is not zero because the draws are stored with 24 bits: a flux of 900 has an error of about 3·10⁻⁵. The limit is 10⁻⁶, or 10⁻⁷ of what passes through the metabolite.
 - **Structures equal to the model.** The molecule is built again from its atoms and bonds, and its formula and charge are compared with those of the compound. For structures with coordinates it is also compared with the SMILES of the table, stereochemistry included.
 - **Energies.** For reactions inside one compartment, the energy is added up again from those of the metabolites.
@@ -1980,7 +2174,7 @@ For person k and flux j, with both livers of the same person,
 \delta_{kj}=\mu^{\,k,\mathrm{pku}}_j-\mu^{\,k,\mathrm{healthy}}_j,\qquad
 \bar\delta_j=\frac1{20}\sum_k\delta_{kj},\qquad
 \mathrm{effect}_j=\bar\delta_j\Big/\Bigl(\tfrac1{19}\sum_k(\delta_{kj}-\bar\delta_j)^2\Bigr)^{1/2}
-\qquad\text{(E60)}
+\qquad\text{(E64)}
 ```
 
 `people_up` and `people_down` count the people with δ above 10⁻⁹ or below −10⁻⁹. There are no p-values: the people are draws that we made, so their number is our choice and says nothing about patients.
@@ -1995,10 +2189,10 @@ Flux j changes from run a to run b if the difference is large and is not noise:
 |\mu_b-\mu_a|\ >\ 5\sqrt{\frac{\sigma_a^2}{n_a}+\frac{\sigma_b^2}{n_b}}
 \quad\text{and}\quad
 \max(|\mu_a|,|\mu_b|)>10^{-6}
-\qquad\text{(E61)}
+\qquad\text{(E65)}
 ```
 
-It counts as growth if |μ_b| > |μ_a| or if the flux turned round. In the average person a flux must pass with the same sign in three pairs of runs, seed 1 with 1, 2 with 2 and 3 with 3. The same count between two seeds of one condition measures the noise of the method. The six fluxes whose limits differ are counted apart.
+An effective size that is unknown, because the flux does not move in that run, adds no error. It counts as growth if |μ_b| > |μ_a| or if the flux turned round. In the average person a flux must pass with the same sign in three pairs of runs, seed 1 with 1, 2 with 2 and 3 with 3. The same count between two seeds of one condition measures the noise of the method. It uses one pair, not three that must agree, so it is an upper estimate of the noise in the count for PKU. The six fluxes whose limits differ are counted apart.
 
 ### 19.3 Can a measured flux be predicted without its measurement?
 
@@ -2008,7 +2202,7 @@ For each of the 23 measured fluxes, a run without its window and range (case `lo
 z=\frac{\mathrm{median}-m}{s},\qquad
 \text{close}:\ |z|\le 2,\qquad
 \text{covered}:\ q_{05}\le m\le q_{95}
-\qquad\text{(E62)}
+\qquad\text{(E66)}
 ```
 
 ### 19.4 Seeds and variants
@@ -2017,10 +2211,10 @@ z=\frac{\mathrm{median}-m}{s},\qquad
 z_j=\frac{\mu_{a}-\mu_{b}}{\sqrt{\sigma_a^2/n_a+\sigma_b^2/n_b}},\qquad
 \mathrm{RMS}=\Bigl(\frac1{|{𝒥}|}\sum_{j\in{𝒥}}z_j^2\Bigr)^{1/2},\qquad
 \text{share}=\frac{\bigl|\{j:|\mu_a-\mu_b|>0.1\max(|\mu_a|,|\mu_b|)\}\bigr|}{|{𝒥}|}
-\qquad\text{(E63)}
+\qquad\text{(E67)}
 ```
 
-𝒥 are the fluxes that both runs move. Two seeds of one case should give RMS ≈ 1; this tests the sampler and the effective sizes together. Between a variant and the average liver, the share says how much a choice of ours matters. The ratios μ_b/μ_a are also taken apart by the size of the flux in the base run: under 10⁻⁴, 10⁻⁴ to 10⁻³ and above 10⁻³ mmol/gDW/h.
+𝒥 are the fluxes that both runs move. Two seeds of one case should give RMS ≈ 1; this tests the sampler and the effective sizes together. Between a variant and the average liver, the share says how much a choice of ours matters. The ratios μ_b/μ_a are also taken apart by the size of the flux in the base run: under 10⁻⁴, 10⁻⁴ to 10⁻³ and above 10⁻³ mmol/gDW/h. They need both means above 10⁻⁶ and with the same sign; in `budget_healthy`, for example, 182 of 4,495 fluxes turned round and are left out.
 
 ### 19.5 Can a linear rule tell PKU from healthy?
 
@@ -2029,17 +2223,17 @@ z_j=\frac{\mu_{a}-\mu_{b}}{\sqrt{\sigma_a^2/n_a+\sigma_b^2/n_b}},\qquad
 ```math
 (w,w_0)=\arg\min\ \sum_q\bigl(w^{\top}x^{(q)}+w_0-y^{(q)}\bigr)^2+100\,\lVert w\rVert^2,\qquad
 \hat y=\mathrm{sign}(w^{\top}x+w_0)
-\qquad\text{(E64)}
+\qquad\text{(E68)}
 ```
 
 It is tested in two ways: on a random half of the draws, and in five folds by person (k mod 5), so that no person is in both parts. Fluxes that simply repeat the inputs are removed step by step. The inputs X_in are the fluxes whose limits differ between conditions or people. For each person, the share of flux j that they explain is
 
 ```math
 R_j^2=\underset{k}{\mathrm{median}}\ \frac{\lVert U_kU_k^{\top}\tilde x_{kj}\rVert^2}{\lVert\tilde x_{kj}\rVert^2}
-\qquad\text{(E65)}
+\qquad\text{(E69)}
 ```
 
-x̃_kj is the centred column of flux j over the 200 draws of person k, and U_k the orthonormal basis (singular values above 10⁻⁸ of the largest) of the centred inputs.
+x̃_kj is the centred column of flux j over the 200 draws of person k. U_k is the orthonormal basis of the inputs in those draws, centred and divided by their standard deviations: the left singular vectors with a singular value above 10⁻⁸ of the largest.
 
 ### 19.6 Can hidden fluxes be filled in?
 
@@ -2051,34 +2245,38 @@ Section [17.6](#176-the-network-that-fills-in-hidden-fluxes).
 
 ```math
 t^*=\max\{\,t\le1:\ S\,v=t\,d,\ \ \mathrm{sign}(v)\ \text{allowed},\ v_{\mathrm{exchange}}=0\,\}
-\qquad\text{(E66)}
+\qquad\text{(E70)}
 ```
 
 t\* = 0 means impossible and t\* = 1 possible.
 
-**Functions.** Human-GEM ships lists of what a cell must be able to do. For each, the exchanges are closed, the substances that may enter or leave get ranges [a, b] in the balances, and the task is met if a ≤ S v ≤ b has a solution. A few tasks must fail. H⁺ may move freely, because without that 77 correct functions fail on protons alone.
+**Functions.** Human-GEM ships two lists of what a cell must be able to do: 57 essential tasks, and 265 in full. They are tested on the corrected network, without the reactions that we added for the liver. For each task the exchanges are closed, the substances that may enter or leave get ranges [a, b] in the balances, and the task is met if a ≤ S v ≤ b has a solution. 16 of the 265 describe something impossible and must have none. In the others H⁺ may enter and leave outside the cell, because without that 77 correct functions fail on protons alone.
 
 **Inborn errors.** Without an enzyme, a real fasting liver loses something that was measured in people. With the limits closed by the lost gene, the least relative change of the measured ranges that still allows a state is
 
 ```math
 \min\ \sum_j(p_j+q_j)\quad\text{subject to}\quad S\,v=0,\quad
 \frac{l_j}{s_j}\le\frac{v_j}{s_j}+p_j-q_j\le\frac{u_j}{s_j},\quad p,q\ge0,\qquad s_j=\max(|l_j|,|u_j|)
-\qquad\text{(E67)}
+\qquad\text{(E71)}
 ```
 
-If the sum is above 10⁻⁶, the fluxes with a change are the functions that are lost.
+The sum runs over the fluxes with a measured range. These also stay within the limits of the release, and all other fluxes keep l ≤ v ≤ u. If the sum is above 10⁻⁶, the fluxes with a change are the functions that are lost.
 
-**Ranges.** Two linear programs without draws: the least and greatest PAH that the HepG2 rates allow with windows of k standard deviations, and the greatest VLDL output of the average healthy liver with windows of w.
+**Ranges.** Two linear programs without draws: the least and greatest PAH that the HepG2 rates allow with windows of k standard deviations, and the greatest VLDL output of the average healthy liver with windows of k standard deviations around the published means, widened where needed to hold the nearest state.
 
 ### 19.8 What moves phenylpyruvate and phenyllactate?
 
-The PKU liver of the average person is sampled again with the changes since an older instance taken back one group at a time: the corrections of the second pass, the VLDL output, and the fat store. These are short runs of 2,560 draws, enough for a mean but not judged by the limits of section 10.
+The PKU liver of the average person is sampled again with the changes since an older instance taken back one group at a time: the corrections of the second pass, the VLDL output, and the fat store. "The VLDL output" takes back the windows of all measured fluxes, but only that of VLDL had moved (by 0.34 standard deviations, and it was narrower), and that of oxygen a little (0.03). These are short runs of 2,560 draws, enough for a mean but not judged by the limits of section 10.
 
 ## 20. Results
 
 These are the expected results of the object. The report `reports/Sampling Human-GEM - healthy and PKU liver.md` discusses them with figures. Fluxes in this section are in µmol/gDW/h, a thousand times smaller than the unit of the files.
 
+Sections 20.1 and 20.4 give medians of the draws of one run, 20.3 means over people of the mean of each run, and 20.5 and 20.6 means of the draws. So the same flux can differ in the last digit: the two acids together are 0.107 as a median and 0.103 as a mean in the healthy liver.
+
 ### 20.1 The average liver
+
+Median of the 10,240 draws of seed 1, with the 5 % and 95 % quantiles.
 
 | Flux | Healthy | Mild PKU | Classic PKU | Classic / healthy | Where the difference comes from |
 | --- | --- | --- | --- | --- | --- |
@@ -2093,7 +2291,7 @@ These are the expected results of the object. The report `reports/Sampling Human
 | Glucose output (MAR09034) | 108 (107–109) | 108 (107–109) | 108 (107–109) | 1.00 | input, the same in both |
 | ATP synthase (MAR06916) | 1,160 (1,160–1,160) | 1,170 (1,170–1,170) | 1,170 (1,170–1,170) | 1.0 | result |
 
-**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference 3e-08). Phenylalanine uptake is PAH plus the transamination plus 0.737 for protein. The two acids carry away what the transamination makes. Tyrosine breakdown falls by 1.13: 0.751 (66 %) because less tyrosine enters, and 0.383 (34 %) because PAH makes less. The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at 82 % of the healthy flux instead of 45 %.
+**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference 3e-08). Phenylalanine uptake is PAH plus the transamination plus 0.737 for protein. The two acids carry away almost all that the transamination makes (0.107 of 0.115 in the healthy liver). Tyrosine breakdown falls by 1.13: 0.751 (66 %) because less tyrosine enters, and 0.383 (34 %) because PAH makes less. The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at 82 % of the healthy flux instead of 45 %.
 
 ### 20.2 How far does the change reach?
 
@@ -2120,7 +2318,7 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 
 ### 20.4 Predicting a measured flux
 
-<bound method Numbers.left_out_close of <__main__.Specification object at 0x708e499d9130>> fluxes are close by (E62). The three phenylalanine fluxes among them are tied by one balance: leaving one out, the other two fix it, so they are not independent evidence.
+8 of 23 fluxes are close by (E66), and in 2 the measured mean lies between the 5 % and 95 % quantiles. Three of the close ones are fluxes of phenylalanine, tied by one balance: what the liver takes up goes to PAH, to the transamination and to protein. Leaving one out, the others fix it, so they are not independent evidence.
 
 | Flux left out | Published mean ± SD, µmol/gDW/h | Sampled median (5–95 %) | Median off by, SD |
 | --- | --- | --- | --- |
@@ -2150,6 +2348,8 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 
 ### 20.5 How much depends on our choices
 
+**Three seeds.** The 9 pairs of runs of the same person and condition with different seeds differ as independent samples should: RMS of the standardised differences between 0.94 and 1.06 (1 is expected). The share of fluxes that differ by a tenth is 0.4 to 0.8 %; this is the noise to compare the table with.
+
 | Variant | Reactions that differ | Tyr breakdown | BH4 recycling | Phenylpyruvate output | Phenyllactate output | Both acids |
 | --- | --- | --- | --- | --- | --- | --- |
 | Base, healthy |  | 2.07 | 0.451 | 0.0487 | 0.0546 | 0.103 |
@@ -2166,7 +2366,7 @@ Each of the 20 virtual people was sampled healthy and with classic PKU. The effe
 | Before the second pass of curation (v0), healthy | 91 % | 2.10 | 0.447 | 0.0468 | 0.0485 | 0.0953 |
 | Before the second pass of curation (v0), PKU | 91 % | 0.992 | 0.0689 | 0.721 | 0.468 | 1.19 |
 
-By the size of the flux in the base run, with the median ratio and the share that differs by more than 10 %:
+By the size of the flux in the base run, with the median ratio and the share that differs by more than 10 %. The head of each column has the number of fluxes in the first row; the other rows have nearly as many:
 
 | Variant | Under 0.1 µmol/gDW/h (3,470) | 0.1 to 1 (398) | Over 1 (445) |
 | --- | --- | --- | --- |
@@ -2211,14 +2411,14 @@ The sum is firm and the parts are not: use the sum.
 
 PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 189 fluxes are left and 57 % of the answers are right for unseen people (50 % is chance), against 65 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
 
-**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
+**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error, in units of the variance in training, is below. Answering the mean of training gives 0.77 to 0.80.
 
 | Hidden | Least change that restores the balance | Network | Network, then balance | Network, edges shuffled | Edges shuffled, then balance |
 | --- | --- | --- | --- | --- | --- |
 | 50 % | 0.122 | 0.215 | 0.120 | 0.599 | 0.119 |
 | 90 % | 0.492 | 0.523 | 0.444 | 0.601 | 0.413 |
 
-The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 0.99 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). With shuffled edges the last figure is 0.84. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
+The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 0.99 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). The true edges help the network when it works alone. After that step they add nothing: with shuffled edges the error is lower in 6 of 6 comparisons, and 0.84 times that of the step alone with 90 % hidden. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
 
 ### 20.8 Tests of the network
 
@@ -2261,29 +2461,29 @@ Every number of the object rests on these. "Support" says how far each one is ba
 | (H6) | Measured fluxes are held within 0.1 standard deviations of the nearest state that balances | (E16) | the size of small fluxes: see section 20.5 | J |
 | (H7) | Published means that do not fit together are moved as little as possible, counted in standard deviations | (E15) | the centres; VLDL gives way most | J |
 | (H8) | Virtual people have independent, normal scores, cut at ±2 | (E14) | the spread between people | J |
-| (H9) | An uptake without measurement is at most a quarter of what the blood brings to the liver | (E13) | ceilings of the exchanges | J |
+| (H9) | An uptake without measurement is at most a quarter of what the blood brings to the liver; for guanidinoacetate and NH₄⁺, all of it | (E13) | ceilings of the exchanges | J |
 | (H10) | A gene with less than 1 nTPM of messenger RNA in the liver makes no enzyme; above it, the enzyme sets no limit | (E12) | 421 closed reactions | C |
 | (H11) | PAH in classic PKU is 0.4 ± 0.2 µmol/kg/h in the liver, inside a published range | section 6.8 | BH₄ recycling and tyrosine breakdown in PKU | J |
 | (H12) | Transamination follows (E17) at the plasma level of phenylalanine, and half of it is in the liver | section 6.8 | phenylpyruvate and phenyllactate | J |
 | (H13) | In PKU the liver takes up less tyrosine, in proportion to plasma | section 6.8 | tyrosine breakdown in PKU, two thirds of its fall | J |
 | (H14) | Everything else is equal in health and in PKU: no change of other enzymes, of diet or of size | section 6.8 | which fluxes can differ at all | J |
-| (H15) | 192 reactions of the release are closed or made one-way for the reasons in [appendix B](#appendix-b-the-corrections-of-human-gem) | (E6) | conversions, loops, energy balance | M and J, see each row |
+| (H15) | 192 reactions of the release are closed or made one-way for the reasons in [appendix B](#appendix-b-the-corrections-of-human-gem) | (A2) | conversions, loops, energy balance | M and J, see each row |
 | (H16) | Three added reactions and five totals describe the liver well enough for what was measured | section 4 | glycogen, VLDL, the totals | M and J |
 | (H17) | At least 45 % of the ATP made by ATP synthase is used up by upkeep, given as a published share | section 4 | energy fluxes | M |
-| (H18) | A reaction that can turn in a circle carries the least flux that the rest of the network needs | (E34) | 1,815 reactions; not the others | J, tested with a cap instead |
+| (H18) | A reaction that can turn in a circle carries the least flux that the rest of the network needs | (E35) | 1,815 reactions; not the others | J, tested with a cap instead |
 | (H19) | One average liver cell stands for the organ: no zones, no other cell types, compartments well mixed | section 4 | everything | C |
-| (H20) | HepG2 cells may take up at most 0.5 mmol/gDW/h of oxygen and trace nutrients; they need 1.0 mmol/gDW/h of ATP for upkeep | section 6.10 | the two HepG2 runs | J |
-| (H21) | 298.15 K, pMg 3, and the pH, ionic strength and potential of the table of [section 14](#14-thermodynamics); reactants at 1 mM or between 1 µM and 10 mM | (E49), (E51), (E53) | energies only, no limit | C |
+| (H20) | HepG2 cells may take up at most 0.5 mmol/gDW/h of oxygen, 0.01 of each of 18 trace nutrients and 10 of water, phosphate, sulfate and Fe²⁺; they need 1.0 mmol/gDW/h of ATP for upkeep; 3 % of PAH is left in the PKU cell | section 6.10 | the two HepG2 runs | J |
+| (H21) | 298.15 K, pMg 3, and the pH, ionic strength and potential of the table of [section 14](#14-thermodynamics); reactants at 1 mM or between 1 µM and 10 mM | (E52), (E54), (E56) | energies only, no limit | C |
 | (H22) | One conformer in water stands for a molecule, and one predicted structure without partners for a protein | sections 13 and 15 | structures only | C |
 | (H23) | 42 compounds count as currency | section 13 | the flag, nothing else | J |
 
-Where a run could test a judgement, one did: the windows (`wide`), the way of treating loops (`budget`), the genes (`nogenes`), PAH in PKU (`altpku`), tyrosine uptake (`tyrpku`) and the release (`gem211`). [Section 20.5](#205-how-much-depends-on-our-choices) has the results. Not tested by a run: the law of the virtual people, the ceilings and the size of the body.
+Where a run could test a judgement, one did: the windows (`wide`), the way of treating loops (`budget`), the genes (`nogenes`), PAH in PKU (`altpku`), tyrosine uptake (`tyrpku`) and the release (`gem211`). [Section 20.5](#205-how-much-depends-on-our-choices) has the results. Not tested by a run: the size of the body, the ceilings, the law of the virtual people, the way to the nearest state, the transamination in PKU, that everything else is equal in health and in PKU, the limits of the HepG2 cells, and the corrections that rest on judgement.
 
 ## 22. Limits
 
 What this object cannot do, in order of importance:
 
-1. **It does not predict a flux that nobody measured.** With a measurement left out, only <bound method Numbers.left_out_close of <__main__.Specification object at 0x708e499d9130>> came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
+1. **It does not predict a flux that nobody measured.** With a measurement left out, only 8 of 23 came back within two standard deviations, three of them tied by one balance. A flux far from every measurement shows what the limits allow, not what a liver does.
 2. **The range of a draw is not an error bar.** In thousands of dimensions the uniform law concentrates. A narrow 5–95 % range says that the states with other values are few, not that the flux is known.
 3. **What PKU does here follows from what we put in.** Four of the six limits that differ are fluxes of phenylalanine and tyrosine. The balances force the rest of those routes. The object cannot discover an effect of PKU on another pathway, because nothing in the limits tells it to.
 4. **Small fluxes have no firm size.** Under 10⁻⁴ mmol/gDW/h, windows five times wider make them about four times larger. Compare them inside one run, or between runs with the same windows.
@@ -2301,31 +2501,62 @@ What this object cannot do, in order of importance:
 
 | | Used here | Needed |
 |---|---|---|
-| Processor | Intel i7-12700KF, 20 threads | any x86-64 for the same bits; 12 threads used at most |
+| Processor | Intel i7-12700KF, 20 threads | any x86-64; the same bytes only on the same kind of processor; 12 threads used at most |
 | Memory | 125 GB | about 10 GB per run at once, 30 GB for the graph |
 | Graphics card | RTX 3060 | only for the flux completion network |
 | Disk | 25.1 GB of graph, 22 GB of runs, 18 MB of instance | about 50 GB, more with older versions |
-| Compiler | g++ 15.2.0 | a C++17 compiler; without one, numba gives the same bits, two to three times slower |
-| Environment `.venv` | Python 3.12.16, numpy 2.5.5, scipy 1.18.1, numba 0.68.1, pandas 2.3.3, highspy 1.16.1, safetensors 0.8.0 | the pinned versions of `pyproject.toml` |
-| Environment `poc/.venv` | Python 3.12.16, RDKit 2026.09.3, PyTorch 2.12.1, PyTorch Geometric 2.8.1, scikit-learn 1.9.1 | for molecules, proteins, energies, the graph and learning |
+| Compiler | g++ 15.2.0 | a C++20 compiler; without one, numba gives the same bits, two to three times slower |
+| Environment `.venv` | Python 3.12.16, numpy 2.5.5, scipy 1.18.1, numba 0.68.1, pandas 2.3.3, highspy 1.16.1, safetensors 0.8.0 | the versions of `uv.lock` |
+| Environment `poc/.venv` | Python 3.12.16, RDKit 2026.09.3, PyTorch 2.12.1, PyTorch Geometric 2.8.1, scikit-learn 1.9.1 | for molecules, proteins, energies, the graph and learning; the versions of `poc/uv.lock` |
 
 ### 23.2 Steps
 
 ```bash
-.venv/bin/python scripts/fetch_inputs.py --only human_gem_2_2_0          # 1  the release and the other sources
-.venv/bin/python -m pku_wbm.liver.build v2                                # 2  the instance: matrix and limits of 77 cases
-bash scripts/worker.sh sampling 3                                         # 3  the 83 runs; start several, 12 threads at most
-.venv/bin/python -m pku_wbm.campaign verify                               # 4  the hashes of all runs
-.venv/bin/python scripts/analyse_human_gem_sampling.py all                # 5  tables; the classifier needs poc/.venv
-poc/.venv/bin/python scripts/flux_completion_network.py --version v2      # 6  the network that fills in fluxes
-for part in download compounds proteins thermo describe bundle; do        # 7  the graph and its checks
-    poc/.venv/bin/python scripts/build_results_graph.py --part $part
-done
-.venv/bin/python scripts/report_human_gem_sampling.py                     # 8  the report
-.venv/bin/python scripts/specification_human_gem.py                       # 9  this file
+# All commands start in the folder infant_wbm.
+
+# 0  the two environments
+uv sync --all-extras --group dev
+(cd poc && uv sync)
+
+# 1  the release and the other sources with a fixed address
+.venv/bin/python scripts/fetch_inputs.py --only "human_gem_2_2_0,human_gem,hepg2_exchange,hpa_v26,\
+uniprot_prott5,uniprot_rdf,chebi_flat_files,go_annotations,ncbi_gene_summary,orphadata,\
+clingen_gene_validity,pah_experimental_structures"
+
+# 2  the instance: matrix and limits of 77 cases
+.venv/bin/python -m pku_wbm.liver.build v2
+
+# 3  the 83 runs. Start several of these at once, with 12 threads at most in all
+bash scripts/worker.sh sampling 3
+
+# 4  the hashes of all runs
+.venv/bin/python -m pku_wbm.campaign verify
+
+# 5  the older instance v0, which 19.8 and one row of 20.5 compare with; then the tables
+.venv/bin/python -m pku_wbm.liver.build v0
+.venv/bin/python -m pku_wbm.campaign --instance v0 work --kind sampling --only avg_healthy_s1 avg_pku_s1
+.venv/bin/python scripts/analyse_human_gem_sampling.py all
+
+# 6  the network that fills in fluxes
+poc/.venv/bin/python scripts/flux_completion_network.py
+
+# 7  the graph and its checks
+poc/.venv/bin/python scripts/build_results_graph.py --part download
+bash scripts/worker.sh compounds 3
+bash scripts/worker.sh proteins 3
+poc/.venv/bin/python scripts/build_results_graph.py --part thermo
+poc/.venv/bin/python scripts/build_results_graph.py --part describe
+poc/.venv/bin/python scripts/build_results_graph.py --part bundle --instance v2
+
+# 8  the figures, the report and this file
+.venv/bin/python scripts/figures_human_gem_sampling.py
+.venv/bin/python scripts/report_human_gem_sampling.py
+.venv/bin/python scripts/specification_human_gem.py
 ```
 
-Steps 1 to 4 take most of the time: 83 runs of about 116 s each, three or four at once. Each step may be stopped and started again; finished pieces are kept.
+Steps 1 to 4 take most of the time: 83 runs of about 116 s each, three or four at once. Each step may be stopped and started again; finished pieces are kept. Every step was run here to make the object, but not again from an empty disk in this order.
+
+One paragraph of 20.2, on a fault of an earlier round, reads that round (instance `v1`, 83 more runs). Without it the paragraph is left out and nothing else changes.
 
 ### 23.3 What stays outside the repository
 
@@ -2371,7 +2602,7 @@ A rebuilt object is right if it passes the checks of section 18, the checks of s
 
 ## Appendix A. The table of limits
 
-`config/liver_fasting_bounds.csv`, 127 rows. Values are in the unit of the source; (E13) turns them into mmol/gDW/h. A dash means that the side keeps the limit of the network.
+`config/liver_fasting_bounds.csv`, 127 rows. Values are in the unit of the source; (E13) turns them into mmol/gDW/h. An empty "Most" means that this side keeps the limit of the network; only `MAR06627` has one. "Since" is the version of the instance in which the row was added. Within a condition the later row replaces the earlier one.
 
 | Reaction | Name | Condition | Direction | Least | Most | Mean | SD | Unit | Status | Since | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -2505,7 +2736,7 @@ A rebuilt object is right if it passes the checks of section 18, the checks of s
 
 ## Appendix B. The corrections of Human-GEM
 
-`config/human_gem_corrections.csv`, 204 rows for 192 reactions; a reaction may need more than one. Each row is applied only if the equation of the release is still the one written there.
+`config/human_gem_corrections.csv`, 204 rows for 202 reactions: `MAR04654` and `MAR08740` have one row per release. The table joins the rows that share a reason. If the equation of a reaction in the release is not the one that the row expects, the build stops.
 
 | Kind | Reactions | New l | New u | Releases | Since | Reason | Identifiers | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -2581,7 +2812,7 @@ A rebuilt object is right if it passes the checks of section 18, the checks of s
 
 ## Appendix C. The 83 runs
 
-d is the dimension, ζ the room, "spacing" the sweeps between two draws. ESS and R̂ are the worst of all fluxes, before loops are removed; the loop columns are after.
+d is the dimension. "Fluxes stored" are the reactions that carry flux in some draw after the loops are removed. "Room" is ζ (6.12). ESS and R̂ are the worst of all fluxes and "Balance" is the largest |S v| in mmol/gDW/h, all three for the uniform draws, before loops are removed. All runs have 10,240 draws, 30 sweeps apart.
 
 | Run | Group | Network | Condition | Split | d | Fluxes stored | Room | ESS, least | R̂, most | Balance | Seconds | SHA-256 of the draws, first 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -2671,135 +2902,179 @@ d is the dimension, ζ the room, "spacing" the sweeps between two draws. ESS and
 
 ## Appendix D. Dictionary of the tensors
 
-Every array of the graph, with its shape, type, role, unit and meaning. An attribute whose name ends in `_mask` (not listed) is True where the value is known. "Known" is the share of rows with a value.
+Every array of the graph, with its shape, type, role, unit and meaning. An attribute whose name ends in `_mask` (not listed) is True where the value is known. "Known" is the share of rows with a value. When a cell of a table holds several values, they are separated by a semicolon.
 
 ### D.1 `graph.safetensors`
 
 | Name | Type | Shape | Known | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `num_nodes/metabolite`, `num_nodes/compound`, `num_nodes/gene`, `num_nodes/protein`, `num_nodes/enzyme`, `num_nodes/compartment`, `num_nodes/subsystem`, `num_nodes/reaction`, `num_nodes/constraint` | int64 | 1 | all | info | nodes | number of nodes of the type | This study |
-| `node/metabolite/charge` | float32 | 8,349 | all | input | elementary charge | net charge used in the balances, and its sign | Human-GEM |
-| `node/metabolite/degree` | int64 | 8,349 | all | input | count | reactions and compartments of the node | Human-GEM |
-| `node/compound/charge` | float32 | 4,096 | all | input | elementary charge | net charge used in the balances, and its sign | Human-GEM |
-| `node/compound/has_formula`, `node/compound/formula_conflict`, `node/compound/smiles_conflict` | bool | 4,096 | all | input |  | has a formula; the formula has an unspecified group; formula or SMILES differ between compartments | Human-GEM |
-| `node/compound/is_generic` | float32 | 4,096 | 99.8 % | input |  | has a formula; the formula has an unspecified group; formula or SMILES differ between compartments | Human-GEM |
-| `node/compound/n_carbon` | float32 | 4,096 | 98.5 % | input | atoms | carbon atoms of the formula; only the explicit part when the compound is generic. Use log1p | Human-GEM |
+| `node/metabolite/charge` | float32 | 8,349 | all | input | elementary charge | net charge in the model, used in the balances | Human-GEM |
+| `node/metabolite/degree` | int64 | 8,349 | all | input | reactions | reactions in which the metabolite takes part | Human-GEM |
+| `node/compound/charge` | float32 | 4,096 | all | input | elementary charge | net charge in the model, the same in every compartment | Human-GEM |
+| `node/compound/has_formula` | bool | 4,096 | all | input |  | the release gives a formula | Human-GEM |
+| `node/compound/formula_conflict` | bool | 4,096 | all | input |  | the formula is not the same in all its compartments | Human-GEM |
+| `node/compound/smiles_conflict` | bool | 4,096 | all | input |  | the SMILES is not the same in all its compartments | Human-GEM |
+| `node/compound/is_generic` | float32 | 4,096 | 99.8 % | input |  | the formula has an unspecified group R, X or Y | Human-GEM |
+| `node/compound/n_carbon` | float32 | 4,096 | 98.5 % | input | atoms | carbon atoms of the formula, without those of an unspecified group; unknown if only such a group could hold them. Use log1p | Human-GEM |
 | `node/compound/n_heavy_formula` | float64 | 4,096 | 99.8 % | input | atoms | atoms other than hydrogen in the formula. Use log1p | Human-GEM |
-| `node/compound/mw_formula` | float64 | 4,096 | 99.8 % | input | Da | mass of the formula; partial when is_generic. Use log1p | Human-GEM |
-| `node/compound/charge_sign` | int8 | 4,096 | all | input | elementary charge | net charge used in the balances, and its sign | Human-GEM |
-| `node/compound/n_compartments` | int64 | 4,096 | all | input | count | reactions and compartments of the node | Human-GEM |
+| `node/compound/mw_formula` | float64 | 4,096 | 99.8 % | input | Da | mass of the formula; without the unspecified groups when is_generic. Use log1p | Human-GEM |
+| `node/compound/charge_sign` | int8 | 4,096 | all | input |  | sign of the charge: -1, 0 or 1 | Human-GEM |
+| `node/compound/n_compartments` | int64 | 4,096 | all | input | compartments | compartments in which the compound exists | Human-GEM |
 | `node/compound/is_currency` | bool | 4,096 | all | input |  | cofactor or small ion that links everything; the list is a judgement | This study |
-| `node/compound/n_reactions` | int32 | 4,096 | all | input | count | reactions and compartments of the node | Human-GEM |
-| `node/reaction/lb`, `node/reaction/ub` | float64 | 12,685 | all | input | mmol/gDW/h | bounds of the release | Human-GEM |
+| `node/compound/n_reactions` | int32 | 4,096 | all | input | reactions | reactions in which the compound takes part, in any compartment | Human-GEM |
+| `node/reaction/lb` | float64 | 12,685 | all | input | mmol/gDW/h | lower bound of the release | Human-GEM |
+| `node/reaction/ub` | float64 | 12,685 | all | input | mmol/gDW/h | upper bound of the release | Human-GEM |
 | `node/reaction/is_added` | bool | 12,685 | all | input |  | added by this study: not in Human-GEM | This study |
-| `node/reaction/objective` | float32 | 12,685 | 99.9 % | input |  | objective coefficient of the release | Human-GEM |
-| `node/reaction/confidence_score` | float32 | 12,685 | 0.4 % | input |  | curation score; 0 in the source is read as not evaluated | Human-GEM |
-| `node/reaction/spontaneous`, `node/reaction/reversible` | float32 | 12,685 | 99.9 % | input |  | both directions allowed in the release; needs no enzyme | Human-GEM |
-| `node/reaction/n_substrates`, `node/reaction/n_products`, `node/reaction/n_compartments` | float32 | 12,685 | 99.9 % | input | count | alternative enzymes, reactants and compartments | Human-GEM |
-| `node/reaction/mass_known`, `node/reaction/mass_balanced` | float32 | 12,685 | 99.9 % | input |  | all formulas known; the atoms balance | Human-GEM |
-| `node/reaction/mass_residual_da` | float32 | 12,685 | 99.9 % | input | Da per reaction | mass of the products minus the substrates | Human-GEM |
+| `node/reaction/objective` | float32 | 12,685 | 99.9 % | input |  | coefficient of the reaction in the objective of the release | Human-GEM |
+| `node/reaction/confidence_score` | float32 | 12,685 | 0.4 % | input |  | score of the curators of the release, 2 or 4; 0 in the source is read as not evaluated | Human-GEM |
+| `node/reaction/spontaneous` | float32 | 12,685 | 99.9 % | input |  | needs no enzyme, according to the release | Human-GEM |
+| `node/reaction/reversible` | float32 | 12,685 | 99.9 % | input |  | the release allows both directions: lb < 0 < ub | Human-GEM |
+| `node/reaction/n_substrates` | float32 | 12,685 | 99.9 % | input | metabolites | metabolites with a negative coefficient | Human-GEM |
+| `node/reaction/n_products` | float32 | 12,685 | 99.9 % | input | metabolites | metabolites with a positive coefficient | Human-GEM |
+| `node/reaction/n_compartments` | float32 | 12,685 | 99.9 % | input | compartments | compartments of its metabolites | Human-GEM |
+| `node/reaction/mass_known` | float32 | 12,685 | 99.9 % | input |  | every metabolite of the reaction has a formula | Human-GEM |
+| `node/reaction/mass_balanced` | float32 | 12,685 | 99.9 % | input |  | every metabolite has a formula, and each element and group balances | Human-GEM |
+| `node/reaction/mass_residual_da` | float32 | 12,685 | 99.9 % | input | Da per reaction | mass of the products minus the substrates; unknown when a formula is missing | Human-GEM |
 | `node/reaction/charge_residual` | float32 | 12,685 | 99.9 % | input | elementary charge per reaction | charge of the products minus the substrates | Human-GEM |
-| `node/reaction/dGm_release`, `node/reaction/dGm_release_sd` | float32 | 12,685 | 28.2 % | input | kJ/mol | transformed reaction energy at 1 mM published with the model, and its error | Human-GEM |
-| `node/reaction/dGm_release_usable` | float32 | 12,685 | 28.2 % | input |  | published error below 1,000 kJ/mol | Human-GEM |
-| `node/reaction/gpr_id` | float32 | 12,685 | 59.2 % | info | row | row of the gene rule in ragged/gpr/tree | Human-GEM |
-| `node/reaction/n_isozymes` | float32 | 12,685 | 99.9 % | input | count | alternative enzymes, reactants and compartments | Human-GEM |
-| `node/protein/n_genes` | int64 | 2,852 | all | input | count | genes with this accession | Human-GEM |
-| `node/enzyme/n_subunits`, `node/enzyme/n_reactions` | int64 | 2,913 | all | input | count | genes of the enzyme and reactions that it catalyses | Human-GEM |
-| `node/compound/elements` | float64 | 4,096×25 | 99.8 % | input | atoms | atoms per element, and the unspecified groups R, X and Y (labels in vocab). Use log1p | Human-GEM |
-| `node/metabolite/elements` | float64 | 8,349×25 | 99.9 % | input | atoms | atoms per element, and the unspecified groups R, X and Y (labels in vocab). Use log1p | Human-GEM |
-| `node/metabolite/n_carbon` | float32 | 8,349 | 99.0 % | input | atoms | carbon atoms of the formula; only the explicit part when the compound is generic. Use log1p | Human-GEM |
-| `node/reaction/compartment_flags` | float32 | 12,685×9 | 99.9 % | input |  | compartments that the reaction touches (labels in vocab) | Human-GEM |
-| `node/reaction/element_residual` | float32 | 12,685×25 | 99.9 % | input | atoms per reaction | atoms of the products minus the substrates (labels: elements) | Human-GEM |
-| `node/reaction/lb_refined`, `node/reaction/ub_refined` | float64 | 12,685 | all | input | mmol/gDW/h | bounds after the corrections, before the liver setting | This study |
-| `node/reaction/type_code`, `node/reaction/sbo_code` | int64 | 12,685 | all | input | code | kind of reaction and its SBO term (labels in vocab; 0 = unknown) | Human-GEM |
-| `edge/metabolite/substrate_of/reaction/edge_index` | int64 | 2×26,964 | all | input |  | source node, target node | Human-GEM |
-| `edge/metabolite/substrate_of/reaction/stoich` | float64 | 26,964 | all | input | per reaction | signed entry of the stoichiometric matrix: negative for substrates, positive for products | Human-GEM |
-| `edge/metabolite/substrate_of/reaction/position` | int16 | 26,964 | all | info |  | place in the equation of the source | Human-GEM |
-| `edge/reaction/produces/metabolite/edge_index` | int64 | 2×27,015 | all | input |  | source node, target node | Human-GEM |
-| `edge/reaction/produces/metabolite/stoich` | float64 | 27,015 | all | input | per reaction | signed entry of the stoichiometric matrix: negative for substrates, positive for products | Human-GEM |
-| `edge/reaction/produces/metabolite/position` | int16 | 27,015 | all | info |  | place in the equation of the source | Human-GEM |
-| `edge/reaction/enters/constraint/edge_index` | int64 | 2×37 | all | input |  | source node, target node | This study |
-| `edge/reaction/enters/constraint/stoich` | float64 | 37 | all | input | per reaction | signed coefficient of a linear total; the total's own flux has -1 | This study |
-| `edge/enzyme/catalyses/reaction/edge_index` | int64 | 2×22,112 | all | input |  | source node, target node; an enzyme is a set of genes that act together | Human-GEM |
-| `edge/gene/part_of/enzyme/edge_index` | int64 | 2×6,783 | all | input |  | source node, target node; an enzyme is a set of genes that act together | Human-GEM |
-| `edge/gene/encodes/protein/edge_index` | int64 | 2×2,864 | all | input |  | source node, target node | Human-GEM |
-| `edge/reaction/belongs_to/subsystem/edge_index` | int64 | 2×12,677 | all | input |  | source node, target node | Human-GEM |
-| `edge/metabolite/form_of/compound/edge_index`, `edge/metabolite/located_in/compartment/edge_index` | int64 | 2×8,349 | all | input |  | source node, target node | Human-GEM |
+| `node/reaction/dGm_release` | float32 | 12,685 | 28.2 % | input | kJ/mol | transformed reaction energy with every reactant at 1 mM, as published with the model | Human-GEM |
+| `node/reaction/dGm_release_sd` | float32 | 12,685 | 28.2 % | input | kJ/mol | standard error of dGm_release, as published | Human-GEM |
+| `node/reaction/dGm_release_usable` | float32 | 12,685 | 28.2 % | input |  | that error is below 1,000 kJ/mol | Human-GEM |
+| `node/reaction/gpr_id` | float32 | 12,685 | 59.2 % | info | row | number k of the gene rule: its tree is in rows tree_ptr[k] to tree_ptr[k + 1] - 1 of ragged/gpr/tree | Human-GEM |
+| `node/reaction/n_isozymes` | float32 | 12,685 | 99.9 % | input | enzymes | enzymes that can catalyse the reaction, each on its own | Human-GEM |
+| `node/protein/n_genes` | int64 | 2,852 | all | input | genes | genes with this accession | Human-GEM |
+| `node/enzyme/n_subunits` | int64 | 2,913 | all | input | genes | different genes that the enzyme needs together | Human-GEM |
+| `node/enzyme/n_reactions` | int64 | 2,913 | all | input | reactions | reactions that the enzyme catalyses | Human-GEM |
+| `node/compound/elements` | float64 | 4,096×25 | 99.8 % | input | atoms | atoms of each element, and unspecified groups R, X and Y (columns: elements). Use log1p | Human-GEM |
+| `node/metabolite/elements` | float64 | 8,349×25 | 99.9 % | input | atoms | atoms of each element, and unspecified groups R, X and Y (columns: elements). Use log1p | Human-GEM |
+| `node/metabolite/n_carbon` | float32 | 8,349 | 99.0 % | input | atoms | carbon atoms of the formula, without those of an unspecified group; unknown if only such a group could hold them. Use log1p | Human-GEM |
+| `node/reaction/compartment_flags` | float32 | 12,685×9 | 99.9 % | input |  | one column per compartment (labels in vocab): 1 if some metabolite of the reaction is there | Human-GEM |
+| `node/reaction/element_residual` | float32 | 12,685×25 | 99.9 % | input | atoms per reaction | atoms of the products minus the substrates (columns: elements); unknown when a formula is missing | Human-GEM |
+| `node/reaction/lb_refined` | float64 | 12,685 | all | input | mmol/gDW/h | lower bound after the corrections, before the liver setting | This study |
+| `node/reaction/ub_refined` | float64 | 12,685 | all | input | mmol/gDW/h | upper bound after the corrections, before the liver setting | This study |
+| `node/reaction/type_code` | int64 | 12,685 | all | input | code | kind of reaction (labels in vocab; 0 = unknown) | Human-GEM |
+| `node/reaction/sbo_code` | int64 | 12,685 | all | input | code | term of the Systems Biology Ontology (labels in vocab; 0 = unknown) | Human-GEM |
+| `edge/metabolite/substrate_of/reaction/edge_index` | int64 | 2×26,964 | all | input |  | row 0: the metabolite; row 1: the reaction that uses it | Human-GEM |
+| `edge/metabolite/substrate_of/reaction/stoich` | float64 | 26,964 | all | input | molecules per reaction | negative entry of the stoichiometric matrix S: minus the molecules used when the reaction runs once | Human-GEM |
+| `edge/metabolite/substrate_of/reaction/position` | int16 | 26,964 | all | info |  | place of the metabolite in the equation of the model file, from 0; 0 in the added reactions | Human-GEM |
+| `edge/reaction/produces/metabolite/edge_index` | int64 | 2×27,015 | all | input |  | row 0: the reaction; row 1: the metabolite that it makes | Human-GEM |
+| `edge/reaction/produces/metabolite/stoich` | float64 | 27,015 | all | input | molecules per reaction | positive entry of S: the molecules made when the reaction runs once | Human-GEM |
+| `edge/reaction/produces/metabolite/position` | int16 | 27,015 | all | info |  | place of the metabolite in the equation of the model file, from 0; 0 in the added reactions | Human-GEM |
+| `edge/reaction/enters/constraint/edge_index` | int64 | 2×37 | all | input |  | row 0: the reaction; row 1: the total that it enters | This study |
+| `edge/reaction/enters/constraint/stoich` | float64 | 37 | all | input | per reaction | coefficient of a flux in a linear total; the flux of the total itself has -1 | This study |
+| `edge/enzyme/catalyses/reaction/edge_index` | int64 | 2×22,112 | all | input |  | row 0: the enzyme; row 1: a reaction that it alone can catalyse | Human-GEM |
+| `edge/gene/part_of/enzyme/edge_index` | int64 | 2×6,783 | all | input |  | row 0: the gene; row 1: an enzyme that needs it | Human-GEM |
+| `edge/gene/encodes/protein/edge_index` | int64 | 2×2,864 | all | input |  | row 0: the gene; row 1: its protein | Human-GEM |
+| `edge/reaction/belongs_to/subsystem/edge_index` | int64 | 2×12,677 | all | input |  | row 0: the reaction; row 1: its pathway | Human-GEM |
+| `edge/metabolite/form_of/compound/edge_index` | int64 | 2×8,349 | all | input |  | row 0: the metabolite; row 1: its compound | Human-GEM |
+| `edge/metabolite/located_in/compartment/edge_index` | int64 | 2×8,349 | all | input |  | row 0: the metabolite; row 1: its compartment | Human-GEM |
 | `edge/gene/encodes/protein/shared_accession` | bool | 2,864 | all | input |  | the UniProt accession belongs to several genes | Human-GEM |
-| `node/gene/hpa_ntpm` | float32 | 2,859×51 | 99.9 % | input | nTPM | expression in 51 tissues (labels in vocab), and in liver | Human Protein Atlas |
-| `node/gene/liver_ntpm` | float32 | 2,859 | 99.9 % | input | nTPM | expression in 51 tissues (labels in vocab), and in liver | Human Protein Atlas |
-| `node/compound/geometry` | float32 | 4,096 | 82.0 % | input | code | 0 none, 1 single atom, 2 MMFF94s, 3 UFF, 4 embedding only (unreliable) | RDKit on the structures of Human-GEM |
-| `node/compound/converged` | float32 | 4,096 | 82.0 % | input |  | the minimisation converged; the 3D form keeps the stereochemistry | RDKit on the structures of Human-GEM |
-| `node/compound/stereo_kept` | float32 | 4,096 | 81.5 % | input |  | the minimisation converged; the 3D form keeps the stereochemistry | RDKit on the structures of Human-GEM |
-| `node/compound/mw_structure`, `node/compound/exact_mass` | float32 | 4,096 | 72.1 % | input | Da | average and exact mass of the structure | RDKit on the structures of Human-GEM |
-| `node/compound/logp_neutral` | float32 | 4,096 | 72.1 % | input |  | descriptor of the structure | RDKit on the structures of Human-GEM |
-| `node/compound/n_carbon_structure`, `node/compound/n_heavy_structure` | float32 | 4,096 | 82.0 % | input | atoms | atoms of the structure | RDKit on the structures of Human-GEM |
-| `node/compound/structure_charge` | float32 | 4,096 | 82.0 % | input | elementary charge | charge of the structure | RDKit on the structures of Human-GEM |
+| `node/gene/hpa_ntpm` | float32 | 2,859×51 | 99.9 % | input | nTPM | messenger RNA of the gene in 51 tissues (columns: tissues in vocab) | Human Protein Atlas |
+| `node/gene/liver_ntpm` | float32 | 2,859 | 99.9 % | input | nTPM | messenger RNA of the gene in liver: the column that closes reactions in the liver setting | Human Protein Atlas |
+| `node/compound/geometry` | float32 | 4,096 | 82.0 % | input | code | how the coordinates were made: 0 none, 1 single atom, 2 MMFF94s, 3 UFF, 4 embedding only (unreliable) | RDKit on the structures of Human-GEM |
+| `node/compound/converged` | float32 | 4,096 | 82.0 % | input |  | 1 = the relaxation of the coordinates finished; 0 also for structures only embedded or without coordinates | RDKit on the structures of Human-GEM |
+| `node/compound/stereo_kept` | float32 | 4,096 | 81.5 % | input |  | the coordinates have the stereochemistry of the SMILES | RDKit on the structures of Human-GEM |
+| `node/compound/mw_structure` | float32 | 4,096 | 72.1 % | input | Da | average mass of the structure; unknown with an R group | RDKit on the structures of Human-GEM |
+| `node/compound/exact_mass` | float32 | 4,096 | 72.1 % | input | Da | mass of the structure with the most common isotopes; unknown with an R group | RDKit on the structures of Human-GEM |
+| `node/compound/logp_neutral` | float32 | 4,096 | 72.1 % | input |  | Crippen estimate of log10 of the partition between octanol and water, for the neutral form; unknown with an R group | RDKit on the structures of Human-GEM |
+| `node/compound/n_carbon_structure` | float32 | 4,096 | 82.0 % | input | atoms | carbon atoms of the structure | RDKit on the structures of Human-GEM |
+| `node/compound/n_heavy_structure` | float32 | 4,096 | 82.0 % | input | atoms | atoms of the structure other than hydrogen | RDKit on the structures of Human-GEM |
+| `node/compound/structure_charge` | float32 | 4,096 | 82.0 % | input | elementary charge | net charge of the structure | RDKit on the structures of Human-GEM |
 | `node/compound/tpsa` | float32 | 4,096 | 82.0 % | input | square angstrom | topological polar surface area | RDKit on the structures of Human-GEM |
-| `node/compound/hbd`, `node/compound/hba`, `node/compound/rotatable`, `node/compound/rings`, `node/compound/aromatic_rings`, `node/compound/fsp3`, `node/compound/stereo_centres`, `node/compound/stereo_undefined` | float32 | 4,096 | 82.0 % | input |  | descriptor of the structure | RDKit on the structures of Human-GEM |
-| `node/compound/morgan` | uint8 | 4,096×256 | 82.0 % | input | bits | Morgan fingerprint, radius 2, with chirality, 2,048 bits packed in 256 bytes | RDKit on the structures of Human-GEM |
+| `node/compound/hbd` | float32 | 4,096 | 82.0 % | input | groups | hydrogen bond donors | RDKit on the structures of Human-GEM |
+| `node/compound/hba` | float32 | 4,096 | 82.0 % | input | groups | hydrogen bond acceptors | RDKit on the structures of Human-GEM |
+| `node/compound/rotatable` | float32 | 4,096 | 82.0 % | input | bonds | bonds that turn freely | RDKit on the structures of Human-GEM |
+| `node/compound/rings` | float32 | 4,096 | 82.0 % | input | rings | rings of the structure | RDKit on the structures of Human-GEM |
+| `node/compound/aromatic_rings` | float32 | 4,096 | 82.0 % | input | rings | rings that RDKit counts as aromatic | RDKit on the structures of Human-GEM |
+| `node/compound/fsp3` | float32 | 4,096 | 82.0 % | input | share | share of the carbon atoms that are sp3 | RDKit on the structures of Human-GEM |
+| `node/compound/stereo_centres` | float32 | 4,096 | 82.0 % | input | atoms | stereocentres, phosphorus not counted | RDKit on the structures of Human-GEM |
+| `node/compound/stereo_undefined` | float32 | 4,096 | 82.0 % | input | atoms | those whose configuration the SMILES does not give | RDKit on the structures of Human-GEM |
+| `node/compound/morgan` | uint8 | 4,096×256 | 82.0 % | input | bits | Morgan fingerprint, radius 2, with chirality: 2,048 bits packed in 256 bytes, the highest bit first | RDKit on the structures of Human-GEM |
 | `node/protein/served` | bool | 2,852 | all | input |  | UniProt still has the entry | UniProtKB |
-| `node/protein/reviewed`, `node/protein/annotation_score`, `node/protein/length`, `node/protein/mass_da`, `node/protein/n_pdb` | float32 | 2,852 | 100.0 % | input | residues; Da; count | facts of the entry | UniProtKB |
-| `node/protein/has_structure` | bool | 2,852 | all | input | pLDDT 0-100 | there is a model; its mean confidence | AlphaFold DB |
-| `node/protein/plddt_mean` | float32 | 2,852 | 98.4 % | input | pLDDT 0-100 | there is a model; its mean confidence | AlphaFold DB |
-| `node/protein/emb_prott5` | float16 | 2,852×1,024 | 99.8 % | input |  | ProtT5 vector, mean over the residues | UniProt ProtT5 vectors |
+| `node/protein/reviewed` | float32 | 2,852 | 100.0 % | input |  | the entry was reviewed by the curators of UniProt | UniProtKB |
+| `node/protein/annotation_score` | float32 | 2,852 | 100.0 % | input | 1 to 5 | how much is known about the protein, according to UniProt | UniProtKB |
+| `node/protein/length` | float32 | 2,852 | 100.0 % | input | residues | length of the sequence | UniProtKB |
+| `node/protein/mass_da` | float32 | 2,852 | 100.0 % | input | Da | mass of the chain computed from the sequence | UniProtKB |
+| `node/protein/n_pdb` | float32 | 2,852 | 100.0 % | input | entries | measured structures in the Protein Data Bank | UniProtKB |
+| `node/protein/has_structure` | bool | 2,852 | all | input |  | there is a predicted model with exactly the sequence of the entry | AlphaFold DB |
+| `node/protein/plddt_mean` | float32 | 2,852 | 98.4 % | input | 0 to 100 | mean confidence (pLDDT) over the residues of the model | AlphaFold DB |
+| `node/protein/emb_prott5` | float16 | 2,852×1,024 | 99.8 % | input |  | ProtT5 vector of the sequence, mean over its residues; unknown for 6 proteins | UniProt ProtT5 vectors |
 | `node/compound/eq_similarity` | float32 | 4,096 | 38.4 % | input |  | 1 = the same molecule; below 1 = Tanimoto similarity of the isomer used in its place | eQuilibrator |
-| `node/compound/dGf0`, `node/compound/dGf0_sd`, `node/compound/dGf0_unspanned` | float32 | 4,096 | 38.4 % | input | kJ/mol | formation energy, its error, and the part the method cannot determine | eQuilibrator |
+| `node/compound/dGf0` | float32 | 4,096 | 38.4 % | input | kJ/mol | energy of formation of the reference form, before the conditions of a compartment | eQuilibrator |
+| `node/compound/dGf0_sd` | float32 | 4,096 | 38.4 % | input | kJ/mol | standard error of dGf0 | eQuilibrator |
+| `node/compound/dGf0_unspanned` | float32 | 4,096 | 38.4 % | input |  | length of the part of the compound that no measurement determines; it must cancel in a reaction | eQuilibrator |
 | `node/compound/z_major_pH7` | float32 | 4,096 | 38.4 % | input | elementary charge | charge of the main form at pH 7 | eQuilibrator |
-| `node/metabolite/dGf_prime` | float32 | 8,349 | 45.0 % | input | kJ/mol | transformed formation energy in the compartment | eQuilibrator |
-| `node/metabolite/mean_bound_H`, `node/metabolite/mean_bound_Mg`, `node/metabolite/mean_charge` | float32 | 8,349 | 45.0 % | input | per molecule | average over the protonation states in the compartment; not the charge of the model | eQuilibrator |
-| `node/reaction/dG0_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | reaction energy at 1 M and the pH, ionic strength and potential of the compartments, 298.15 K | eQuilibrator |
-| `node/reaction/dGm_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | the same at 1 mM | eQuilibrator |
+| `node/metabolite/dGf_prime` | float32 | 8,349 | 45.0 % | input | kJ/mol | transformed energy of formation at the pH and ionic strength of the compartment | eQuilibrator |
+| `node/metabolite/mean_bound_H` | float32 | 8,349 | 45.0 % | input | protons per molecule | mean number of hydrogens over the forms present in the compartment | eQuilibrator |
+| `node/metabolite/mean_bound_Mg` | float32 | 8,349 | 45.0 % | input | ions per molecule | mean number of magnesium ions bound over those forms | eQuilibrator |
+| `node/metabolite/mean_charge` | float32 | 8,349 | 45.0 % | input | elementary charge | mean charge over those forms; not the charge of the model | eQuilibrator |
+| `node/reaction/dG0_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | transformed reaction energy with every reactant at 1 M, at the pH, ionic strength and potential of each compartment, 298.15 K | eQuilibrator |
+| `node/reaction/dGm_prime` | float32 | 12,685 | 55.0 % | input | kJ/mol | the same with every reactant at 1 mM | eQuilibrator |
 | `node/reaction/dG_sd` | float32 | 12,685 | 55.0 % | input | kJ/mol | standard error of the estimate | eQuilibrator |
-| `node/reaction/dG_min`, `node/reaction/dG_max` | float32 | 12,685 | 55.0 % | input | kJ/mol | range for concentrations from 1 uM to 10 mM, with 1.96 standard errors | eQuilibrator |
-| `node/reaction/dG_proton_term`, `node/reaction/dG_electric_term` | float32 | 12,685 | 55.0 % | input | kJ/mol | part due to protons and to charge that cross membranes | eQuilibrator |
+| `node/reaction/dG_min` | float32 | 12,685 | 55.0 % | input | kJ/mol | least energy for concentrations from 1 uM to 10 mM, less 1.96 standard errors | eQuilibrator |
+| `node/reaction/dG_max` | float32 | 12,685 | 55.0 % | input | kJ/mol | greatest energy for concentrations from 1 uM to 10 mM, plus 1.96 standard errors | eQuilibrator |
+| `node/reaction/dG_proton_term` | float32 | 12,685 | 55.0 % | input | kJ/mol | part of dG0_prime due to protons in places of different pH; 0 inside one compartment | eQuilibrator |
+| `node/reaction/dG_electric_term` | float32 | 12,685 | 55.0 % | input | kJ/mol | part of dG0_prime due to charge that crosses a potential; 0 inside one compartment | eQuilibrator |
 | `node/reaction/log10_Keq` | float32 | 12,685 | 55.0 % | input |  | decimal logarithm of the apparent equilibrium constant | eQuilibrator |
-| `node/reaction/ln_gamma` | float32 | 12,685 | 54.9 % | input |  | logarithm of the reversibility index | eQuilibrator |
-| `node/reaction/dG_flag_bound_cofactor`, `node/reaction/dG_flag_proxy` | float32 | 12,685 | 99.9 % | input |  | the estimate treats a protein-bound cofactor as free, or uses an isomer in place of a compound: do not fix directions with it | eQuilibrator |
-| `node/reaction/charge_moved` | float32 | 12,685×9 | 55.0 % | input | elementary charge per reaction | charge that appears in each compartment (labels: compartment_flags) | eQuilibrator |
-| `node/compartment/conditions` | float32 | 9×3 | all | input | pH; M; mV | pH, ionic strength and potential relative to the cytosol used for the energies | eQuilibrator |
-| `node/reaction/dGm_best`, `node/reaction/dGm_best_sd` | float32 | 12,685 | 62.2 % | input | kJ/mol | own estimate, otherwise the published one with an error below 100 kJ/mol; PAH and QDPR are unknown | eQuilibrator |
-| `node/reaction/dGm_best_source_code` | int64 | 12,685 | all | input | code | origin of dGm_best (labels in vocab; 0 = unknown) | eQuilibrator |
-| `node/reaction/flux_mean`, `node/reaction/flux_sd` | float32 | 12,685×59 | all | target | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | This study |
-| `node/reaction/p_forward`, `node/reaction/p_reverse` | float32 | 12,685×59 | all | target | share | share of the draws of each run with flux above 1e-9 in that direction | This study |
-| `node/reaction/flux_quantiles` | float32 | 12,685×59×5 | all | target | mmol/gDW/h | summary of the draws of each run (columns: runs; quantiles 5, 25, 50, 75, 95 %) | This study |
-| `node/reaction/flux_ess`, `node/reaction/flux_rhat` | float32 | 12,685×59 | 38.4 % | target |  | effective draws and R-hat of the flux in each run; unknown where nothing moves | This study |
-| `node/reaction/lb_run`, `node/reaction/ub_run` | float64 | 12,685×59 | all | condition | mmol/gDW/h | bounds given to the sampler in each run (columns: runs); they tell healthy from PKU by themselves; unknown where the network of the run lacks the reaction | This study |
+| `node/reaction/ln_gamma` | float32 | 12,685 | 54.9 % | input |  | natural logarithm of the reversibility index at 1 mM: far from 0 the direction is fixed | eQuilibrator |
+| `node/reaction/dG_flag_bound_cofactor` | float32 | 12,685 | 99.9 % | input |  | FAD, FMN or ubiquinone takes part: the estimate treats it as free in water. Do not fix a direction with it | eQuilibrator |
+| `node/reaction/dG_flag_proxy` | float32 | 12,685 | 99.9 % | input |  | an isomer stands in for a compound that changes. Do not fix a direction with it | eQuilibrator |
+| `node/reaction/charge_moved` | float32 | 12,685×9 | 55.0 % | input | elementary charge per reaction | sum of charge times coefficient over the metabolites of each compartment (columns: compartment_flags); 0 inside one compartment | eQuilibrator |
+| `node/compartment/conditions` | float32 | 9×3 | all | input | pH; M; mV | pH, ionic strength and electric potential relative to the cytosol, used for the energies | eQuilibrator |
+| `node/reaction/dGm_best` | float32 | 12,685 | 62.2 % | input | kJ/mol | energy at 1 mM: dGm_prime where it exists, otherwise dGm_release if its error is below 100 kJ/mol | eQuilibrator |
+| `node/reaction/dGm_best_sd` | float32 | 12,685 | 62.2 % | input | kJ/mol | standard error of dGm_best | eQuilibrator |
+| `node/reaction/dGm_best_source_code` | int64 | 12,685 | all | input | code | origin of dGm_best: own or release (labels in vocab; 0 = unknown) | eQuilibrator |
+| `node/reaction/flux_mean` | float32 | 12,685×59 | all | target | mmol/gDW/h | mean of the draws of each run (columns: runs) | This study |
+| `node/reaction/flux_sd` | float32 | 12,685×59 | all | target | mmol/gDW/h | standard deviation of the draws of each run (columns: runs) | This study |
+| `node/reaction/p_forward` | float32 | 12,685×59 | all | target | share | share of the draws with a flux above 1e-9 (columns: runs) | This study |
+| `node/reaction/p_reverse` | float32 | 12,685×59 | all | target | share | share of the draws with a flux below -1e-9 (columns: runs) | This study |
+| `node/reaction/flux_quantiles` | float32 | 12,685×59×5 | all | target | mmol/gDW/h | quantiles of the draws of each run (axis 1: runs; axis 2: 5, 25, 50, 75 and 95 %) | This study |
+| `node/reaction/flux_ess` | float32 | 12,685×59 | 38.4 % | target | draws | effective number of independent draws (columns: runs); unknown for a flux that never moves, for a remade loop flux that fewer than 1 % of the draws use, and for the totals of HepG2 | This study |
+| `node/reaction/flux_rhat` | float32 | 12,685×59 | 38.4 % | target |  | convergence factor R-hat, 1 when the chains agree (columns: runs); unknown where flux_ess is | This study |
+| `node/reaction/lb_run` | float64 | 12,685×59 | all | condition | mmol/gDW/h | lower bound given to the sampler (columns: runs); with ub_run it tells healthy from PKU by itself; unknown where the network of the run lacks the reaction | This study |
+| `node/reaction/ub_run` | float64 | 12,685×59 | all | condition | mmol/gDW/h | upper bound given to the sampler (columns: runs); with lb_run it tells healthy from PKU by itself; unknown where the network of the run lacks the reaction | This study |
 | `node/reaction/is_active` | bool | 12,685 | all | target |  | carries flux in some draw of some run | This study |
 | `node/reaction/in_loop` | bool | 12,685 | all | target |  | can run in a loop in some run: its flux was set to the smallest equivalent one, except in the runs with a total_flux_cap | This study |
-| `node/reaction/is_input` | bool | 12,685 | all | info |  | its flux was fixed beforehand in some run of the liver, to a narrow window around one value; for HepG2, which has others, see is_input_run | This study |
-| `node/reaction/is_input_run` | bool | 12,685×59 | all | info |  | its flux was fixed beforehand in each run, to a narrow window around one value (columns: runs): there it is not a prediction | This study |
-| `node/reaction/status_run` | int8 | 12,685×59 | all | target | code | why the reaction can or cannot carry flux in each run (labels in vocab); one of the labels is read from the draws | This study |
+| `node/reaction/is_input` | bool | 12,685 | all | info |  | held in a narrow window in some run of the liver; for HepG2, which has others, see is_input_run | This study |
+| `node/reaction/is_input_run` | bool | 12,685×59 | all | info |  | the flux was held in a narrow window around one value in that run (columns: runs): there it is not a prediction | This study |
+| `node/reaction/status_run` | int8 | 12,685×59 | all | target | code | why the reaction can or cannot carry flux in each run (labels in vocab); code 6 is read from the draws | This study |
 
 ### D.2 `structures.safetensors` and `detail.safetensors`
 
+First `structures.safetensors`, the molecules and the proteins:
+
 | Name | Type | Shape | Known | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ragged/gpr/tree_ptr` | int64 | 1,878 | all | input |  | tree of each distinct gene rule: kind (gene, and, or), gene, parent row | Human-GEM |
-| `ragged/gpr/tree` | int32 | 7,732×3 | all | input |  | tree of each distinct gene rule: kind (gene, and, or), gene, parent row | Human-GEM |
-| `ragged/reaction/pmid_ptr` | int64 | 12,686 | all | info |  | PubMed identifiers of the reaction | Human-GEM |
-| `ragged/reaction/pmid` | int64 | 14,039 | all | info |  | PubMed identifiers of the reaction | Human-GEM |
-| `ragged/compound/atom_ptr` | int64 | 4,097 | all | info |  | pointers per compound | RDKit on the structures of Human-GEM |
-| `ragged/compound/atom_feat` | int16 | 214,213×7 | all | input |  | columns in vocab; z = 0 marks an unspecified group | RDKit on the structures of Human-GEM |
-| `ragged/compound/atom_pos` | float32 | 214,213×3 | all | input | angstrom | computed conformer, not a measured structure | RDKit on the structures of Human-GEM |
-| `ragged/compound/atom_partial_charge` | float32 | 214,213 | all | input | elementary charge | MMFF94s partial charge | RDKit on the structures of Human-GEM |
-| `ragged/compound/bond_ptr` | int64 | 4,097 | all | info |  | pointers per compound | RDKit on the structures of Human-GEM |
-| `ragged/compound/bond_ends` | int32 | 216,724×2 | all | input |  | atoms of the bond, numbered inside the compound; features in vocab | RDKit on the structures of Human-GEM |
-| `ragged/compound/bond_feat` | int8 | 216,724×4 | all | input |  | atoms of the bond, numbered inside the compound; features in vocab | RDKit on the structures of Human-GEM |
-| `ragged/protein/residue_ptr` | int64 | 2,853 | all | input | angstrom; pLDDT 0-100; code | residues of the predicted model: N, CA, C, O, CB, confidence, amino acid | AlphaFold DB |
-| `ragged/protein/residue_xyz` | float32 | 1,554,283×5×3 | all | input | angstrom; pLDDT 0-100; code | residues of the predicted model: N, CA, C, O, CB, confidence, amino acid | AlphaFold DB |
-| `ragged/protein/residue_plddt` | float32 | 1,554,283 | all | input | angstrom; pLDDT 0-100; code | residues of the predicted model: N, CA, C, O, CB, confidence, amino acid | AlphaFold DB |
-| `ragged/protein/residue_aa` | uint8 | 1,554,283 | all | input | angstrom; pLDDT 0-100; code | residues of the predicted model: N, CA, C, O, CB, confidence, amino acid | AlphaFold DB |
-| `ragged/experimental/residue_xyz` | float32 | 3,369×5×3 | all | input | angstrom; code | residues of measured structures of PAH: N, CA, C, O, CB, amino acid, number in the sequence | Protein Data Bank |
-| `ragged/experimental/residue_b_factor` | float32 | 3,369 | all | input | angstrom; code | residues of measured structures of PAH: N, CA, C, O, CB, amino acid, number in the sequence | Protein Data Bank |
-| `ragged/experimental/residue_aa` | uint8 | 3,369 | all | input | angstrom; code | residues of measured structures of PAH: N, CA, C, O, CB, amino acid, number in the sequence | Protein Data Bank |
-| `ragged/experimental/residue_number` | int64 | 3,369 | all | input | angstrom; code | residues of measured structures of PAH: N, CA, C, O, CB, amino acid, number in the sequence | Protein Data Bank |
-| `ragged/experimental/residue_ptr` | int64 | 9 | all | input | angstrom; code | residues of measured structures of PAH: N, CA, C, O, CB, amino acid, number in the sequence | Protein Data Bank |
-| `ragged/compound/pka_ptr` | int64 | 4,097 | all | input |  | acid constants; forms as charge, H, Mg, ddG/RT, is_major | eQuilibrator |
-| `ragged/compound/pka` | float32 | 4,779 | all | input |  | acid constants; forms as charge, H, Mg, ddG/RT, is_major | eQuilibrator |
-| `ragged/compound/microspecies_ptr` | int64 | 4,097 | all | input |  | acid constants; forms as charge, H, Mg, ddG/RT, is_major | eQuilibrator |
-| `ragged/compound/microspecies` | float32 | 7,150×5 | all | input |  | acid constants; forms as charge, H, Mg, ddG/RT, is_major | eQuilibrator |
-| `ragged/compound/dGf_cov_factor` | float32 | 4,096×590 | all | input | kJ/mol | U: the covariance of the reaction energies is (S U)(S U)^T; 0 where dGf0 is unknown | eQuilibrator |
+| `ragged/compound/atom_ptr` | int64 | 4,097 | all | info | row | pointers per compound into the arrays of atoms | RDKit on the structures of Human-GEM |
+| `ragged/compound/atom_feat` | int16 | 214,213×7 | all | input | see vocab | atomic number (0 = an unspecified group), formal charge, aromatic, hybridisation, chirality, hydrogens, stands for a group | RDKit on the structures of Human-GEM |
+| `ragged/compound/atom_pos` | float32 | 214,213×3 | all | input | angstrom | coordinates of a computed conformer, not a measured structure; NaN, without a mask, when geometry is 0 | RDKit on the structures of Human-GEM |
+| `ragged/compound/atom_partial_charge` | float32 | 214,213 | all | input | elementary charge | MMFF94s partial charge; NaN, without a mask, when the force field lacks an atom | RDKit on the structures of Human-GEM |
+| `ragged/compound/bond_ptr` | int64 | 4,097 | all | info | row | pointers per compound into the arrays of bonds | RDKit on the structures of Human-GEM |
+| `ragged/compound/bond_ends` | int32 | 216,724×2 | all | input |  | the two atoms of the bond, numbered from 0 inside the compound | RDKit on the structures of Human-GEM |
+| `ragged/compound/bond_feat` | int8 | 216,724×4 | all | input | see vocab | order, stereochemistry, conjugated, in a ring | RDKit on the structures of Human-GEM |
+| `ragged/protein/residue_ptr` | int64 | 2,853 | all | info | row | pointers per protein into the arrays of residues | AlphaFold DB |
+| `ragged/protein/residue_xyz` | float32 | 1,554,283×5×3 | all | input | angstrom | predicted coordinates of N, CA, C, O and CB of each residue; CB of glycine is NaN, without a mask | AlphaFold DB |
+| `ragged/protein/residue_plddt` | float32 | 1,554,283 | all | input | 0 to 100 | confidence (pLDDT) of each residue | AlphaFold DB |
+| `ragged/protein/residue_aa` | uint8 | 1,554,283 | all | input | code | amino acid of each residue (labels in vocab) | AlphaFold DB |
+| `ragged/experimental/residue_xyz` | float32 | 3,369×5×3 | all | input | angstrom | measured coordinates of N, CA, C, O and CB in structures of PAH; NaN, without a mask, where there is no atom | Protein Data Bank |
+| `ragged/experimental/residue_b_factor` | float32 | 3,369 | all | input | square angstrom | B factor of the residue: how blurred it is. The opposite of a confidence | Protein Data Bank |
+| `ragged/experimental/residue_aa` | uint8 | 3,369 | all | input | code | amino acid of each residue (labels in vocab) | Protein Data Bank |
+| `ragged/experimental/residue_number` | int64 | 3,369 | all | input |  | number of the residue in the sequence, from 1 | Protein Data Bank |
+| `ragged/experimental/residue_ptr` | int64 | 9 | all | info | row | pointers per chain of the table experimental_structure | Protein Data Bank |
+
+Then `detail.safetensors`, the details of energies, gene rules and articles:
+
+| Name | Type | Shape | Known | Role | Unit | Meaning | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `ragged/gpr/tree_ptr` | int64 | 1,878 | all | info | row | pointers per gene rule into tree | Human-GEM |
+| `ragged/gpr/tree` | int32 | 7,732×3 | all | input |  | one row per element of a rule: kind (gene, and, or; labels in vocab), row of the gene or -1, row of the parent inside the rule or -1 | Human-GEM |
+| `ragged/reaction/pmid_ptr` | int64 | 12,686 | all | info | row | pointers per reaction into pmid | Human-GEM |
+| `ragged/reaction/pmid` | int64 | 14,039 | all | info |  | PubMed identifiers of the articles cited for the reaction | Human-GEM |
+| `ragged/compound/pka_ptr` | int64 | 4,097 | all | info | row | pointers per compound into pka | eQuilibrator |
+| `ragged/compound/pka` | float32 | 4,779 | all | input | pKa | acid constants of the compound | eQuilibrator |
+| `ragged/compound/microspecies_ptr` | int64 | 4,097 | all | info | row | pointers per compound into microspecies | eQuilibrator |
+| `ragged/compound/microspecies` | float32 | 7,150×5 | all | input | see columns | one row per form: charge, hydrogens, magnesium ions, energy relative to the reference form over RT, 1 for the main form at pH 7 | eQuilibrator |
+| `ragged/compound/dGf_cov_factor` | float32 | 4,096×590 | all | input | kJ/mol | row U_c of each compound: the covariance of two reaction energies with coefficients a and b is (sum_c a_c U_c) . (sum_c b_c U_c); 0 where dGf0 is unknown | eQuilibrator |
 
 ### D.3 `fluxes/run_<run_id>.safetensors`
 
@@ -2807,7 +3082,9 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `fluxes/run_<run_id>.safetensors:flux` | float32 |  | all | target | mmol/gDW/h | draws x active_rows, loops removed (kept in the runs with a total_flux_cap); every other reaction is exactly 0 | This study |
 | `fluxes/run_<run_id>.safetensors:flux_uniform` | float32 |  | all | target | mmol/gDW/h | uniform draws of uniform_rows, before loops were removed; empty in the runs with a total_flux_cap | This study |
-| `fluxes/run_<run_id>.safetensors:active_rows`, `fluxes/run_<run_id>.safetensors:uniform_rows`, `fluxes/run_<run_id>.safetensors:num_reactions` | int64 |  | all | info |  | rows of the reaction nodes; number of reactions | This study |
+| `fluxes/run_<run_id>.safetensors:active_rows` | int64 |  | all | info | row | reaction of each column of flux; the same in every run | This study |
+| `fluxes/run_<run_id>.safetensors:uniform_rows` | int64 |  | all | info | row | reaction of each column of flux_uniform | This study |
+| `fluxes/run_<run_id>.safetensors:num_reactions` | int64 |  | all | info | reactions | number of reaction nodes | This study |
 
 ## Appendix E. Dictionary of the tables
 
@@ -2815,166 +3092,455 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `reaction` (text), `case` (text), `stage` (text), `lb_old` (float64), `ub_old` (float64), `lb_new` (float64), `ub_new` (float64), `reason` (text), `source` (text, 4 %) | target | mmol/gDW/h | every changed bound, with stage, reason and source: corrections, and the average person | This study |
+| `reaction` (text) | target |  | reaction | This study |
+| `case` (text) | target |  | all = the corrections; otherwise the case of the average person | This study |
+| `stage` (text) | target |  | corrections, liver setting, gene expression, mass balance or measurement | This study |
+| `lb_old` (float64) | target | mmol/gDW/h | lower bound before | This study |
+| `ub_old` (float64) | target | mmol/gDW/h | upper bound before | This study |
+| `lb_new` (float64) | target | mmol/gDW/h | lower bound after | This study |
+| `ub_new` (float64) | target | mmol/gDW/h | upper bound after | This study |
+| `reason` (text) | target |  | why it changed | This study |
+| `source` (text, 4 %) | target |  | articles, databases or files behind the change | This study |
 
 **`compartment`**, 9 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text) | info |  | text of the release; identifiers of other databases, as in the release; only the identifiers of KEGG, HMDB, BiGG and Recon3D are included | Human-GEM |
+| `name` (text) | info |  | name | Human-GEM |
 
 **`compound`**, 4,096 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text), `formula` (text, > 99 %), `metBiGGID` (text, 74 %), `metKEGGID` (text, 46 %), `metHMDBID` (text, 42 %), `metChEBIID` (text, 54 %), `metPubChemID` (text, 60 %), `metLipidMapsID` (text, 22 %), `metMetaNetXID` (text, 87 %), `metInChI` (text, 71 %), `metSeedID` (text, 44 %), `metSmiles` (text, 81 %) | info |  | text of the release; identifiers of other databases, as in the release; only the identifiers of KEGG, HMDB, BiGG and Recon3D are included | Human-GEM |
-| `structure_class` (text), `structure_action` (text, 12 %), `structure_source` (text, 82 %), `smiles` (text, 82 %), `inchikey` (text, 72 %) | info |  | structure in the protonation of the model, how it was obtained, and how it compares with the formula | RDKit on the structures of Human-GEM |
-| `eq_id` (Int64, 38 %), `eq_match` (text), `thermo_basis` (text, 38 %) | info |  | compound of eQuilibrator and how it was found | eQuilibrator |
-| `chebi_current` (text, 66 %), `chebi_from` (text, 66 %), `chebi_name` (text, 66 %), `chebi_stars` (Int64, 66 %), `definition` (text, 46 %), `definition_from` (text, 46 %), `roles` (text, 40 %), `roles_from` (text, 40 %), `chebi_parents` (text, 66 %) | info |  | ChEBI entry, definition and roles; it may describe another protonation | ChEBI |
-| `metanetx_current` (text, 94 %), `metanetx_from` (text, 94 %) | info |  | MetaNetX identifier that exists, and where it comes from | MetaNetX |
+| `name` (text) | info |  | name | Human-GEM |
+| `formula` (text, > 99 %) | info |  | chemical formula, in the charge of the model | Human-GEM |
+| `metBiGGID` (text, 74 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
+| `metKEGGID` (text, 46 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
+| `metHMDBID` (text, 42 %) | info |  | identifier in HMDB; no other data of it are here | Human-GEM |
+| `metChEBIID` (text, 54 %) | info |  | identifier in ChEBI | Human-GEM |
+| `metPubChemID` (text, 60 %) | info |  | identifier in PubChem | Human-GEM |
+| `metLipidMapsID` (text, 22 %) | info |  | identifier in LIPID MAPS | Human-GEM |
+| `metMetaNetXID` (text, 87 %) | info |  | identifier in MetaNetX | Human-GEM |
+| `metInChI` (text, 71 %) | info |  | structure in the release, as InChI | Human-GEM |
+| `metSeedID` (text, 44 %) | info |  | identifier in ModelSEED | Human-GEM |
+| `metSmiles` (text, 81 %) | info |  | structure in the release, as SMILES | Human-GEM |
+| `structure_class` (text) | info |  | how the structure compares with the formula and charge of the model: identical, protons, filled, generic, model formula generic, different or missing | RDKit on the structures of Human-GEM |
+| `structure_action` (text, 12 %) | info |  | what was changed: protons added or removed, protons moved from an acid to an amine (zwitterion), acyl group joined to a carrier, or a correction by hand | RDKit on the structures of Human-GEM |
+| `structure_source` (text, 82 %) | info |  | origin of the SMILES: the release, a reaction of the model, or MetaNetX | RDKit on the structures of Human-GEM |
+| `smiles` (text, 82 %) | info |  | structure in the protonation of the model, canonical SMILES of RDKit | RDKit on the structures of Human-GEM |
+| `inchikey` (text, 72 %) | info |  | InChIKey of that structure; none with an R group | RDKit on the structures of Human-GEM |
+| `eq_id` (Int64, 38 %) | info |  | number of the entry in the database of eQuilibrator | eQuilibrator |
+| `eq_match` (text) | info |  | how the entry was found (xref:database, inchi, inchikey, connectivity, name, proxy) or why there is none (no match, generic formula, formula differs, in database, not decomposable) | eQuilibrator |
+| `thermo_basis` (text, 38 %) | info |  | measured = the compound is in measured reactions; group = its energy is the sum of its groups | eQuilibrator |
+| `chebi_current` (text, 66 %) | info |  | entry of ChEBI, with its current number; it may describe another protonation | ChEBI |
+| `chebi_from` (text, 66 %) | info |  | origin of that entry: the release, or the database that led to it | ChEBI |
+| `metanetx_current` (text, 94 %) | info |  | entry of MetaNetX that exists today | MetaNetX |
+| `metanetx_from` (text, 94 %) | info |  | origin of that entry: the release, or the database that led to it | MetaNetX |
+| `chebi_name` (text, 66 %) | info |  | name in ChEBI | ChEBI |
+| `chebi_stars` (Int64, 66 %) | info | 1 to 3 | how far ChEBI has checked the entry, 3 the most | ChEBI |
+| `definition` (text, 46 %) | info |  | what the compound is, in words | ChEBI |
+| `definition_from` (text, 46 %) | info |  | itself, or the conjugate acid or base that lends the definition | ChEBI |
+| `roles` (text, 40 %) | info |  | biological and chemical roles | ChEBI |
+| `roles_from` (text, 40 %) | info |  | itself, or the conjugate acid or base that lends the roles | ChEBI |
+| `chebi_parents` (text, 66 %) | info |  | classes to which the compound belongs | ChEBI |
 
 **`constraint`**, 5 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text) | info |  | linear totals of measured fluxes | This study |
+| `name` (text) | info |  | the total that it defines | This study |
 
 **`deprecated_metabolite`**, 2,456 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `mets` (text), `metsNoComp` (text), `metBiGGID` (text, 73 %), `metKEGGID` (text, 45 %), `metHMDBID` (text, 34 %), `metChEBIID` (text, 45 %), `metPubChemID` (text, 51 %), `metLipidMapsID` (text, 19 %), `metEHMNID` (text, 15 %), `metHepatoNET1ID` (text, 24 %), `metRecon3DID` (text, 97 %), `metMetaNetXID` (text, 68 %), `metSmiles` (text, 7 %), `metInChI` (text, 6 %), `metSeedID` (text, 4 %), `metHMR2ID` (text, 45 %), `metRetired` (text, 98 %) | info |  | earlier identifiers, curation history and metabolic tasks of the release | Human-GEM |
+| `mets` (text) | info |  | retired metabolite | Human-GEM |
+| `metsNoComp` (text) | info |  | its compound | Human-GEM |
+| `metBiGGID` (text, 73 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
+| `metKEGGID` (text, 45 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
+| `metHMDBID` (text, 34 %) | info |  | identifier in HMDB; no other data of it are here | Human-GEM |
+| `metChEBIID` (text, 45 %) | info |  | identifier in ChEBI | Human-GEM |
+| `metPubChemID` (text, 51 %) | info |  | identifier in PubChem | Human-GEM |
+| `metLipidMapsID` (text, 19 %) | info |  | identifier in LIPID MAPS | Human-GEM |
+| `metEHMNID` (text, 15 %) | info |  | identifier in EHMN | Human-GEM |
+| `metHepatoNET1ID` (text, 24 %) | info |  | identifier in HepatoNET1 | Human-GEM |
+| `metRecon3DID` (text, 97 %) | info |  | identifier in Recon3D; no other data of it are here | Human-GEM |
+| `metMetaNetXID` (text, 68 %) | info |  | identifier in MetaNetX | Human-GEM |
+| `metSmiles` (text, 7 %) | info |  | structure in the release, as SMILES | Human-GEM |
+| `metInChI` (text, 6 %) | info |  | structure in the release, as InChI | Human-GEM |
+| `metSeedID` (text, 4 %) | info |  | identifier in ModelSEED | Human-GEM |
+| `metHMR2ID` (text, 45 %) | info |  | identifier in HMR 2.0 | Human-GEM |
+| `metRetired` (text, 98 %) | info |  | earlier identifiers in Human-GEM | Human-GEM |
 
 **`deprecated_reaction`**, 645 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `rxns` (text), `rxnKEGGID` (text, 19 %), `rxnBiGGID` (text, 64 %), `rxnEHMNID` (text, 18 %), `rxnHepatoNET1ID` (text, 20 %), `rxnREACTOMEID` (text, 2 %), `rxnRecon3DID` (text, 91 %), `rxnMetaNetXID` (text, 73 %), `rxnSeedID` (text, 8 %), `rxnHMR2ID` (text, 56 %), `rxnRatconID` (text, 55 %), `rxnTCDBID` (text, 4 %), `spontaneous` (text, > 99 %), `rxnRheaID` (text, 8 %), `rxnRheaMasterID` (text, 12 %), `rxnRetired` (text, 97 %) | info |  | earlier identifiers, curation history and metabolic tasks of the release | Human-GEM |
+| `rxns` (text) | info |  | retired reaction | Human-GEM |
+| `rxnKEGGID` (text, 19 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
+| `rxnBiGGID` (text, 64 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
+| `rxnEHMNID` (text, 18 %) | info |  | identifier in EHMN | Human-GEM |
+| `rxnHepatoNET1ID` (text, 20 %) | info |  | identifier in HepatoNET1 | Human-GEM |
+| `rxnREACTOMEID` (text, 2 %) | info |  | identifier in Reactome | Human-GEM |
+| `rxnRecon3DID` (text, 91 %) | info |  | identifier in Recon3D; no other data of it are here | Human-GEM |
+| `rxnMetaNetXID` (text, 73 %) | info |  | identifier in MetaNetX | Human-GEM |
+| `rxnSeedID` (text, 8 %) | info |  | identifier in ModelSEED | Human-GEM |
+| `rxnHMR2ID` (text, 56 %) | info |  | identifier in HMR 2.0 | Human-GEM |
+| `rxnRatconID` (text, 55 %) | info |  | identifier in Ratcon | Human-GEM |
+| `rxnTCDBID` (text, 4 %) | info |  | class of the transporter in TCDB | Human-GEM |
+| `spontaneous` (text, > 99 %) | info |  | 1 = it needed no enzyme | Human-GEM |
+| `rxnRheaID` (text, 8 %) | info |  | identifier in Rhea of the reaction in its direction | Human-GEM |
+| `rxnRheaMasterID` (text, 12 %) | info |  | identifier in Rhea of the reaction without direction | Human-GEM |
+| `rxnRetired` (text, 97 %) | info |  | earlier identifiers in Human-GEM | Human-GEM |
 
 **`enzyme`**, 2,913 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `genes` (text) | info |  | text of the release; identifiers of other databases, as in the release; only the identifiers of KEGG, HMDB, BiGG and Recon3D are included | Human-GEM |
+| `genes` (text) | info |  | Ensembl identifiers of its genes | Human-GEM |
 
 **`excluded_run`**, 24 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `run_id` (text), `reason` (text) | info |  | the runs: case, person, condition, seed, variant, split and checks; and the runs left out | This study |
+| `run_id` (text) | info |  | run left out of the graph | This study |
+| `reason` (text) | info |  | why | This study |
 
 **`experimental_structure`**, 8 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `entry` (text), `chain` (text), `protein` (text), `title` (text), `residues` (int64), `first` (int64), `last` (int64) | info |  | measured structures of PAH | Protein Data Bank |
+| `entry` (text) | info |  | entry of the Protein Data Bank | Protein Data Bank |
+| `chain` (text) | info |  | chain | Protein Data Bank |
+| `protein` (text) | info |  | accession of the protein | Protein Data Bank |
+| `title` (text) | info |  | what the structure shows | Protein Data Bank |
+| `residues` (int64) | info | residues | residues with coordinates | Protein Data Bank |
+| `first` (int64) | info |  | number of the first of them in the sequence | Protein Data Bank |
+| `last` (int64) | info |  | number of the last | Protein Data Bank |
 
 **`gene`**, 2,859 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text), `geneENSTID` (text), `geneENSPID` (text, > 99 %), `geneUniProtID` (text), `geneSymbols` (text), `geneEntrezID` (text, > 99 %), `geneNames` (text), `geneAliases` (text, 84 %), `compartments` (text, 99 %), `compDataSource` (text, 99 %), `essential_geneSymbol` (text), `essential_DLD1_class` (text), `essential_DLD1_tasks` (text, 50 %), `essential_DLD1_growth` (text), `essential_GBM_class` (text), `essential_GBM_tasks` (text, 50 %), `essential_GBM_growth` (text), `essential_HCT116_class` (text), `essential_HCT116_tasks` (text, 49 %), `essential_HCT116_growth` (text), `essential_HELA_class` (text), `essential_HELA_tasks` (text, 50 %), `essential_HELA_growth` (text), `essential_RPE1_class` (text), `essential_RPE1_tasks` (text, 52 %), `essential_RPE1_growth` (text) | info |  | text of the release: symbols, identifiers, location and predicted essentiality in five cell lines | Human-GEM |
-| `annotation_row` (Int64) | info | row | row in the annotation table of the release | Human-GEM |
-| `summary_source` (text, > 99 %), `summary` (text, > 99 %), `summary_public` (Int64, > 99 %) | info |  | summary of the gene; summary_public = 0 marks the texts that are not in the public domain | NCBI Gene |
+| `name` (text) | info |  | symbol of the gene in the model | Human-GEM |
+| `geneENSTID` (text) | info |  | transcripts in Ensembl | Human-GEM |
+| `geneENSPID` (text, > 99 %) | info |  | proteins in Ensembl | Human-GEM |
+| `geneUniProtID` (text) | info |  | entries of UniProt | Human-GEM |
+| `geneSymbols` (text) | info |  | symbol of the gene | Human-GEM |
+| `geneEntrezID` (text, > 99 %) | info |  | identifier in NCBI Gene | Human-GEM |
+| `geneNames` (text) | info |  | name of the gene | Human-GEM |
+| `geneAliases` (text, 84 %) | info |  | other symbols | Human-GEM |
+| `compartments` (text, 99 %) | info |  | places in the cell where its product is found | Human-GEM |
+| `compDataSource` (text, 99 %) | info |  | sources of those places | Human-GEM |
+| `annotation_row` (Int64) | info |  | row in the annotation table of the release, from 0 | Human-GEM |
+| `essential_geneSymbol` (text) | info |  | symbol in the test of essential genes | Human-GEM |
+| `essential_DLD1_class` (text) | info |  | DLD1 cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
+| `essential_DLD1_tasks` (text, 50 %) | info |  | DLD1 cells, test of the release: what fails without the gene: GR growth, ER energy and redox, SU use of substrates, BS biosynthesis, IC conversions; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_DLD1_growth` (text) | info |  | DLD1 cells, test of the release: growth without the gene over growth with it; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_GBM_class` (text) | info |  | GBM cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
+| `essential_GBM_tasks` (text, 50 %) | info |  | GBM cells, test of the release: what fails without the gene: GR growth, ER energy and redox, SU use of substrates, BS biosynthesis, IC conversions; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_GBM_growth` (text) | info |  | GBM cells, test of the release: growth without the gene over growth with it; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_HCT116_class` (text) | info |  | HCT116 cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
+| `essential_HCT116_tasks` (text, 49 %) | info |  | HCT116 cells, test of the release: what fails without the gene: GR growth, ER energy and redox, SU use of substrates, BS biosynthesis, IC conversions; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_HCT116_growth` (text) | info |  | HCT116 cells, test of the release: growth without the gene over growth with it; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_HELA_class` (text) | info |  | HeLa cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
+| `essential_HELA_tasks` (text, 50 %) | info |  | HeLa cells, test of the release: what fails without the gene: GR growth, ER energy and redox, SU use of substrates, BS biosynthesis, IC conversions; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_HELA_growth` (text) | info |  | HeLa cells, test of the release: growth without the gene over growth with it; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_RPE1_class` (text) | info |  | RPE1 cells, test of the release: prediction of whether the cell needs the gene against the CRISPR screen of Hart 2015: TP, TN, FP, FN; P = needed, not in the screen; a->b = the class if only growth and energy count; . = not needed, not in the screen | Human-GEM |
+| `essential_RPE1_tasks` (text, 52 %) | info |  | RPE1 cells, test of the release: what fails without the gene: GR growth, ER energy and redox, SU use of substrates, BS biosynthesis, IC conversions; . = the gene is not in the model of the cell | Human-GEM |
+| `essential_RPE1_growth` (text) | info |  | RPE1 cells, test of the release: growth without the gene over growth with it; . = the gene is not in the model of the cell | Human-GEM |
+| `summary_source` (text, > 99 %) | info |  | author of the summary: RefSeq, Alliance of Genome Resources or OMIM | NCBI Gene |
+| `summary` (text, > 99 %) | info |  | what the gene does, in words | NCBI Gene |
+| `summary_public` (Int64, > 99 %) | info |  | 1 = public domain; 0 = under copyright: remove before publishing | NCBI Gene |
 
 **`gene_disease`**, 2,903 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `gene` (text), `disease` (text), `name` (text), `relation` (text), `status` (text, 34 %), `inheritance` (text, 34 %), `definition` (text, 55 %), `pubmed` (text, 60 %), `url` (text, 34 %), `source` (text) | info |  | inherited diseases of the gene | Orphadata and ClinGen |
+| `gene` (text) | info |  | gene | Orphadata and ClinGen |
+| `disease` (text) | info |  | identifier of the disease: ORPHA in Orphadata, MONDO in ClinGen | Orphadata and ClinGen |
+| `name` (text) | info |  | name of the disease | Orphadata and ClinGen |
+| `relation` (text) | info |  | kind of link | Orphadata and ClinGen |
+| `status` (text, 34 %) | info |  | strength of the evidence in ClinGen | Orphadata and ClinGen |
+| `inheritance` (text, 34 %) | info |  | AD dominant, AR recessive, SD semidominant, XL on the X chromosome, MT mitochondrial, UD undetermined | Orphadata and ClinGen |
+| `definition` (text, 55 %) | info |  | what the disease is | Orphadata and ClinGen |
+| `pubmed` (text, 60 %) | info |  | articles that support the link | Orphadata and ClinGen |
+| `url` (text, 34 %) | info |  | page of the assessment in ClinGen | Orphadata and ClinGen |
+| `source` (text) | info |  | Orphadata or ClinGen | Orphadata and ClinGen |
 
 **`gene_go`**, 51,457 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `gene` (text), `protein` (text), `go` (text), `aspect` (text), `evidence` (text), `experimental` (bool) | info |  | Gene Ontology annotations and terms | Gene Ontology |
+| `gene` (text) | info |  | gene | Gene Ontology |
+| `protein` (text) | info |  | accession that carries the annotation | Gene Ontology |
+| `go` (text) | info |  | term | Gene Ontology |
+| `aspect` (text) | info |  | P process, F molecular function, C place in the cell | Gene Ontology |
+| `evidence` (text) | info |  | code of the evidence | Gene Ontology |
+| `experimental` (bool) | info |  | the evidence is an experiment | Gene Ontology |
 
 **`go_term`**, 9,102 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `go` (text), `name` (text), `definition` (text) | info |  | Gene Ontology annotations and terms | Gene Ontology |
+| `go` (text) | info |  | term | Gene Ontology |
+| `name` (text) | info |  | its name | Gene Ontology |
+| `definition` (text) | info |  | its definition | Gene Ontology |
 
 **`history`**, 7,912 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `file` (text), `row` (int64), `entity` (text), `field` (text), `before` (text, 87 %), `after` (text, 91 %), `group` (text, 3 %), `note` (text, 3 %), `list` (text, 5 %), `before_symbols` (text, 3 %), `after_symbols` (text, < 1 %) | info |  | earlier identifiers, curation history and metabolic tasks of the release | Human-GEM |
+| `file` (text) | info |  | table of curation of the release | Human-GEM |
+| `row` (int64) | info |  | row of that table, from 0 | Human-GEM |
+| `entity` (text) | info |  | reaction, metabolite or name that changed | Human-GEM |
+| `field` (text) | info |  | what changed | Human-GEM |
+| `before` (text, 87 %) | info |  | value before | Human-GEM |
+| `after` (text, 91 %) | info |  | value after | Human-GEM |
+| `group` (text, 3 %) | info |  | group of changes, in the tables that have one | Human-GEM |
+| `note` (text, 3 %) | info |  | reason given by the curators | Human-GEM |
+| `list` (text, 5 %) | info |  | list of retired identifiers to which the row belongs | Human-GEM |
+| `before_symbols` (text, 3 %) | info |  | gene rule before, with symbols | Human-GEM |
+| `after_symbols` (text, < 1 %) | info |  | gene rule after, with symbols | Human-GEM |
 
 **`identifier_status`**, 16,237 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `namespace` (text), `identifier` (text), `status` (text), `replacement` (text, 1 %) | info |  | whether each outside identifier still exists, and what replaced it | This study |
+| `namespace` (text) | info |  | database | This study |
+| `identifier` (text) | info |  | identifier that the release gives | This study |
+| `status` (text) | info |  | current, secondary (an older number of an entry that exists), replaced or missing | This study |
+| `replacement` (text, 1 %) | info |  | what took its place | This study |
 
 **`measured_flux`**, 1,191 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `case` (text), `reaction` (text), `mean` (float64), `sd` (float64, > 99 %), `value` (float64), `z` (float64, > 99 %), `status` (text) | target | mmol/gDW/h | fluxes fixed to a narrow window in each case: mean, deviation, value used, its distance in deviations, and whether the mean was measured or is a judgement of the study | This study |
+| `case` (text) | target |  | case | This study |
+| `reaction` (text) | target |  | reaction held in a narrow window | This study |
+| `mean` (float64) | target | mmol/gDW/h | published mean, or the value of the simulated person | This study |
+| `sd` (float64, > 99 %) | target | mmol/gDW/h | standard deviation | This study |
+| `value` (float64) | target | mmol/gDW/h | nearest value that the balances allow: the centre of the window | This study |
+| `z` (float64, > 99 %) | target | standard deviations | (value - mean) / sd | This study |
+| `status` (text) | target |  | measured, or a judgement of the study | This study |
 
 **`metabolic_task`**, 4,316 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `file` (text), `line` (int64), `task` (text), `description` (text), `should_fail` (bool), `role` (text), `item` (text), `metabolite` (text, 98 %), `lb` (text, 53 %), `ub` (text, 47 %), `comment` (text, < 1 %), `reference` (text, 2 %), `explanation` (text, 2 %) | info |  | earlier identifiers, curation history and metabolic tasks of the release | Human-GEM |
+| `file` (text) | info |  | list of tasks of the release | Human-GEM |
+| `line` (int64) | info |  | line of the file, from 1 | Human-GEM |
+| `task` (text) | info |  | number of the task in its file | Human-GEM |
+| `description` (text) | info |  | what the cell must do | Human-GEM |
+| `should_fail` (bool) | info |  | the task must be impossible | Human-GEM |
+| `role` (text) | info |  | in = enters, out = leaves, each between lb and ub; equation = conversion that must run | Human-GEM |
+| `item` (text) | info |  | metabolite[compartment], or the equation | Human-GEM |
+| `metabolite` (text, 98 %) | info |  | its identifier in the model | Human-GEM |
+| `lb` (text, 53 %) | info |  | least amount | Human-GEM |
+| `ub` (text, 47 %) | info |  | greatest amount | Human-GEM |
+| `comment` (text, < 1 %) | info |  | comment of the authors | Human-GEM |
+| `reference` (text, 2 %) | info |  | reference | Human-GEM |
+| `explanation` (text, 2 %) | info |  | explanation of the authors | Human-GEM |
 
 **`metabolite`**, 8,349 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text), `compartment` (text), `formula` (text, > 99 %), `metFrom` (text, 97 %), `metBiGGID` (text, 82 %), `metKEGGID` (text, 50 %), `metHMDBID` (text, 49 %), `metChEBIID` (text, 60 %), `metPubChemID` (text, 66 %), `metLipidMapsID` (text, 27 %), `metEHMNID` (text, 17 %), `metHepatoNET1ID` (text, 25 %), `metRecon3DID` (text, 97 %), `metMetaNetXID` (text, 88 %), `metSmiles` (text, 84 %), `metInChI` (text, 76 %), `metSeedID` (text, 49 %), `metHMR2ID` (text, 65 %), `metRetired` (text, 98 %), `qc_structure_name` (text, < 1 %), `qc_structure_issue` (text, < 1 %), `qc_structure_model_formula` (text, < 1 %), `qc_structure_model_charge` (text, < 1 %), `qc_structure_smiles_formula` (text, < 1 %), `qc_structure_smiles_charge` (text, < 1 %), `qc_structure_metSmiles` (text, < 1 %) | info |  | text of the release; identifiers of other databases, as in the release; only the identifiers of KEGG, HMDB, BiGG and Recon3D are included | Human-GEM |
-| `annotation_row` (Int64) | info | row | row in the annotation table of the release | Human-GEM |
+| `name` (text) | info |  | name of the compound | Human-GEM |
+| `compartment` (text) | info |  | letter of the compartment | Human-GEM |
+| `formula` (text, > 99 %) | info |  | chemical formula, in the charge of the model | Human-GEM |
+| `metFrom` (text, 97 %) | info |  | model from which the release took it | Human-GEM |
+| `metBiGGID` (text, 82 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
+| `metKEGGID` (text, 50 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
+| `metHMDBID` (text, 49 %) | info |  | identifier in HMDB; no other data of it are here | Human-GEM |
+| `metChEBIID` (text, 60 %) | info |  | identifier in ChEBI | Human-GEM |
+| `metPubChemID` (text, 66 %) | info |  | identifier in PubChem | Human-GEM |
+| `metLipidMapsID` (text, 27 %) | info |  | identifier in LIPID MAPS | Human-GEM |
+| `metEHMNID` (text, 17 %) | info |  | identifier in EHMN | Human-GEM |
+| `metHepatoNET1ID` (text, 25 %) | info |  | identifier in HepatoNET1 | Human-GEM |
+| `metRecon3DID` (text, 97 %) | info |  | identifier in Recon3D; no other data of it are here | Human-GEM |
+| `metMetaNetXID` (text, 88 %) | info |  | identifier in MetaNetX | Human-GEM |
+| `metSmiles` (text, 84 %) | info |  | structure in the release, as SMILES | Human-GEM |
+| `metInChI` (text, 76 %) | info |  | structure in the release, as InChI | Human-GEM |
+| `metSeedID` (text, 49 %) | info |  | identifier in ModelSEED | Human-GEM |
+| `metHMR2ID` (text, 65 %) | info |  | identifier in HMR 2.0 | Human-GEM |
+| `metRetired` (text, 98 %) | info |  | earlier identifiers in Human-GEM | Human-GEM |
+| `annotation_row` (Int64) | info |  | row in the annotation table of the release, from 0 | Human-GEM |
+| `qc_structure_name` (text, < 1 %) | info |  | check of structures of the release, filled only where the SMILES and the formula disagree: name | Human-GEM |
+| `qc_structure_issue` (text, < 1 %) | info |  | protonation = only hydrogens differ; formula_error = other atoms differ | Human-GEM |
+| `qc_structure_model_formula` (text, < 1 %) | info |  | formula in the model | Human-GEM |
+| `qc_structure_model_charge` (text, < 1 %) | info | elementary charge | charge in the model | Human-GEM |
+| `qc_structure_smiles_formula` (text, < 1 %) | info |  | formula of the SMILES | Human-GEM |
+| `qc_structure_smiles_charge` (text, < 1 %) | info | elementary charge | charge of the SMILES | Human-GEM |
+| `qc_structure_metSmiles` (text, < 1 %) | info |  | the SMILES that was checked | Human-GEM |
 
 **`part`**, 6 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `part` (text), `state` (text), `note` (text) | info |  | labels of codes and columns; parts of the graph; sources and licences | This study |
+| `part` (text) | info |  | part of the graph | This study |
+| `state` (text) | info |  | present or absent | This study |
+| `note` (text) | info |  | what it holds, and when the servers were asked | This study |
 
 **`protein`**, 2,852 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `uniprot_id` (text, > 99 %), `protein_existence` (text, > 99 %), `secondary_accessions` (text, 96 %), `protein_name` (text, > 99 %), `alt_names` (text, 91 %), `gene_symbol` (text, > 99 %), `sequence` (text, > 99 %), `seq_crc64` (text, > 99 %), `seq_md5` (text, > 99 %), `ec` (text, 76 %), `function` (text, 98 %), `catalytic_activity` (text, 86 %), `rhea` (text, 75 %), `cofactor_chebi` (text, 29 %), `cofactor_name` (text, 29 %), `subunit` (text, 69 %), `subcellular_location` (text, 91 %), `pathway` (text, 34 %), `activity_regulation` (text, 32 %), `kinetics` (text, 37 %), `disease` (text, 42 %), `keywords` (text, > 99 %), `go` (text, > 99 %), `pfam` (text, > 99 %), `interpro` (text, > 99 %), `panther` (text, > 99 %), `prosite` (text, 65 %), `pdb` (text, 61 %), `emdb` (text, 24 %), `alphafold` (text, 99 %), `reactome` (text, 90 %), `mim` (text, 98 %), `hgnc` (text, > 99 %), `brenda` (text, 58 %), `sabio_rk` (text, 25 %), `biocyc` (text, 36 %), `chembl` (text, 60 %), `drugbank` (text, 47 %), `features` (text, > 99 %) | info |  | text of the UniProt entry | UniProtKB |
+| `uniprot_id` (text, > 99 %) | info |  | name of the entry | UniProtKB |
+| `protein_existence` (text, > 99 %) | info |  | evidence that the protein exists, from 1 (seen as protein) to 5 (uncertain) | UniProtKB |
+| `secondary_accessions` (text, 96 %) | info |  | earlier accessions | UniProtKB |
+| `protein_name` (text, > 99 %) | info |  | recommended name | UniProtKB |
+| `alt_names` (text, 91 %) | info |  | other names | UniProtKB |
+| `gene_symbol` (text, > 99 %) | info |  | symbol of the gene | UniProtKB |
+| `sequence` (text, > 99 %) | info |  | amino acids, one letter each | UniProtKB |
+| `seq_crc64` (text, > 99 %) | info |  | CRC-64 checksum of the sequence | UniProtKB |
+| `seq_md5` (text, > 99 %) | info |  | MD5 checksum of the sequence | UniProtKB |
+| `ec` (text, 76 %) | info |  | EC numbers | UniProtKB |
+| `function` (text, 98 %) | info |  | what the protein does | UniProtKB |
+| `catalytic_activity` (text, 86 %) | info |  | reactions that it catalyses | UniProtKB |
+| `rhea` (text, 75 %) | info |  | those reactions in Rhea | UniProtKB |
+| `cofactor_chebi` (text, 29 %) | info |  | cofactors in ChEBI | UniProtKB |
+| `cofactor_name` (text, 29 %) | info |  | names of the cofactors | UniProtKB |
+| `subunit` (text, 69 %) | info |  | number of chains and partners | UniProtKB |
+| `subcellular_location` (text, 91 %) | info |  | places in the cell | UniProtKB |
+| `pathway` (text, 34 %) | info |  | pathway | UniProtKB |
+| `activity_regulation` (text, 32 %) | info |  | what raises or lowers its activity | UniProtKB |
+| `kinetics` (text, 37 %) | info |  | measured constants, optimum pH and temperature, as the JSON of UniProt | UniProtKB |
+| `disease` (text, 42 %) | info |  | diseases linked to it | UniProtKB |
+| `keywords` (text, > 99 %) | info |  | keywords | UniProtKB |
+| `go` (text, > 99 %) | info |  | terms of the Gene Ontology | UniProtKB |
+| `pfam` (text, > 99 %) | info |  | domains in Pfam | UniProtKB |
+| `interpro` (text, > 99 %) | info |  | domains and families in InterPro | UniProtKB |
+| `panther` (text, > 99 %) | info |  | families in PANTHER | UniProtKB |
+| `prosite` (text, 65 %) | info |  | patterns in PROSITE | UniProtKB |
+| `pdb` (text, 61 %) | info |  | measured structures in the Protein Data Bank | UniProtKB |
+| `emdb` (text, 24 %) | info |  | maps in EMDB | UniProtKB |
+| `alphafold` (text, 99 %) | info |  | model in AlphaFold DB | UniProtKB |
+| `reactome` (text, 90 %) | info |  | pathways in Reactome | UniProtKB |
+| `mim` (text, 98 %) | info |  | entries of OMIM | UniProtKB |
+| `hgnc` (text, > 99 %) | info |  | gene in HGNC | UniProtKB |
+| `brenda` (text, 58 %) | info |  | enzyme in BRENDA | UniProtKB |
+| `sabio_rk` (text, 25 %) | info |  | entry in SABIO-RK | UniProtKB |
+| `biocyc` (text, 36 %) | info |  | entry in BioCyc | UniProtKB |
+| `chembl` (text, 60 %) | info |  | target in ChEMBL | UniProtKB |
+| `drugbank` (text, 47 %) | info |  | compounds of DrugBank that bind it | UniProtKB |
+| `features` (text, > 99 %) | info |  | parts of the sequence, as JSON: [type, first residue, last residue, text] | UniProtKB |
 
 **`protein_comment`**, 32,213 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `protein` (text), `type` (text), `molecule` (text, 5 %), `text` (text), `pubmed` (text, 72 %) | info |  | text of the UniProt entry | UniProtKB |
+| `protein` (text) | info |  | accession | UniProtKB |
+| `type` (text) | info |  | kind of comment | UniProtKB |
+| `molecule` (text, 5 %) | info |  | isoform or chain, when it is not the whole protein | UniProtKB |
+| `text` (text) | info |  | the comment | UniProtKB |
+| `pubmed` (text, 72 %) | info |  | articles that support it | UniProtKB |
 
 **`reaction`**, 12,685 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
 | `id` (text) | info |  | identifier; row i is node i | Human-GEM |
-| `name` (text), `equation_ids` (text), `subsystem` (text, > 99 %), `gpr` (text, 59 %), `ec` (text, 43 %), `references` (text, 46 %), `notes` (text, 2 %), `rxnFrom` (text, > 99 %), `rxnKEGGID` (text, 20 %), `rxnBiGGID` (text, 75 %), `rxnEHMNID` (text, 15 %), `rxnHepatoNET1ID` (text, 18 %), `rxnREACTOMEID` (text, 2 %), `rxnRecon3DID` (text, 96 %), `rxnMetaNetXID` (text, 64 %), `rxnSeedID` (text, 22 %), `rxnHMR2ID` (text, 62 %), `rxnRatconID` (text, 62 %), `rxnTCDBID` (text, 8 %), `rxnRheaID` (text, 12 %), `rxnRheaMasterID` (text, 22 %), `rxnRetired` (text, 98 %), `equation` (text, > 99 %), `type` (text, > 99 %), `sbo` (text, > 99 %), `dG_compartments` (text, 28 %), `dG_type` (text, 28 %), `dG_hash` (text, 28 %), `loop_exception_reason` (text, < 1 %), `reversibility_exception_reason` (text, < 1 %), `macaw_reaction_equation` (text, 14 %), `macaw_dead_end_test` (text, 14 %), `macaw_duplicate_test_exact` (text, 14 %), `macaw_duplicate_test_directions` (text, 14 %), `macaw_duplicate_test_coefficients` (text, 14 %), `macaw_duplicate_test_redox` (text, 14 %), `qc_rev_name` (text, < 1 %), `qc_rev_lower_bound` (text, < 1 %), `qc_rev_upper_bound` (text, < 1 %), `qc_rev_dGm_kJ_per_mol` (text, < 1 %), `qc_rev_sd_kJ_per_mol` (text, < 1 %), `qc_rev_ln_gamma` (text, < 1 %), `qc_rev_verdict` (text, < 1 %), `qc_rev_note` (text, < 1 %), `qc_bal_name` (text, < 1 %), `qc_bal_mass_imbalance` (text, < 1 %), `qc_bal_charge_imbalance` (text, < 1 %), `qc_split_name` (text, < 1 %), `qc_split_compartments` (text, < 1 %), `qc_split_equation` (text, < 1 %) | info |  | text of the release; identifiers of other databases, as in the release; only the identifiers of KEGG, HMDB, BiGG and Recon3D are included | Human-GEM |
-| `annotation_row` (Int64, > 99 %) | info | row | row in the annotation table of the release | Human-GEM |
-| `dG_basis` (text, 55 %), `dG_skip_reason` (text, 45 %) | info |  | kind of estimate, or why there is none | eQuilibrator |
-| `ec_current` (text, 43 %), `enzyme_name` (text, 43 %), `enzyme_comment` (text, 37 %) | info |  | EC numbers with replaced ones updated, and the texts of ENZYME | ENZYME |
-| `rhea_current` (text, 22 %), `rhea_equation` (text, 22 %) | info |  | Rhea identifiers that exist, and their equations | Rhea |
-| `reactome_current` (text, 2 %), `reactome_name` (text, 2 %), `reactome_summation` (text, 2 %) | info |  | Reactome event and its text | Reactome |
-| `description` (text, 65 %), `description_source` (text, 65 %) | info |  | text of the reaction and where it comes from | This study |
+| `name` (text) | info |  | name | Human-GEM |
+| `equation_ids` (text) | info |  | the same with identifiers | Human-GEM |
+| `subsystem` (text, > 99 %) | info |  | pathway | Human-GEM |
+| `gpr` (text, 59 %) | info |  | gene rule: Ensembl identifiers with and, or and parentheses | Human-GEM |
+| `ec` (text, 43 %) | info |  | EC numbers of the release | Human-GEM |
+| `references` (text, 46 %) | info |  | articles and other references of the release | Human-GEM |
+| `notes` (text, 2 %) | info |  | note of the curators | Human-GEM |
+| `rxnFrom` (text, > 99 %) | info |  | model from which the release took it | Human-GEM |
+| `rxnKEGGID` (text, 20 %) | info |  | identifier in KEGG; no other data of it are here | Human-GEM |
+| `rxnBiGGID` (text, 75 %) | info |  | identifier in BiGG; no other data of it are here | Human-GEM |
+| `rxnEHMNID` (text, 15 %) | info |  | identifier in EHMN | Human-GEM |
+| `rxnHepatoNET1ID` (text, 18 %) | info |  | identifier in HepatoNET1 | Human-GEM |
+| `rxnREACTOMEID` (text, 2 %) | info |  | identifier in Reactome | Human-GEM |
+| `rxnRecon3DID` (text, 96 %) | info |  | identifier in Recon3D; no other data of it are here | Human-GEM |
+| `rxnMetaNetXID` (text, 64 %) | info |  | identifier in MetaNetX | Human-GEM |
+| `rxnSeedID` (text, 22 %) | info |  | identifier in ModelSEED | Human-GEM |
+| `rxnHMR2ID` (text, 62 %) | info |  | identifier in HMR 2.0 | Human-GEM |
+| `rxnRatconID` (text, 62 %) | info |  | identifier in Ratcon | Human-GEM |
+| `rxnTCDBID` (text, 8 %) | info |  | class of the transporter in TCDB | Human-GEM |
+| `rxnRheaID` (text, 12 %) | info |  | identifier in Rhea of the reaction in its direction | Human-GEM |
+| `rxnRheaMasterID` (text, 22 %) | info |  | identifier in Rhea of the reaction without direction | Human-GEM |
+| `rxnRetired` (text, 98 %) | info |  | earlier identifiers in Human-GEM | Human-GEM |
+| `annotation_row` (Int64, > 99 %) | info |  | row in the annotation table of the release, from 0 | Human-GEM |
+| `equation` (text, > 99 %) | info |  | equation with names, name[compartment]; <=> when the release allows both directions | Human-GEM |
+| `type` (text, > 99 %) | info |  | kind of reaction, the label of type_code | Human-GEM |
+| `sbo` (text, > 99 %) | info |  | term of the Systems Biology Ontology, the label of sbo_code | Human-GEM |
+| `dG_compartments` (text, 28 %) | info |  | compartments of the published energy | Human-GEM |
+| `dG_type` (text, 28 %) | info |  | single = one compartment; multi = several, at the pH of the first; +proxy = an isomer stands in for a compound | Human-GEM |
+| `dG_hash` (text, 28 %) | info |  | hash of the stoichiometry for which the energy was published | Human-GEM |
+| `loop_exception_reason` (text, < 1 %) | info |  | why the curators accept a closed cycle through the reaction | Human-GEM |
+| `reversibility_exception_reason` (text, < 1 %) | info |  | why the curators keep a direction that their check of energies would reject | Human-GEM |
+| `macaw_reaction_equation` (text, 14 %) | info |  | check MACAW of the release, filled only for reactions with a finding: equation | Human-GEM |
+| `macaw_dead_end_test` (text, 14 %) | info |  | metabolites that can only be made or only be used, which block the reaction; ok = none | Human-GEM |
+| `macaw_duplicate_test_exact` (text, 14 %) | info |  | reactions with the same equation; ok = none | Human-GEM |
+| `macaw_duplicate_test_directions` (text, 14 %) | info |  | reactions equal but for the direction; ok = none | Human-GEM |
+| `macaw_duplicate_test_coefficients` (text, 14 %) | info |  | reactions with the same metabolites in other amounts; ok = none | Human-GEM |
+| `macaw_duplicate_test_redox` (text, 14 %) | info |  | reactions equal but for the carrier of electrons; N/A = not tested | Human-GEM |
+| `qc_rev_name` (text, < 1 %) | info |  | check of directions of the release, filled only for reactions with a finding: name | Human-GEM |
+| `qc_rev_lower_bound` (text, < 1 %) | info | mmol/gDW/h | lower bound checked | Human-GEM |
+| `qc_rev_upper_bound` (text, < 1 %) | info | mmol/gDW/h | upper bound checked | Human-GEM |
+| `qc_rev_dGm_kJ_per_mol` (text, < 1 %) | info | kJ/mol | energy at 1 mM used in the check | Human-GEM |
+| `qc_rev_sd_kJ_per_mol` (text, < 1 %) | info | kJ/mol | its error | Human-GEM |
+| `qc_rev_ln_gamma` (text, < 1 %) | info |  | reversibility index in the check | Human-GEM |
+| `qc_rev_verdict` (text, < 1 %) | info |  | questionable, or exception when the curators accept it | Human-GEM |
+| `qc_rev_note` (text, < 1 %) | info |  | the finding in words | Human-GEM |
+| `qc_bal_name` (text, < 1 %) | info |  | check of balances of the release, filled only for reactions with a finding: name | Human-GEM |
+| `qc_bal_mass_imbalance` (text, < 1 %) | info |  | atoms that do not balance; empty in 2.2.0 | Human-GEM |
+| `qc_bal_charge_imbalance` (text, < 1 %) | info | elementary charge | charge that does not balance | Human-GEM |
+| `qc_split_name` (text, < 1 %) | info |  | check of the release for chemistry that spans two compartments: name | Human-GEM |
+| `qc_split_compartments` (text, < 1 %) | info |  | the compartments | Human-GEM |
+| `qc_split_equation` (text, < 1 %) | info |  | the equation | Human-GEM |
+| `dG_basis` (text, 55 %) | info |  | exact = only transport, no compound changes; measured = every compound that changes was measured; group = some energy is a sum of groups | eQuilibrator |
+| `dG_skip_reason` (text, 45 %) | info |  | why there is no energy: boundary, not balanced, compound without energy, outside group contribution | eQuilibrator |
+| `ec_current` (text, 43 %) | info |  | EC numbers, with the withdrawn ones replaced | ENZYME |
+| `enzyme_name` (text, 43 %) | info |  | names of those enzymes | ENZYME |
+| `enzyme_comment` (text, 37 %) | info |  | what ENZYME says of them | ENZYME |
+| `rhea_current` (text, 22 %) | info |  | reactions of Rhea that exist | Rhea |
+| `rhea_equation` (text, 22 %) | info |  | their equations in words | Rhea |
+| `reactome_current` (text, 2 %) | info |  | event of Reactome that exists | Reactome |
+| `reactome_name` (text, 2 %) | info |  | its name | Reactome |
+| `reactome_summation` (text, 2 %) | info |  | its text | Reactome |
+| `description` (text, 65 %) | info |  | text of the reaction: the first that exists of six sources | This study |
+| `description_source` (text, 65 %) | info |  | which source gave the text | This study |
 
 **`run`**, 59 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `run_id` (text), `case` (text), `person` (text), `condition` (text), `seed` (int64), `variant` (text), `split` (text), `network` (text), `dimension` (int64), `draws` (int64), `file` (text), `options` (text), `total_flux_cap` (float64, 3 %), `checks` (text), `source_sha256` (text) | info |  | the runs: case, person, condition, seed, variant, split and checks; and the runs left out | This study |
+| `run_id` (text) | info |  | name of the run: case, then seed | This study |
+| `case` (text) | info |  | case of the instance | This study |
+| `person` (text) | info |  | avg, p00 to p19, or hepg2 | This study |
+| `condition` (text) | info |  | healthy, mild or pku | This study |
+| `seed` (int64) | info |  | seed of the random numbers | This study |
+| `variant` (text) | info |  | what sets the run apart: main, budget, wide, nogenes, altpku, tyrpku or hepg2 | This study |
+| `split` (text) | info |  | train, val, test or none, by person | This study |
+| `network` (text) | info |  | network of the run | This study |
+| `dimension` (int64) | info |  | free fluxes of its polytope | This study |
+| `draws` (int64) | info |  | number of draws | This study |
+| `file` (text) | info |  | its file of draws | This study |
+| `options` (text) | info |  | settings of the case, as JSON | This study |
+| `total_flux_cap` (float64, 3 %) | info | mmol/gDW/h | cap on the sum of the fluxes, in the runs that keep their loops | This study |
+| `checks` (text) | info |  | measures of the checks of the run, as JSON | This study |
+| `source_sha256` (text) | info |  | SHA-256 of the draws that the sampler saved | This study |
 
 **`source`**, 17 rows
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `name` (text), `version` (text), `licence` (text), `url` (text), `credit` (text) | info |  | labels of codes and columns; parts of the graph; sources and licences | This study |
+| `name` (text) | info |  | source | This study |
+| `version` (text) | info |  | version | This study |
+| `licence` (text) | info |  | licence | This study |
+| `url` (text) | info |  | address | This study |
+| `credit` (text) | info |  | who to cite | This study |
 
 **`subsystem`**, 146 rows
 
@@ -2986,7 +3552,9 @@ Every array of the graph, with its shape, type, role, unit and meaning. An attri
 
 | Columns (type, share known when not all) | Role | Unit | Meaning | Source |
 | --- | --- | --- | --- | --- |
-| `attribute` (text), `code` (int64), `label` (text) | info |  | labels of codes and columns; parts of the graph; sources and licences | This study |
+| `attribute` (text) | info |  | attribute whose codes or columns are named | This study |
+| `code` (int64) | info |  | code, or number of the column | This study |
+| `label` (text) | info |  | its meaning | This study |
 
 ## Appendix F. Labels of codes and columns
 
@@ -3015,9 +3583,9 @@ Code 0 of every attribute that ends in `_code` is "unknown". The table `vocab` h
 
 ## Appendix G. Chemical patterns
 
-Used by (A12), in this order. The first atom of each pattern is the one that loses or gains the proton. pKa are approximate and set only the order.
+Used by (A12) in the order of the tables: the first pattern that the molecule has decides. The first atom of a pattern loses or gains the proton. The pKa are approximate notes. They do not decide the order; they are used only to choose the acids that settle with an amine (SO3H, P-OH and COOH with a pKa of up to 7).
 
-**Acids, strongest first**
+**Acids, in the order in which they are tried**
 
 | Order | Group | SMARTS, proton site first | pKa, approximate |
 | --- | --- | --- | --- |
@@ -3044,7 +3612,7 @@ Used by (A12), in this order. The first atom of each pattern is the one that los
 | 21 | phenol | `[OX2H1]c` | 9.9 |
 | 22 | OH | `[OX2;H1,H2]` | 14 |
 
-**Bases, strongest first**
+**Bases, in the order in which they are tried**
 
 | Order | Group | SMARTS, proton site first | pKa, approximate |
 | --- | --- | --- | --- |
@@ -3081,7 +3649,7 @@ Used by (A12), in this order. The first atom of each pattern is the one that los
 
 ## Appendix H. The virtual people
 
-The scores s of (E14), one per person and flux with a mean. The value of a person is μ + σ·s, with μ and σ of the table in [6.4](#64-the-23-measured-fluxes).
+The scores s of (E14), one per person and flux with a mean. The value of a person is μ + σ·s, with μ and σ of the table in [6.4](#64-the-23-fluxes-with-a-mean).
 
 | Flux | p00 | p01 | p02 | p03 | p04 | p05 | p06 | p07 | p08 | p09 | p10 | p11 | p12 | p13 | p14 | p15 | p16 | p17 | p18 | p19 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

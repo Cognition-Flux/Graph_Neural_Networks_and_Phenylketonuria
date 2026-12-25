@@ -2,22 +2,32 @@
 
 ### 17.1 The view for PyTorch Geometric
 
-`pyg/hetero.pt` holds a `HeteroData` that `torch.load(..., weights_only=True)` opens without any code of this project. It has every tensor of `graph.safetensors`, with these changes: unknown values become 0 beside their mask, float64 and float16 become float32, and the packed fingerprint becomes 2,048 columns of 0 and 1. For metabolite m, reaction r and relation e,
+`pyg/hetero_data.pt` holds a `HeteroData` as a plain dictionary, so it opens without any code of this project:
+
+```python
+import torch
+from torch_geometric.data import HeteroData
+
+data = HeteroData.from_dict(torch.load("pyg/hetero_data.pt", weights_only=True))
+data["reaction"].flux_mean          # 12,685 × 59, the attribute of the same name in graph.safetensors
+```
+
+It has every tensor of `graph.safetensors`, with these changes: unknown values become 0 beside their mask, float64 and float16 become float32, and the packed fingerprint becomes 2,048 columns of 0 and 1. Every attribute keeps its own name. No node type has a matrix `x`: which attributes enter a model is a choice (17.2), and `features()` makes the matrix from that choice. For node type τ with n_τ nodes and relation ρ from type a to type b with E_ρ edges,
 
 ```math
-\texttt{data[m].x}\in\mathbb{R}^{|V_m|\times f_m},\qquad
-\texttt{data[a, e, b].edge\_index}\in\{0,1,\dots\}^{2\times|E_e|}
+\texttt{data[a, }\rho\texttt{, b].edge\_index}\in\{0,1,\dots\}^{2\times E_\rho},\qquad
+\texttt{features(data, }\tau\texttt{, names)}=X_\tau\in\mathbb{R}^{n_\tau\times f_\tau}
 \qquad\text{(E:hetero)}
 ```
 
-The module `pku_wbm.graph.pyg` adds what a model needs: the draws of a run on the reactions, batches of draws, features ready for a network, and graphs of single molecules and proteins.
+`load_bundle.py`, a copy of the module `pku_wbm.graph.pyg` inside the bundle, adds what a model needs: the draws of a run on the reactions, batches of draws, features ready for a network, and graphs of single molecules and proteins.
 
 ```python
-from pku_wbm.graph.pyg import ResultsGraph, run_view, features, DrawDataset
+from load_bundle import ResultsGraph, run_view, features, DrawDataset
 
-g = ResultsGraph("path/to/graph")
-data = g.hetero(reverse=True)                      # also edges in the opposite direction
-one = run_view(data, g.run("avg_pku_s1"), [0, 1])   # reactions carry draws 0 and 1, and the limits of that run
+g = ResultsGraph("humangem-liver-pku-graph-v2")
+data = g.hetero(reverse=True)       # also edges in the opposite direction
+one = run_view(data, g.run("avg_pku_s1"), [0, 1])   # draws 0 and 1 on the reactions, and the limits
 x = features(one, "reaction", g.inputs("reaction", "avg_pku_s1"))
 ```
 
@@ -38,7 +48,7 @@ For a column x with known values K,
 \qquad\text{(E:zscore)}
 ```
 
-with g(x) = sign(x)·ln(1 + |x|) for counts and masses, which span many powers of ten, and g(x) = x for the others. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
+with g(x) = sign(x)·ln(1 + |x|) for counts and masses that span many powers of ten, and g(x) = x for the others. The logarithm goes to the attributes whose name contains `elements`, `n_carbon`, `n_heavy`, `mw`, `mass`, `degree`, `n_reactions`, `length`, `ntpm`, `n_pdb` or `n_genes`. The deviation sd divides by the number of known values. Codes of categories enter as plain numbers, so turn them into separate columns first if the model needs that. The mask is one more column. Limits use one fixed scale, because a z-score would lose differences of 10⁻⁴ beside the general limit of 1,000:
 
 ```math
 b(x)=\tfrac14\,\mathrm{sign}(x)\,\ln\bigl(1+|x|/10^{-6}\bigr)
@@ -54,7 +64,7 @@ h_v^{(\ell+1)}=\mathrm{LayerNorm}\Bigl(h_v^{(\ell)}+\mathrm{GELU}\Bigl[\sum_{e}\
 \qquad\text{(E:message)}
 ```
 
-e runs over the relations that end in the type of v, and w_uv is the weight of the edge: here sign(S)·ln(1 + |S|), which keeps the direction and tames the large coefficients. In `HeteroNet`, agg is the mean and h has 32 numbers.
+e runs over the relations that end in the type of v, and w_uv is the weight of the edge: sign(S)·ln(1 + |S|) where the relation has a coefficient, which keeps the direction and tames the large ones, and 1 elsewhere. In `HeteroNet`, agg is the mean and h has 32 numbers.
 
 Information from a protein needs three steps to reach a reaction: protein → gene → enzyme → reaction, with the opposite edges for the first one. A network with fewer layers does not see the proteins.
 
@@ -73,13 +83,13 @@ A position has no meaning by itself, only distances and angles do. A network tha
 
 `scripts/flux_completion_network.py` tests whether the map helps to guess fluxes that are hidden. It is a baseline, not a final model.
 
-**Data.** z = (v − mean)/sd with the mean and deviation of the training draws, over the {{ kb(int(saved('flux_completion')['fluxes'].iloc[0])) }} fluxes with sd > 10⁻⁸. Training: persons p00 to p13 and the average person, healthy and classic PKU, 30 runs of 1,000 draws. Test: p17 to p19, 6 runs of 200 draws. A random share η of the fluxes, 50 or 90 %, is hidden: h_j ∈ {0, 1}, 1 = seen.
+**Data.** z_j = (v_j − mean_j)/sd_j with the mean and deviation of the training draws, over the {{ kb(int(saved('flux_completion')['fluxes'].iloc[0])) }} fluxes with sd > 10⁻⁸. Training: persons p00 to p13 and the average person, healthy and classic PKU, 30 runs of 1,000 draws. Test: p17 to p19, 6 runs of 200 draws. Each flux is hidden with probability η, 50 or 90 %: o_j ∈ {0, 1}, 1 = seen. In training every draw gets a mask of its own; in the test all draws share one mask.
 
-**Network.** With r and m the vectors of reactions and metabolites, 32 numbers each, and e_j a vector of 16 numbers learned for reaction j,
+**Network.** r_j and m_i are the vectors of reaction j and metabolite i, with 32 numbers each. m_i⁽⁰⁾ is learned, one vector per metabolite, and so is e_j, a vector of 16 numbers for each reaction.
 
 ```math
 \begin{aligned}
-r_j^{(0)}&=\mathrm{MLP}\bigl(h_jz_j,\ h_j,\ e_j\bigr)\\
+r_j^{(0)}&=\mathrm{MLP}\bigl(o_jz_j,\ o_j,\ e_j\bigr)\\
 m^{(\ell+1)}&=\mathrm{LN}\bigl(m^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(r^{(\ell)}\to m))\bigr)\\
 r^{(\ell+1)}&=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1)}\to r))\bigr)\\
 \hat z_j&=\mathrm{MLP}\bigl(r_j^{(6)},\,e_j\bigr)
@@ -87,17 +97,25 @@ r^{(\ell+1)}&=\mathrm{LN}\bigl(r^{(\ell)}+\mathrm{GELU}(\mathrm{conv}(m^{(\ell+1
 \qquad\text{(E:network)}
 ```
 
-Six rounds up and down, with sums as agg and one convolution for substrates and one for products. The weights of the edges are the entries of A = S·diag(sd), each row scaled to length 1. The last layer starts at zero, which is the answer "the mean". It has {{ kb(int(saved('flux_completion')['parameters'].iloc[0])) }} parameters.
+There are six rounds, ℓ = 0 … 5. MLP is linear, GELU, linear, with 32 numbers in the middle. conv adds up two graph convolutions, one over the substrates and one over the products, each with matrices of its own:
 
-**Training.** Batches of 16 draws; the smooth L1 loss over the hidden fluxes, with targets cut at ±10; AdamW with rate 0.003, weight decay 10⁻⁴, 100 steps of warm-up, then half a cosine down to 3 % of the rate; gradients cut at length 1; 60 seconds on one graphics card. Because the limit is time, the number of steps depends on the machine.
+```math
+\mathrm{conv}(r\to m)_i=\sum_{\pm}\Bigl(W^{\pm}_1m_i+W^{\pm}_2\sum_{j:\ \pm A_{ij}>0}A_{ij}\,r_j\Bigr),\qquad
+A_{ij}=\frac{S_{ij}\,\mathrm{sd}_j}{\lambda_i},\qquad \lambda_i=\Bigl(\sum_j(S_{ij}\,\mathrm{sd}_j)^2\Bigr)^{1/2}
+\qquad\text{(E:conv)}
+```
+
+The weight A_ij keeps its sign, and conv(m → r) is the same with the roles exchanged. LN is a layer norm. The last layer of the network starts at zero, which is the answer "the mean". The network has {{ kb(int(saved('flux_completion')['parameters'].iloc[0])) }} parameters.
+
+**Training.** Batches of 16 draws; the smooth L1 loss over the hidden fluxes, with targets cut at ±10; AdamW with weight decay 10⁻⁴; gradients cut at length 1; 60 seconds on one graphics card. With t the seconds since the start, step number k (from 1) has the rate 0.003 · min(1, k/100) · max(0.03, ½(1 + cos(πt/60))). Because the limit is time, the number of steps depends on the machine.
 
 **The balance step.** Any guess z̃ of the hidden fluxes can be corrected by the least change that makes the balances hold:
 
 ```math
-\hat z_h\ \leftarrow\ \tilde z_h+A_h^{\top}\bigl(A_hA_h^{\top}\bigr)^{+}\bigl(y-A_h\tilde z_h\bigr),\qquad y=b-A_s z_s
+\hat z_H\ \leftarrow\ \tilde z_H+A_H^{\top}\bigl(A_HA_H^{\top}\bigr)^{+}\bigl(b-A_O\,z_O-A_H\tilde z_H\bigr),\qquad b_i=-\frac{1}{\lambda_i}\sum_jS_{ij}\,\mathrm{mean}_j
 \qquad\text{(E:balancestep)}
 ```
 
-h and s are hidden and seen fluxes; b = −S̄ mean, the same for every draw. The pseudo-inverse keeps eigenvalues above 10⁻¹⁰ of the largest. "Least squares" is this step from the guess 0.
+H are the hidden fluxes and O the seen ones. S v = 0 reads A z = b in these units, with the same b for every draw. The pseudo-inverse keeps eigenvalues above 10⁻¹⁰ of the largest, and the step is repeated twice on what is left over, against rounding. "Least squares" is this step from the guess 0.
 
-**Score.** The mean of (ẑ − z)² over the hidden fluxes and test draws, both cut at ±10, for two random choices of hidden fluxes per seed and three seeds. The answer "mean" scores near 1; less is better. "Shuffled" is the same network with its edges joined to random metabolites, to show whether the map itself helps.
+**Score.** The mean of (ẑ − z)² over the hidden fluxes and test draws, both cut at ±10, for two random choices of hidden fluxes per seed and three seeds. Less is better. The answer "mean", which is 0 everywhere, scores {{ f"{saved('flux_completion')['training mean'].min():.2f}" }} to {{ f"{saved('flux_completion')['training mean'].max():.2f}" }}; it would be 1 if the people of the test varied as those of the training do. "Shuffled" is the same network with its edges joined to random metabolites, to show whether the map itself helps.

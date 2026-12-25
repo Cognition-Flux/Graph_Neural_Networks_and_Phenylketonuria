@@ -26,7 +26,8 @@ Three networks are used:
 - `liver22` is release 2.2.0 with the corrections and the eight added reactions. `hepg2` is the same release with the corrections only. `liver211` is release 2.1.1 with its corrections and the added reactions.
 - S is stored by columns (compressed sparse column, float64) in the frozen instance, and as two lists of edges in the graph: 26,964 entries for substrates and 27,015 for products. Another 37 entries define the totals.
 - 95.4 % of the coefficients are integers. The largest, 77,243, belongs to the lipase that breaks down chylomicrons (`MAR00001`). The widest row is H⁺ in the cytosol, with 2,618 reactions.
-- "Two-way" counts reactions whose limits in the release allow both directions. An exchange is a column with one single entry.
+- "Two-way" counts reactions whose limits allow both directions after the corrections (4.5). In the releases there are 5,535 (2.2.0) and 5,668 (2.1.1).
+- An exchange is a column with one single metabolite. 29 of the 1,654 exchanges also have an entry in the row of a total (4.4).
 
 ### 4.4 The eight added reactions
 
@@ -36,7 +37,9 @@ Three reactions stand for steps that the release lacks or splits over many lipid
 |---|---|---|---|
 | `LIV_PYGL` | glycogen + Pi → glucose 1-phosphate | 0 to 1,000 | glycogen phosphorylase on a generic glycogen |
 | `LIV_VTAG` | 3 ATP + H₂O + 3 plasma fatty acids + sn-glycerol 3-phosphate → 3 AMP + 3 H⁺ + Pi + 3 PPi + VLDL triacylglycerol | 0 to 1,000 | triacylglycerol for VLDL from the fatty acids of plasma |
-| `LIV_VSTORE` | ATP + H₂O (+ 1 unit of `LIV_VNET`) → AMP + H⁺ + PPi + VLDL triacylglycerol | 0 to 1,000 | the same from the fat stored in the liver, with one fatty acid taken off and put back |
+| `LIV_VSTORE` | ATP + H₂O → AMP + H⁺ + PPi + VLDL triacylglycerol, and −1 in the row of `LIV_VNET` | 0 to 1,000 | the same from the fat stored in the liver, with one fatty acid taken off and put back |
+
+All metabolites are in the cytosol, except the plasma fatty acids (`MAM02560e`, outside the cell) and the VLDL triacylglycerol (`MAM02959r`, endoplasmic reticulum). The coefficients are those of the equations.
 
 Five more columns are **totals**. A total T_k adds fluxes with coefficients c_kj. It gets a row of its own and a flux of its own, so that one limit can hold the sum:
 
@@ -57,13 +60,13 @@ Five more columns are **totals**. A total T_k adds fluxes with coefficients c_kj
 
 ### 4.5 Corrections of the release
 
-The release allows some conversions that no cell can do, such as making ATP from nothing. `config/human_gem_corrections.csv` closes them or makes them one-way, one row per reaction, each with its reason and source. It has 204 rows; 192 apply to release 2.2.0 and 200 to 2.1.1.
+The release allows some conversions that no cell can do, such as making ATP from nothing. `config/human_gem_corrections.csv` closes them or makes them one-way, each row with its reason and source. It has 204 rows for 202 reactions: 192 apply to release 2.2.0 and 200 to 2.1.1. `MAR04654` and `MAR08740` have one row for each release, because the releases write them differently.
 
 | Kind | In 2.2.0 | Where it comes from |
 |---|---|---|
-| test | 113 | found by the tests of 4.6 and confirmed in a database or article |
+| test | 113 | found by the tests of 4.6. For 58 of them the reason is supported by a database or an article. The other 55 are transports and copies for which the release names no gene: their only support is the release itself and our test |
 | authors | 61 | the authors of Human-GEM removed or changed it on their development branch after the release |
-| energy | 14 | the reaction energy published with the release fixes the direction, by rule (E:direction) |
+| energy | 14 | the energy of the reaction fixes the direction: 13 by rule (E:direction) with the energies published with the release, and `MAR08987`, the entry of pyrophosphate into the mitochondrion, by our own estimate |
 | judgement | 4 | our choice, not confirmed: three copies of the respiratory chain that run through vitamin E quinone, and one lumped copy of a pterin reaction |
 
 **Algorithm (A:corrections). Apply the corrections.**
@@ -71,7 +74,8 @@ The release allows some conversions that no cell can do, such as making ATP from
 ```text
 input   network (S, l, u) of one release; table of corrections
 for each row whose release list names this release:
-    j <- column of the reaction; stop if the equation in the row is not the one in the network
+    j <- column of the reaction
+    stop everything if the equation in the row is not the one in the network
     new_l <- the row's lower limit, or l_j if the cell is empty; the same for new_u
     stop if (new_l, new_u) = (l_j, u_j): a row that changes nothing is an error of the table
     record (id, kind, reason, source, l_j, u_j, new_l, new_u); l_j, u_j <- new_l, new_u
@@ -93,7 +97,7 @@ The largest and smallest values are reached at the ends of the ranges, term by t
 
 ### 4.6 Tests that the network must pass
 
-All three are linear programs, solved after scaling the matrix (E:scaling).
+All three are linear programs. The matrix is scaled first (E:scaling), except in the test of the functions, whose limits are on the balances themselves.
 
 **Impossible conversions.** Let d be a conversion that cannot happen by itself, for example d = (ADP −1, Pi −1, H⁺ −1, ATP +1, H₂O +1). With every exchange closed and only the signs of the limits kept,
 
@@ -103,11 +107,18 @@ v_j\ge 0\ \text{if}\ l_j\ge 0,\quad v_j\le 0\ \text{if}\ u_j\le 0
 \qquad\text{(E:impossible)}
 ```
 
-The answer is 1 if the network can do it and 0 if it cannot. Nine conversions are tested: NADH + NADP⁺ → NAD⁺ + NADPH in the cytosol, the mitochondria, the endoplasmic reticulum and the peroxisome; NADH → NAD⁺ + H⁺ without acceptor; acetate + H⁺ → acetaldehyde + ½ O₂; xylulose 5-phosphate + ADP → xylulose + ATP; tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH; and ADP + Pi → ATP.
+The answer is 1 if the network can do it and 0 if it cannot. Nine conversions are tested:
 
-**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed.
+- NADH + NADP⁺ → NAD⁺ + NADPH, in the cytosol, the mitochondria, the endoplasmic reticulum and the peroxisome (four tests);
+- NADH → NAD⁺ + H⁺, with nothing that takes the electrons;
+- acetate + H⁺ → acetaldehyde + ½ O₂, in the endoplasmic reticulum;
+- xylulose 5-phosphate + ADP + H⁺ → xylulose + ATP;
+- tetrahydrobiopterin + NAD⁺ → quinonoid dihydrobiopterin + NADH + H⁺;
+- ADP + Pi + H⁺ → ATP + H₂O. Without a compartment named, the place is the cytosol.
 
-**Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy measured ranges [l_j, u_j], j ∈ M, are allowed to give way at a cost:
+**Functions that must survive.** Human-GEM ships lists of tasks: what may enter, what must leave. Each is a feasibility problem in which the entries and exits are limits of the balances, −enter ≤ S v ≤ leave, with the exchanges closed. A task may also ask for least amounts (229 of the 265 do) or add a reaction of its own (18 do). The task passes when the program has a solution. A task marked "should fail" (16 of the 265) passes when it has none. In the rows "H⁺ free" of the table, H⁺ may enter and leave the space outside the cell in every task that should succeed.
+
+**Inborn errors.** Removing an enzyme should cost the liver the function that patients lose. The healthy ranges [l_j, u_j] of the table of limits that are still open after the enzyme is removed, j ∈ M, are allowed to give way at a cost. Without any enzyme removed they are 84: 31 measured and 53 judged by us.
 
 ```math
 \min\ \sum_{j\in M}(p_j+q_j)\quad\text{subject to}\quad S\,v=0,\quad
@@ -115,14 +126,14 @@ The answer is 1 if the network can do it and 0 if it cannot. Nine conversions ar
 \qquad\text{(E:inborn)}
 ```
 
-A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes its transports between cytosol and mitochondria.
+A function counts as lost when its p_j + q_j exceeds 10⁻⁶. Three errors also close steps that other genes keep open in the model but not in patients: G6PC1 closes `MAR04521`, CPT1A also removes CPT1B and CPT1C, and SLC25A20 closes the transports between cytosol and mitochondria whose rule names it.
 
 | Test | Network | Result | Of |
 |---|---|---|---|
 | Impossible conversions still possible | release 2.2.0 | {{ int(saved('acceptance')['count'].iloc[0]) }} | 9 |
 | | corrected | {{ int(saved('acceptance')['count'].iloc[1]) }} | 9 |
 | | corrected, with the liver reactions | {{ int(saved('acceptance')['count'].iloc[2]) }} | 9 |
-| Essential functions kept, H⁺ free outside the cell | corrected | {{ int(saved('acceptance')['count'].iloc[3]) }} | 57 |
+| Essential functions kept, H⁺ free | corrected | {{ int(saved('acceptance')['count'].iloc[3]) }} | 57 |
 | Functions of the full list kept, H⁺ free | corrected | {{ int(saved('acceptance')['count'].iloc[4]) }} | 265 |
 | The same, H⁺ closed | corrected | {{ int(saved('acceptance')['count'].iloc[5]) }} | 265 |
 | Inborn errors that lose a measured function | liver | {{ int((saved('inborn_errors')['loses'].astype(str) == 'True').sum()) }} | 17 |

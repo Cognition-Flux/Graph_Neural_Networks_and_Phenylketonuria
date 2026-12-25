@@ -2,7 +2,7 @@
 
 ### 2.1 Symbols
 
-Counting starts at 0, as in the files. Vectors are columns. Inequalities between vectors hold entry by entry.
+Counting starts at 0, as in the files. Vectors are columns. Inequalities between vectors hold entry by entry. The table gives the letters that keep their meaning in the whole text. Any other letter is defined where it appears and holds only in that section.
 
 | Symbol | Meaning | Size or range |
 |---|---|---|
@@ -15,7 +15,7 @@ Counting starts at 0, as in the files. Vectors are columns. Inequalities between
 | K, Z | reactions that can move; reactions proven to be always zero | \|K\| = 5,999; \|Z\| = 2,749 in the liver |
 | N, t₀, z | basis of the null space, a fixed solution and the d free fluxes: v_K = t₀ + N z | \|K\| × d, \|K\|, d |
 | G, g | groups of proportional fluxes; index of a group | G = 4,037 in the liver |
-| x | flux of a group, scaled | G |
+| x | flux of a group, measured by one of its members | G |
 | T | table of a basis: how the G − d dependent groups follow from the d free ones | (G − d) × d |
 | B | number of bases that a run mixes | 12 |
 | C | chains of a run | 64 |
@@ -23,10 +23,13 @@ Counting starts at 0, as in the files. Vectors are columns. Inequalities between
 | ζ | room of a polytope: how far its best point stays from the limits, as a share of their width | 0 to 1 |
 | J | reactions that can run in a loop with every exchange closed | 1,815 in the liver |
 | σ | standard deviation | – |
+| ς | sign of a flux that has a limit at zero: +1 or −1 | – |
 | R̂, ESS | convergence factor; effective sample size | see (E:rhat), (E:ess) |
 | k | virtual person | p00 … p19 |
 | ⌊·⌋ | rounding down | – |
 | Φ⁻¹ | quantile function of the standard normal law | – |
+
+Without the gene rules the liver is larger: d = 2,966, \|K\| = 6,431, \|Z\| = 2,751, G = 4,395 and \|J\| = 1,975. HepG2 has n = 12,677, m = 8,349, d = 3,798, G = 5,824 and \|J\| = 1,982.
 
 ### 2.2 Units and constants
 
@@ -59,7 +62,7 @@ All binary numbers are little-endian and stored row by row (C order), as safeten
 | bool | 1 | masks and marks | exact |
 | text | – | tables only, UTF-8 | – |
 
-The draws are rounded to float32 when they are saved. That is why S v computed from the files is about 4·10⁻⁷ instead of the 3·10⁻¹⁰ of the calculation.
+The draws are rounded to float32 when they are saved. That is why the largest entry of S v computed from the files is about 4·10⁻⁷, and 1.9·10⁻⁶ in the two runs with a cap, whose loops are large. In the calculation it was about 10⁻⁹.
 
 ### 2.4 Identifiers
 
@@ -94,6 +97,7 @@ A placeholder stands where there is no value. Each has one meaning:
 | Placeholder | Where | Means |
 |---|---|---|
 | NaN, with `<name>_mask` = false | any float attribute | unknown. The mask is true where the number is known. When all columns of a matrix are known together, the mask has one column |
+| NaN, without a mask | `atom_pos`, `atom_partial_charge`, `residue_xyz` of the models and `residue_xyz` of the measured structures, all in `structures.safetensors` | unknown: the atom has no coordinates or no partial charge |
 | code 0 | attributes that end in `_code` | unknown. The other codes are in [appendix F](#appendix-f-labels-of-codes-and-columns) |
 | −1 | `ragged/gpr/tree` | "no gene" in a row that is an operator, "no parent" in the root |
 | R, X, Y | formulas; columns 22 to 24 of `elements` | a group of atoms that the release does not specify, such as a fatty acid chain |

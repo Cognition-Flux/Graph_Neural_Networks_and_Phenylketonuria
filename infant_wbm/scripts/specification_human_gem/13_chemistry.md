@@ -10,36 +10,59 @@ Row k of `elements` counts the atoms of compound k in 25 columns:
 
 {{ elements() }}
 
-R, X and Y stand for groups that the release does not specify; 702 compounds have one (`is_generic`), and 7 have no formula at all. The mass is M_k = Σ_e A_ke · m_e, partial for a generic compound. `charge` is the net charge of the form that the model uses.
+R, X and Y stand for groups that the release does not specify; 702 compounds have one (`is_generic`, which is unknown for the 7 compounds without a formula). The mass is M_k = Σ_e A_ke · m_e, partial for a generic compound. `charge` is the net charge of the form that the model uses.
 
 {{ currency().count(',') + 1 }} compounds take part in very many reactions and link everything with everything. They are marked `is_currency`, a judgement: {{ currency() }}.
 
 ### 13.3 From SMILES to the protonation of the model
 
-A SMILES is a line of text that describes a molecule, such as `[NH3+][C@@H](Cc1ccccc1)C(=O)[O-]` for phenylalanine. The release gives one for {{ how_many('compound', 'structure_source', 'Human-GEM metSmiles') }} of the compounds, often in another state of protonation than its formula. The structure must have the atoms and the charge of the model, or the balances of the graph and its chemistry would disagree.
+A SMILES is a line of text that describes a molecule, such as `[NH3+][C@@H](Cc1ccccc1)C(=O)[O-]` for phenylalanine. The release gives one for {{ how_many('compound', 'structure_source', 'Human-GEM metSmiles') }} of the compounds. The structure must have the atoms and the charge of the model, or the balances of the graph and its chemistry would disagree. In 27 compounds the number of protons had to change for that. In 425 others a proton only moved from an acid to an amine, which is the real form in water and leaves formula and charge as they are.
 
 **Algorithm (A:protonate). Fit a structure to the model.**
 
 ```text
 input   SMILES; formula and charge of the model
-remove isotopes. No SMILES -> "missing"; unreadable -> "unparsable"
-a group R in the structure               -> "generic": keep it
-a group R only in the formula            -> "model formula generic": keep it
-same atoms, same charge                  -> "identical"
-     if an acid group of pKa <= 7 (sulfonic, phosphoric, carboxylic) and an amine, amidine or guanidine
-     are both neutral, move the proton from the first to the second: the real form in water
-different heavy atoms                    -> "different"
-hydrogens and charge differ unequally    -> "hydrogens"
-otherwise the difference is a number of protons, x:
-     x < 0: |x| times, take a proton from the strongest acid of the table of acids that is present
-     x > 0: x times, give a proton to the strongest base of the table of bases
-     among equal groups, the first in the canonical order of RDKit
-     -> "protons" if atoms and charge now agree, else "protons unresolved"
+no SMILES -> "missing";  unreadable -> "unparsable".  Isotopes are removed
+
+settle(molecule): at most 20 times, and never in a molecule with a metal:
+     if a sulfonic, phosphoric or carboxylic acid with a pKa <= 7 in the table of acids and
+     a guanidine, an amidine or an amine are both neutral:  take one proton, then give one proton
+take one proton:  from the first group of the table of acids that is present
+give one proton:  to the first group of the table of bases that is present
+     several places for the same group: the first in the canonical order of RDKit
+
+a group R in the structure                 -> "generic": settle, keep
+no formula in the model, or R or X in it   -> "model formula generic": keep as it is
+same atoms, same charge                    -> "identical": settle, keep
+atoms other than hydrogen differ           -> "different": keep as it is
+hydrogens and charge differ unequally      -> "hydrogens": keep as it is
+otherwise x = charge of the model - charge of the structure is a number of protons:
+     settle;  x < 0: take one proton |x| times;  x > 0: give one proton x times
+     atoms and charge now agree            -> "protons": settle, keep
+     else                                  -> "protons unresolved": keep as it was
 ```
 
-The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns). Two SMILES were corrected by hand.
+The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns). Their order decides, not the pKa. Two SMILES were corrected by hand.
 
-**Gaps.** For a compound without structure, a reaction may give it. If exactly one unknown acyl group is joined to coenzyme A, glycine, taurine, carnitine or cholesterol, in a reaction with at most 14 compounds, the structure is the known acid joined to the known carrier. This gave 37 structures. MetaNetX gave 9 more. All must have the formula of the model (class "filled").
+**Gaps.** A compound without a SMILES in the release can get its structure from the reactions around it:
+
+```text
+input   compound without SMILES, whose formula has no R, X or Y
+near    <- the other compounds of its reactions, in reactions of at most 14 compounds,
+           with a structure of class "identical" or "protons"
+for each of them:
+     acyls <- the compound itself if it is a carboxylic acid
+              the acid cut from it if it is a CoA thioester
+     for each carrier with fewer carbons than the compound without SMILES
+     (coenzyme A, glycine, taurine, L-carnitine, cholesterol):
+          join the acyl to the carrier (patterns of appendix G)
+          fit the product to the model with (A:protonate)
+          keep it if its class is "identical" or "protons"
+if all that was kept is one single molecule: that is the structure
+otherwise: the first SMILES of its MetaNetX entries, in alphabetical order, that fits in the same way
+```
+
+The reactions gave 37 structures and MetaNetX 9. Their class is "filled".
 
 | Class | Compounds | Structure equals the model |
 |---|---|---|
@@ -47,7 +70,7 @@ The tables of acids and bases are in [appendix G](#appendix-g-chemical-patterns)
 | filled | 46 | yes |
 | protons | 27 | yes |
 | generic | 403 | known part only |
-| model formula generic | 6 | – |
+| model formula generic | 6 | cannot be compared |
 | different | 1 | no |
 | missing | 738 | no structure |
 
@@ -65,6 +88,8 @@ Molecule k is a small graph of its own, with atoms in the rows of `atom_ptr` and
 | `bond_ends`, int32 | the two atoms, counted from 0 inside the molecule |
 | `bond_feat`, int8 | order (1, 2, 3, 4 aromatic, 5 dative); stereo (1 Z or cis, 2 E or trans, 0 none); conjugated; in a ring |
 
+"Aromatic" and bond order 4 follow the rules of the MMFF94 force field, because the atoms are written after it has been set up. RDKit's own rules differ in 169 of the 3,293 molecules relaxed with it. In tetrahydrobiopterin, for example, no atom is marked, while `aromatic_rings`, which follows RDKit, is 1. The partial charges are unknown in 51 structures that the force field does not cover. A single atom has its formal charge.
+
 ### 13.5 Shapes in space
 
 **Algorithm (A:conformer). One conformer per molecule.**
@@ -75,11 +100,13 @@ groups R are methyl groups while the molecule is folded, then they become z = 0 
 embed with ETKDGv3, seed 42 + number of the attempt, 40 tries in each of up to five ways:
      1 standard; 2 random start coordinates; 3 the same with a new seed;
      4 also ignore failures of smoothing and drop the torsion preferences; 5 the same with a new seed
-relax with the MMFF94s force field, dielectric constant 80, up to 10 × 500 steps; UFF if MMFF94s has no parameters
+relax with the MMFF94s force field, dielectric constant 80, up to 10 × 500 steps
+     UFF, without charges, if MMFF94s has no parameters for the molecule
+     not relaxed if UFF has none either
 check that the stereochemistry survived
 ```
 
-MMFF94s was used for 3,293 molecules and UFF for 33. Another 14 are only embedded, and 13 are single atoms. 5 structures have no conformer. In 20 molecules the relaxation did not finish (`converged`), and 2 lost some stereochemistry (`stereo_kept`). A conformer is one plausible shape in water, not a measured one, and not the shape inside an enzyme.
+MMFF94s was used for 3,293 molecules and UFF for 33. Another 14 are only embedded, and 13 are single atoms. 5 structures have no conformer. `converged` is 0 for 20: one relaxation did not finish, 14 were only embedded, and 5 have no conformer. Two molecules lost some stereochemistry (`stereo_kept`). A conformer is one plausible shape in water, not a measured one, and not the shape inside an enzyme.
 
 The dielectric constant weakens the attraction of charges as water does. Without it, molecules such as ATP fold onto themselves.
 

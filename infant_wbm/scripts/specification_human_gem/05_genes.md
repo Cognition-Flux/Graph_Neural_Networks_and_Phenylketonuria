@@ -70,7 +70,7 @@ l_j=u_j=0\ \text{ if }\ \neg\,\mathrm{holds}(\mathrm{rule}_j,P)
 - `MAR06916` (ATP synthase) and `MAR06914` (cytochrome c oxidase) are exempt, because their rules ask for forms of a subunit that the liver replaces by others.
 - In the healthy average liver the rule closes 421 reactions that were still open. The threshold of 1 nTPM is a common convention, assumption (H:expression).
 
-Messenger RNA says whether an enzyme may be there. It is not used to scale any flux.
+Messenger RNA says whether an enzyme may be there. It is not used to scale any flux, and no other tissue enters the limits.
 
 ### 5.5 The example
 

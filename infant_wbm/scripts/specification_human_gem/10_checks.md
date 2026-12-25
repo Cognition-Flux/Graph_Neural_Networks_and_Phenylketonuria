@@ -4,20 +4,23 @@ A run is saved as valid only if every check passes. Otherwise it leaves a file `
 
 ### 10.1 Have the chains forgotten their start?
 
-Let y be one flux: 64 chains of 160 draws. The checks follow Vehtari et al. 2021 (doi 10.1214/20-BA1221), with ranks in place of values, so that heavy tails do no harm. With r the average rank of a draw among all M = 10,240,
+Let y be one flux: 64 chains of 160 draws. The checks follow Vehtari et al. 2021 (doi 10.1214/20-BA1221), with ranks in place of values, so that heavy tails do no harm. With r the average rank of a draw among all Q = 10,240, from 1,
 
 ```math
-z=\Phi^{-1}\Bigl(\frac{r-3/8}{M+1/4}\Bigr)
+z=\Phi^{-1}\Bigl(\frac{r-3/8}{Q+1/4}\Bigr)
 \qquad\text{(E:rank)}
 ```
 
-Each chain is cut in two, which gives 128 half chains of h = 80 draws. Let κ number them, 1 … 𝒦, with means z̄_κ and total mean z̄:
+Each chain is cut in two, which gives 128 half chains of h = 80 draws. Let κ number them, 1 … 𝒦, with means z̄_κ and total mean z̄. The spread inside the half chains and the spread between them give R̂:
 
 ```math
-W=\frac{1}{\mathcal{K}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
-B=\frac{h}{\mathcal{K}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2,\quad
-\widehat{\mathrm{var}}=\frac{h-1}{h}W+\frac{B}{h},\quad
-\hat R=\sqrt{\widehat{\mathrm{var}}/W}
+W_{\mathrm{in}}=\frac{1}{\mathcal{K}(h-1)}\sum_{\kappa,s}(z_{\kappa s}-\bar z_\kappa)^2,\quad
+B_{\mathrm{btw}}=\frac{h}{\mathcal{K}-1}\sum_\kappa(\bar z_\kappa-\bar z)^2
+```
+
+```math
+\widehat{\mathrm{var}}=\frac{h-1}{h}W_{\mathrm{in}}+\frac{B_{\mathrm{btw}}}{h},\qquad
+\hat R=\sqrt{\widehat{\mathrm{var}}/W_{\mathrm{in}}}
 \qquad\text{(E:rhat)}
 ```
 
@@ -25,7 +28,7 @@ R̂ is 1 when all half chains agree. The larger of two values counts: that of y,
 
 ```math
 \gamma_t=\frac{1}{\mathcal{K}(h-1)}\sum_{\kappa}\sum_{s=0}^{h-t-1}\tilde z_{\kappa s}\,\tilde z_{\kappa,s+t},\qquad
-\varrho_0=1,\quad \varrho_t=1-\frac{W-\gamma_t}{\widehat{\mathrm{var}}}
+\varrho_0=1,\quad \varrho_t=1-\frac{W_{\mathrm{in}}-\gamma_t}{\widehat{\mathrm{var}}}
 ```
 
 ```math
@@ -47,7 +50,7 @@ Two more checks see what single fluxes hide:
 \qquad\text{(E:sums)}
 ```
 
-- **Starts.** The 32 chains that began at the centre and the 32 that began near corners must have the same means. For each group, z = (x̄₁ − x̄₂) / √(s₁²/32 + s₂²/32), with s² the variance of the 32 means of chains.
+- **Starts.** The 32 chains that began at the centre and the 32 that began near corners must have the same means. For each group, z = (x̄₁ − x̄₂) / √(s₁²/32 + s₂²/32), with s² the variance of the 32 means of chains. The table shows the root mean square and the largest |z| over the groups.
 
 ### 10.2 Is it the uniform law?
 
@@ -59,9 +62,9 @@ p=\frac{-t_{\mathrm{lo}}}{t_{\mathrm{hi}}-t_{\mathrm{lo}}}\in(0,1),\qquad
 \qquad\text{(E:place)}
 ```
 
-It is measured on the last 2,560 draws and 600 directions. Each direction is a sum of three vectors of two fresh bases (noise 1.5 in place of 0.7) with normal weights. The mean, the spread and their z values over chains must stay within the limits of the table.
+It is measured on the last 2,560 draws and 600 directions. Each direction is a sum of three vectors, taken at random from two fresh bases (noise 1.5 in place of 0.7). Their weights are normal numbers divided by the largest |D_g| / W_g of the vector, so that the three count alike. The random numbers come from `default_rng([seed, f, 77])`. The mean, the spread and their z values over chains must stay within the limits of the table.
 
-Two exact comparisons complete it: the walls that the kernel uses against the limits of every reaction, and the directions of every basis against the balances.
+Two direct comparisons complete it, both with a limit of 10⁻⁶ of the typical distance to the walls: the walls that the kernel uses against the limits of every reaction (`wall_error`), and the longest step along each direction of every basis against the balances (`step_error`).
 
 ### 10.3 Do the draws obey?
 
@@ -80,9 +83,9 @@ The two runs with a cap keep their loops, so the rows on loops cover the other {
 
 {{ checks_all() }}
 
-Four more conditions are yes or no, and all hold: no value that is not a finite number, no flux that a chain never moves, all 10,240 programs of (E:noloops) solved, and both proofs of [7.6](#76-the-proof). In the runs with a cap, the largest total is within one part in 10⁹ of the cap.
+Four more conditions are yes or no, and all hold: no value that is not a finite number, no flux that a chain never moves, all 10,240 programs of (E:noloops) solved, and both proofs of [7.6](#76-the-proof). In the runs with a cap no total goes above it by more than one part in 10⁹, which is the limit; the largest totals are 249.9999970 and 249.9999910.
 
-If only checks of convergence fail, the run goes on with twice the spacing, up to three times. If only the remade fluxes fail to converge, it starts again with a spacing of 60 and then 120. Neither happened.
+If a check of convergence of the uniform draws fails, the chains go on with twice the spacing, up to three times. If only the remade fluxes fail to converge, the run starts again with a spacing of 60 and then 120. Neither happened.
 
 ### 10.5 What the draws are good for
 

@@ -29,10 +29,13 @@ input   identifiers, sorted; block size b (100; 20 for Reactome)
 for each block of b identifiers:
     if the block and its record are on disk: skip it
     ask the source, with a generic agent name and compressed answers
-    answer          -> write it as it came, compressed; fsync; rename
-    404             -> record the identifier as absent
+    answer          -> write its entries as compact JSON, compressed; fsync; rename.
+                       A protein model is saved whole, as the mmCIF file of AlphaFold DB
+    404             -> the source has none: recorded as absent
     401, 403, 451   -> record the block as refused; do not try to get around it
-    record beside it: address, date, SHA-256, number asked, identifiers without answer
+    record beside it: address, date, SHA-256, number asked
+                      UniProt, AlphaFold DB, Reactome: also the identifiers without answer
+                      Rhea and MetaNetX: the missing ones show in the entries
 ```
 
 Many identifiers in the release have been replaced since. Each was compared with the current list of its source, and the table `identifier_status` keeps the answer:

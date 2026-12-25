@@ -140,7 +140,7 @@ Medians, with the range from the 5th to the 95th percentile, in µmol per gram o
 
 Read the last column first. Mild PKU has wide ranges instead of measured means, and uniform draws gather at one end of them, so its column shows what those ranges give and not a prediction for a patient.
 
-**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference 3e-08). Phenylalanine uptake is PAH plus the transamination plus 0.737 for protein. The two acids carry away what the transamination makes. Tyrosine breakdown falls by 1.13: 0.751 (66 %) because less tyrosine enters, and 0.383 (34 %) because PAH makes less. The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at 82 % of the healthy flux instead of 45 %.
+**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference 3e-08). Phenylalanine uptake is PAH plus the transamination plus 0.737 for protein. The two acids carry away almost all that the transamination makes (0.107 of 0.115 in the healthy liver). Tyrosine breakdown falls by 1.13: 0.751 (66 %) because less tyrosine enters, and 0.383 (34 %) because PAH makes less. The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at 82 % of the healthy flux instead of 45 %.
 
 In classic PKU the output of phenylpyruvate alone goes from 0.0174 to 0.843 (5th to 95th percentile), that of phenyllactate from 0.356 to 1.19, and BH4 recycling with NADH alone from 0.00359 to 0.0650. The bounds fix the sums and leave the shares open, so the tables give sums.
 
@@ -332,14 +332,14 @@ The bounds of a run (`lb_run`, `ub_run`) are all that tells one run from another
 
 PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 189 fluxes are left and 57 % of the answers are right for unseen people (50 % is chance), against 65 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
 
-**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
+**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error, in units of the variance in training, is below. Answering the mean of training gives 0.77 to 0.80.
 
 | Hidden | Least change that restores the balance | Network | Network, then balance | Network, edges shuffled | Edges shuffled, then balance |
 | --- | --- | --- | --- | --- | --- |
 | 50 % | 0.122 | 0.215 | 0.120 | 0.599 | 0.119 |
 | 90 % | 0.492 | 0.523 | 0.444 | 0.601 | 0.413 |
 
-The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 0.99 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). With shuffled edges the last figure is 0.84. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
+The values are means of 3 seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is 0.99 times that of the step alone with 50 % hidden, and 0.90 times with 90 % hidden (lower in 3 of 3 seeds). The true edges help the network when it works alone. After that step they add nothing: with shuffled edges the error is lower in 6 of 6 comparisons, and 0.84 times that of the step alone with 90 % hidden. A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.
 
 ## 10. Limits
 

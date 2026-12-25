@@ -22,4 +22,4 @@ Three words are used throughout. A **flux** is the rate of one reaction, in mmol
 
 **Two companions.** `reports/Sampling Human-GEM - healthy and PKU liver.md` discusses the results. `reports/Sampling Human-GEM - data dictionary of the graph.md` is the short card that travels with the graph.
 
-**One warning before any number.** The PKU liver was made from the healthy one by changing six limits that we chose from published values. What the graph shows about PKU follows from those six changes and from the balances of mass. It is a consistent picture, not a discovery and not patient data.
+**One warning before any number.** The PKU liver was made from the healthy one by changing the limits of six reactions, with values that we chose from published ones. What the graph shows about PKU follows from those changes and from the balances of mass. It is a consistent picture, not a discovery and not patient data.

@@ -1,12 +1,12 @@
 ## Appendix G. Chemical patterns
 
-Used by (A:protonate), in this order. The first atom of each pattern is the one that loses or gains the proton. pKa are approximate and set only the order.
+Used by (A:protonate) in the order of the tables: the first pattern that the molecule has decides. The first atom of a pattern loses or gains the proton. The pKa are approximate notes. They do not decide the order; they are used only to choose the acids that settle with an amine (SO3H, P-OH and COOH with a pKa of up to 7).
 
-**Acids, strongest first**
+**Acids, in the order in which they are tried**
 
 {{ patterns('ACIDS') }}
 
-**Bases, strongest first**
+**Bases, in the order in which they are tried**
 
 {{ patterns('BASES') }}
 
@@ -20,7 +20,7 @@ Used by (A:protonate), in this order. The first atom of each pattern is the one 
 
 ## Appendix H. The virtual people
 
-The scores s of (E:person), one per person and flux with a mean. The value of a person is μ + σ·s, with μ and σ of the table in [6.4](#64-the-23-measured-fluxes).
+The scores s of (E:person), one per person and flux with a mean. The value of a person is μ + σ·s, with μ and σ of the table in [6.4](#64-the-23-fluxes-with-a-mean).
 
 {{ scores_table() }}
 

@@ -124,7 +124,7 @@ class Numbers:
         rest = h["Phe uptake"] - h["Phe → Tyr"] - h["Phe → phenylpyruvate"]
         apart = max(float(np.abs(self.added(f"avg_{c}_s1", ("MAR03925", "MAR04523")) - self.added(f"avg_{c}_s1", ("MAR08539",))).max()) for c in ("healthy", "pku"))
         text = (f"**The routes of phenylalanine and tyrosine restate the inputs.** The balances leave them no choice. Every turn of PAH oxidises one BH4, so BH4 recycling equals PAH in every draw (largest difference {apart:.0e}). "
-                f"Phenylalanine uptake is PAH plus the transamination plus {num(rest)} for protein. The two acids carry away what the transamination makes. Tyrosine breakdown falls by {num(fall)}: "
+                f"Phenylalanine uptake is PAH plus the transamination plus {num(rest)} for protein. The two acids carry away almost all that the transamination makes ({num(h['Phenylpyruvate +'])} of {num(h['Phe → phenylpyruvate'])} in the healthy liver). Tyrosine breakdown falls by {num(fall)}: "
                 f"{num(uptake)} ({100 * uptake / fall:.0f} %) because less tyrosine enters, and {num(pah)} ({100 * pah / fall:.0f} %) because PAH makes less.")
         if "tyrpku_pku_s1" in self.done:
             text += (f" The lower tyrosine uptake in PKU is our judgement: the healthy uptake times the ratio of tyrosine in plasma. With the healthy uptake instead, tyrosine breakdown in PKU stays at "
@@ -476,11 +476,14 @@ class Numbers:
             row = lambda h: [f"{100 * h:.0f} %", *(f"{v:.3f}" for v in g.loc[(h, False)]), *(f"{v:.3f}" for v in g.loc[(h, True)].iloc[1:])]
             t = f[~f["shuffled_edges"]].assign(ratio=lambda x: x["network + balance"] / x["least squares"], better=lambda x: x["network + balance"] < x["least squares"])
             few, many = (t[t["hidden"] == h] for h in (t["hidden"].min(), t["hidden"].max()))
-            out.append("**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:\n\n" + table(
+            both = f.pivot(index=["hidden", "seed"], columns="shuffled_edges", values="network + balance")
+            beaten, pairs = int((both[True] < both[False]).sum()), len(both)
+            out.append(f"**A small graph network adds little to the algebra.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error, in units of the variance in training, is below. Answering the mean of training gives {f['training mean'].min():.2f} to {f['training mean'].max():.2f}.\n\n" + table(
                 ["Hidden", "Least change that restores the balance", "Network", "Network, then balance", "Network, edges shuffled", "Edges shuffled, then balance"], [row(h) for h in sorted(f["hidden"].unique())])
                 + f"\n\nThe values are means of {f['seed'].nunique()} seeds, after a minute of training each. Alone, the network does worse than one step of linear algebra. Followed by that step, its error is "
                 f"{few['ratio'].mean():.2f} times that of the step alone with {100 * few['hidden'].iloc[0]:.0f} % hidden, and {many['ratio'].mean():.2f} times with {100 * many['hidden'].iloc[0]:.0f} % hidden (lower in {many['better'].sum()} of {len(many)} seeds). "
-                f"With shuffled edges the last figure is {(g.loc[(many['hidden'].iloc[0], True), 'network + balance'] / g.loc[(many['hidden'].iloc[0], True), 'least squares']):.2f}. "
+                f"The true edges help the network when it works alone. After that step they add nothing: with shuffled edges the error is lower in {beaten} of {pairs} comparisons, "
+                f"and {(g.loc[(many['hidden'].iloc[0], True), 'network + balance'] / g.loc[(many['hidden'].iloc[0], True), 'least squares']):.2f} times that of the step alone with {100 * many['hidden'].iloc[0]:.0f} % hidden. "
                 "A model that learns from this graph should be compared with that step, and with shuffled edges, not only with the mean.")
         return "\n\n".join(out)
 

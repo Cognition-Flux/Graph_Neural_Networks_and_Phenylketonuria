@@ -29,12 +29,13 @@ Folder `results/human_gem_sampling/{{ V }}/runs/<run_id>/`:
 | File | Contents |
 |---|---|
 | `fluxes.safetensors` | `v` float32 [10,240 × fluxes that ever move], loops removed; `rxn` int32, the column of S of each column of `v`; `v_uniform`, `rxn_uniform`: the same for the uniform draws of J. Row 64 s + c is draw s of chain c |
-| `summary.parquet` | one row per reaction, 12,685: id, mean, sd, q05, q25, q50, q75, q95, ess, rhat, moves, in_loop |
+| `summary.parquet` | one row per reaction of the network (12,685; HepG2 12,677; release 2.1.1 12,756): id, mean, sd, q05, q25, q50, q75, q95, ess, rhat, moves, in_loop |
 | `DONE.json` | parameters, hashes of code, instance and files, all checks, attempts, threads, seconds, time |
+| `attempts.json` | how often the unit was started with these parameters, and the errors |
 
 Example, `avg_healthy_s1`: `v` is 10,240 × 4,792 and `v_uniform` 10,240 × 1,815, in 270,649,780 bytes.
 
-The summary uses all 10,240 draws. The deviation divides by M, not by M − 1. Quantiles interpolate linearly between ordered draws.
+The summary uses all 10,240 draws. The deviation divides by Q, not by Q − 1. Quantiles interpolate linearly between ordered draws. `ess` and `rhat` are empty for fluxes that never move, and for the remade fluxes of loops that fewer than 1 % of the draws use.
 
 ### 11.3 Files of an instance
 
@@ -48,7 +49,7 @@ Folder `results/human_gem_sampling/instances/{{ V }}/`. An instance is written o
 | `networks/<network>/corrections.parquet` | every corrected limit, before and after, with reason and source |
 | `bounds.safetensors` | `<case>.lb` and `<case>.ub`, float64, for 77 cases |
 | `cases.parquet`, `inputs.parquet` | one row per case; one row per case and measured flux |
-| `INSTANCE.json` | version, commit and SHA-256 of every file above |
+| `INSTANCE.json` | version, commit and SHA-256 of every file above. The SHA-256 of the instance is that of this list of files and hashes, written as JSON with sorted keys |
 
 ### 11.4 From the release to a number in the graph
 

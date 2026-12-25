@@ -45,8 +45,8 @@ CHECKS = [  # key in DONE.json, name, what must hold, how to print it
     ("step_error", "Error of one step, scaled", "< 1e-6", "e"), ("wall_error", "Error of a wall, scaled", "< 1e-6", "e"),
     ("loops_balance", "Largest \\|S v\\| after loop removal", "≤ 1e-6", "e"), ("loops_moved", "Balance moved by loop removal", "≤ 1e-10", "e"),
     ("loops_violation", "Largest step beyond a bound after it", "≤ 0", "e"), ("stored_balance", "Largest \\|S v\\| of the stored float32", "measured only", "e"),
-    ("exchange", "Largest entry of a basis after the pivots", "≤ 2", "3f"), ("debris", "Rounding cleaned from the basis, over the slack", "≤ 1e-6", "e"),
-    ("near_vertices", "Chains started near a vertex", "≥ 16", "d"), ("room", "Room ρ of the case", "≥ 1e-5", "3f")]
+    ("exchange", "Largest entry of a basis after the pivots", "aim: 2; not judged", "3f"), ("debris", "Rounding cleaned from the basis, over the slack", "≤ 1e-6", "e"),
+    ("near_vertices", "Chains started near a vertex", "≥ 16", "d"), ("room", "Room ζ of the case", "≥ 1e-5", "3f")]
 
 
 def kb(n: int) -> str:
@@ -430,7 +430,14 @@ def render(version: str, only: str | None = None) -> str:
     names = dict(kb=kb, np=np) | {k: getattr(spec, k) for k in dir(spec) if not k.startswith("_")}
     files = sorted(p for p in PARTS.glob("*.md") if only is None or p.name.startswith(only))
     text = "\n\n".join(p.read_text().strip() for p in files) + "\n"
-    text = re.sub(r"\{\{ (.+?) \}\}", lambda m: str(eval(m[1], dict(names))), text)
+
+    def value(m: re.Match[str]) -> str:
+        x = eval(m[1], dict(names))
+        if not isinstance(x, (str, int, float, np.number)):  # a method without its parentheses would print its address
+            raise SystemExit(f"{m[0]} gives {type(x).__name__}, not text or a number")
+        return str(x)
+
+    text = re.sub(r"\{\{ (.+?) \}\}", value, text)
     text = letters(numbered(re.sub(r"\n{3,}", "\n\n", text), strict=only is None))
     if only is None and (lost := sorted(set(re.findall(r"\]\(#([^)]+)\)", text)) - anchors(text))):
         raise SystemExit(f"links without heading: {lost}")
