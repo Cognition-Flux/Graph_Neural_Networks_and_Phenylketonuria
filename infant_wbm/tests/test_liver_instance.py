@@ -395,8 +395,9 @@ def test_v2_healthy_and_pku_differ_only_by_pku():
 @pytest.mark.data
 def test_v2_shares_the_values_of_the_average_person():
     value = campaign_io.load_inputs("v2").pivot(index="reaction", columns="case", values="value")
-    assert (value["gem211_healthy"] == value["avg_healthy"]).all() and (value["wide_pku"].dropna() == value["avg_pku"].dropna()).all()
-    shared = value.drop(index=list(PKU & set(value.index)))
+    assert value["gem211_healthy"].equals(value["avg_healthy"]) and value["avg_healthy"].notna().sum() == 23
+    assert value["wide_pku"].equals(value["avg_pku"])
+    shared = value[value["avg_pku"].notna()].drop(index=list(PKU), errors="ignore")
     average = ["avg_healthy", "avg_mild", "avg_pku", "altpku_pku", "tyrpku_pku", "wide_healthy", "budget_pku"]
     assert (shared[average].nunique(axis=1) == 1).all()
 
