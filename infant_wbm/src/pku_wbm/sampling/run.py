@@ -87,4 +87,17 @@ def _without_loops(case, problem, draws: int, seed: int, threads: int, cap) -> d
 
 
 def _under_a_cap(case, problem, draws: int, seed: int, threads: int, cap) -> dict[str, Any]:
-    raise NotImplementedError
+    from . import diagnostics as dg
+    from .budget import flux_weights, sample_capped
+    from .loops import loop_reactions
+
+    exchange = case.network.reactions["exchange"].to_numpy()
+    J = loop_reactions(case.S, case.lb, case.ub, exchange)
+    r = sample_capped(problem, flux_weights(case.S, exchange, case.network.rows), float(cap), draws=draws, chains=CHAINS, seed=seed,
+                      threads=threads)
+    kept, rxn = _stored(r.v)
+    checks = dict(r.checks, draws=draws, loop_reactions=len(J), stored_balance=_stored_balance(case.S, kept, rxn), reactions=len(rxn),
+                  history=r.history)
+    return dict(v=kept, rxn=rxn, v_uniform=np.zeros((draws, 0), np.float32), rxn_uniform=np.zeros(0, np.int32), checks=checks, failed=r.failed,
+                summary=dg.summary(case.ids, r.v, _by_reaction(problem, r.basis, r.ess), _by_reaction(problem, r.basis, r.rhat),
+                                   np.isin(np.arange(case.S.shape[1]), J)))

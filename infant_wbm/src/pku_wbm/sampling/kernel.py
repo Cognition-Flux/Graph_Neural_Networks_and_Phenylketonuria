@@ -67,18 +67,21 @@ def library() -> Path:
 def compiled() -> Kernel:
     lib = ctypes.CDLL(str(library()))
     lib.kernel_version.restype = ctypes.c_int64
-    if lib.kernel_version() != 1:
+    if lib.kernel_version() != 2:
         raise RuntimeError("the compiled kernel does not answer")
     p, i = ctypes.c_void_p, ctypes.c_int64
-    lib.sweeps.argtypes, lib.sweeps.restype = [p, p, i, i, p, p, p, p, p, p], None
-    lib.sweeps_capped.argtypes, lib.sweeps_capped.restype = [p, p, i, i, p, p, p, p, p, p, p, ctypes.c_double, i], None
+    lib.sweeps.argtypes, lib.sweeps.restype = [p, p, i, i, p, p, p, p, p, p, p], None
+    lib.sweeps_capped.argtypes, lib.sweeps_capped.restype = [p, p, i, i, p, p, p, p, p, p, p, p, ctypes.c_double, i], None
     at = lambda a: a.ctypes.data
 
     def sweeps(x, seq, d, ptr, mid, idx, val, lu, st):
-        lib.sweeps(at(x), at(seq), len(seq), d, at(ptr), at(mid), at(idx), at(val), at(lu), at(st))
+        order = np.empty(d, dtype=np.int64)
+        lib.sweeps(at(x), at(seq), len(seq), d, at(ptr), at(mid), at(idx), at(val), at(lu), at(st), at(order))
 
     def sweeps_capped(x, seq, d, ptr, mid, idx, val, lu, st, weight, cap):
-        lib.sweeps_capped(at(x), at(seq), len(seq), d, at(ptr), at(mid), at(idx), at(val), at(lu), at(st), at(weight), cap, len(weight))
+        order = np.empty(d, dtype=np.int64)
+        lib.sweeps_capped(at(x), at(seq), len(seq), d, at(ptr), at(mid), at(idx), at(val), at(lu), at(st), at(order), at(weight), cap,
+                          len(weight))
 
     return Kernel("c++", sweeps, sweeps_capped)
 
@@ -103,11 +106,20 @@ def _uniform(st, k):
     return np.float64((z * np.uint64(2685821657736338717)) >> np.uint64(11)) * (1.0 / 9007199254740992.0)
 
 
+@nb.njit(nogil=True)
+def _shuffle(order, st):
+    for i in range(len(order) - 1, 0, -1):
+        j = min(int(_uniform(st, 8) * (i + 1)), i)
+        order[i], order[j] = order[j], order[i]
+
+
 @nb.njit(nogil=True, error_model="numpy", cache=True)
 def _sweeps(x, seq, d, ptr, mid, idx, val, lu, st):
     hi, lo, t = np.empty(8), np.empty(8), np.empty(8)
+    order = np.arange(d)
     for q in range(len(seq)):
-        for j in range(seq[q] * d, (seq[q] + 1) * d):
+        _shuffle(order, st)
+        for j in seq[q] * d + order:
             hi[:] = 1e300
             lo[:] = -1e300
             for p in range(ptr[j], ptr[j + 1]):
@@ -129,7 +141,7 @@ def _sweeps(x, seq, d, ptr, mid, idx, val, lu, st):
 
 
 @nb.njit(nogil=True, error_model="numpy", cache=True)
-def _end(x, k, a0, a1, idx, val, weight, t, room):
+def chord_end(x, k, a0, a1, idx, val, weight, t, room):
     "Newton steps from the end t of the chord of chain k towards the point where the total has grown by `room`."
     for _ in range(200):
         f = slope = size = 0.0
@@ -153,8 +165,10 @@ def _sweeps_capped(x, seq, d, ptr, mid, idx, val, lu, st, weight, cap):
     for i in range(len(weight)):
         for k in range(8):
             total[k] += weight[i] * abs(x[i, k])
+    order = np.arange(d)
     for q in range(len(seq)):
-        for j in range(seq[q] * d, (seq[q] + 1) * d):
+        _shuffle(order, st)
+        for j in seq[q] * d + order:
             a0, a1 = ptr[j], ptr[j + 1]
             for k in range(8):
                 hi, lo = 1e300, -1e300
@@ -168,8 +182,8 @@ def _sweeps_capped(x, seq, d, ptr, mid, idx, val, lu, st, weight, cap):
                     lo = b if b > lo else lo
                 r = _uniform(st, k)
                 room = cap - total[k] if cap - total[k] > 0 else 0.0
-                hi = _end(x, k, a0, a1, idx, val, weight, hi, room)
-                lo = _end(x, k, a0, a1, idx, val, weight, lo, room)
+                hi = chord_end(x, k, a0, a1, idx, val, weight, hi, room)
+                lo = chord_end(x, k, a0, a1, idx, val, weight, lo, room)
                 t = lo + (hi - lo) * r if hi > lo else 0.0
                 f = 0.0
                 for p in range(a0, a1):

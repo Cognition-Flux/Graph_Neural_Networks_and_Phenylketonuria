@@ -1,14 +1,17 @@
 // Coordinate hit-and-run on {S v = 0, l <= v <= u}, eight chains side by side (AVX2 and FMA).
 //
 // A direction moves a few groups of proportional fluxes. For each one the kernel finds the chord of every chain and jumps to a
-// uniform point of it. Directions come in `bases` of d vectors; a sweep goes through one basis.
+// uniform point of it. Directions come in `bases` of d vectors; a sweep goes through one basis, in a new random order.
+// The order matters: with a fixed one the slack that a move leaves is taken by the next flux in the list, as on a conveyor belt, and
+// sums over long stretches of the list mix hundreds of times slower than any single flux.
 //
 //   x     groups x 8, the state; updated in place
 //   seq   the basis of every sweep
 //   ptr   first entry of every direction (bases * d + 1); mid: its first negative entry; positive entries come first
 //   idx   group of every entry; val: its coefficient
 //   lu    groups x 2: lower and upper limit
-//   st    eight states of the random numbers (xorshift64*), one per chain
+//   st    states of the random numbers (xorshift64*): one per chain, and a ninth for the order
+//   order room for d positions; what it holds does not matter
 //
 // Compiled by kernel.py with -ffp-contract=off, so that the Numba version gives the same bits.
 #include <immintrin.h>
@@ -22,12 +25,25 @@ static inline double uniform(uint64_t &z) {
     return static_cast<double>((z * 2685821657736338717ULL) >> 11) * (1.0 / 9007199254740992.0);
 }
 
-extern "C" int64_t kernel_version() { return 1; }
+static inline void shuffle(int64_t *order, int64_t d, uint64_t &z) {
+    for (int64_t i = d - 1; i > 0; i--) {
+        int64_t j = static_cast<int64_t>(uniform(z) * static_cast<double>(i + 1));
+        if (j > i) j = i;
+        const int64_t t = order[i];
+        order[i] = order[j];
+        order[j] = t;
+    }
+}
+
+extern "C" int64_t kernel_version() { return 2; }
 
 extern "C" void sweeps(double *x, const int64_t *seq, int64_t nseq, int64_t d, const int64_t *ptr, const int64_t *mid,
-                       const uint32_t *idx, const double *val, const double *lu, uint64_t *st) {
-    for (int64_t q = 0; q < nseq; q++)
-        for (int64_t j = seq[q] * d; j < (seq[q] + 1) * d; j++) {
+                       const uint32_t *idx, const double *val, const double *lu, uint64_t *st, int64_t *order) {
+    for (int64_t i = 0; i < d; i++) order[i] = i;
+    for (int64_t q = 0; q < nseq; q++) {
+        shuffle(order, d, st[8]);
+        for (int64_t o = 0; o < d; o++) {
+            const int64_t j = seq[q] * d + order[o];
             const int64_t a0 = ptr[j], am = mid[j], a1 = ptr[j + 1];
             __m256d hi0 = _mm256_set1_pd(1e300), hi1 = hi0, lo0 = _mm256_set1_pd(-1e300), lo1 = lo0;
             for (int64_t p = a0; p < a1; p++) {
@@ -55,19 +71,23 @@ extern "C" void sweeps(double *x, const int64_t *seq, int64_t nseq, int64_t d, c
                 _mm256_storeu_pd(y + 4, _mm256_fmadd_pd(t1, w, _mm256_loadu_pd(y + 4)));
             }
         }
+    }
 }
 
 // The same with a cap on the weighted total flux: sum weight |x| <= cap. Along a direction the total is convex and piecewise
 // linear, so Newton steps from outside fall monotonically on the end of the chord; no sorting of breakpoints.
 extern "C" void sweeps_capped(double *x, const int64_t *seq, int64_t nseq, int64_t d, const int64_t *ptr, const int64_t *mid,
-                              const uint32_t *idx, const double *val, const double *lu, uint64_t *st, const double *weight,
-                              double cap, int64_t n) {
+                              const uint32_t *idx, const double *val, const double *lu, uint64_t *st, int64_t *order,
+                              const double *weight, double cap, int64_t n) {
     alignas(32) double total[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     for (int64_t i = 0; i < n; i++)
         for (int k = 0; k < 8; k++) total[k] += weight[i] * std::fabs(x[8 * i + k]);
     const __m256d sign = _mm256_set1_pd(-0.0), zero = _mm256_setzero_pd();
-    for (int64_t q = 0; q < nseq; q++)
-        for (int64_t j = seq[q] * d; j < (seq[q] + 1) * d; j++) {
+    for (int64_t i = 0; i < d; i++) order[i] = i;
+    for (int64_t q = 0; q < nseq; q++) {
+        shuffle(order, d, st[8]);
+        for (int64_t o = 0; o < d; o++) {
+            const int64_t j = seq[q] * d + order[o];
             const int64_t a0 = ptr[j], am = mid[j], a1 = ptr[j + 1];
             __m256d hi[2], lo[2];
             hi[0] = hi[1] = _mm256_set1_pd(1e300);
@@ -130,4 +150,5 @@ extern "C" void sweeps_capped(double *x, const int64_t *seq, int64_t nseq, int64
             }
             for (int k = 0; k < 8; k++) total[k] += change[k];
         }
+    }
 }

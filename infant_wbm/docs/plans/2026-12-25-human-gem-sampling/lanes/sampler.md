@@ -51,13 +51,26 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
       too near, a contradictory case
 - [x] S5 `billiard.py` (`contrast`). Liver, 360 draws: healthy, 12 paths each, rms of z at most 1.010 and largest 4.3 (82 s); PKU,
       4 paths, 1.012 and 3.8 (32 s with 2 threads). No path rejected. Draws pulled 10 % to the middle are seen
-- [ ] S7 `budget.py`: uniform draws with a cap on the total flux (`sampleb` and `Budget` of `lab.py`). `run_unit` uses it when the
-      parameters carry `total_flux_cap`; it replaces the loop removal of the two `budget_*` runs. Do it before S6
+- [x] S7 `budget.py` (`sample_capped`; `run_unit` uses it when the parameters carry `total_flux_cap`). **`src/pku_wbm/sampling/` is
+      final: do not edit it while the campaign runs.** A disguised body of 400 dimensions with known moments under the cap agrees; same
+      bytes with 1 and 2 threads, with and without a cap (PKU, 4,096 draws). `run_unit`, 10,240 draws, one thread, all checks green:
+
+      | Case (from the code of `v1`) | Dimension | Slowest flux, effective draws | Largest R-hat | Sums: draws, R-hat | Time |
+      |---|---|---|---|---|---|
+      | `budget_pku` (least total 11.5, cap 250) | 2,722 | 7,024 | 1.0049 | 10,049; 1.0021 | 115 s |
+      | `hepg2_healthy` | 3,798 | 8,051 | 1.0031 | 10,175; 1.0020 | 142 s |
+      | `hepg2_pku` | 3,798 | 8,442 | 1.0036 | 10,358; 1.0017 | 165 s |
+      | `wide_healthy` | 2,722 | 7,345 | 1.0038 | 9,929; 1.0015 | 153 s |
+      | `gem211_healthy` | 2,754 | 8,480 | 1.0038 | 9,944; 1.0020 | 83 s |
+      | `nogenes_pku` | 2,966 | 8,025 | 1.0033 | 9,817; 1.0022 | 133 s |
+
+      All 76 cases of `v1` (as its code was at 18:20 UTC): dimension proved and equal to the one of `cases.parquet`, and in a short chain
+      no failure of walls, balance, bounds, step or cap. Convergence was not judged there: those chains were too short for it
 - [ ] S6 `tests/test_sampling.py` complete
 
 ## Next step
 
-S7: `budget.py` (`run._under_a_cap` calls it), then S6.
+S6: the comparison with hopsy on E. coli core and iJO1366. It only touches `tests/test_sampling.py`.
 
 ## Decisions
 
@@ -78,9 +91,24 @@ S7: `budget.py` (`run._under_a_cap` calls it), then S6.
 - The metadata of `fluxes.safetensors` is one JSON text under `run`: with several entries safetensors writes them in no fixed order.
 - If only the remade fluxes have not converged, `run_unit` samples again with twice the spacing, at most twice.
 - The billiard uses 4 paths per draw instead of 12: the correlation between start and end is already 0.03.
+- Every sweep takes the directions of a basis in a new random order (kernel version 2). With the fixed order of the prototype the slack
+  that a move leaves is taken by the next flux of the list, and sums over many fluxes mix far more slowly than any flux alone: the
+  test with known moments under a cap found the mean of x^2 5 % too high while R-hat (1.003) and effective draws (8,682) of every flux
+  passed. In the PKU liver without a cap the same sums had R-hat 1.015 and 3,376 effective draws; now 1.001 and over 10,000.
+- New check `collective`: R-hat and effective draws of 13 sums over all free fluxes (long waves along their list, sum of squares), with
+  the same thresholds as the single fluxes. Nothing else would have seen the problem above.
+- `walls` measures a wall in units of the slack or, if it is farther, of its distance to the centre. In slacks alone the last digit of a
+  wall at 143 over a flux of 4e-9 counted as 7.7e-6 (`hepg2_healthy`).
+- Cap on the total flux: weight 1 for every reaction, 0 for exchanges and for the added totals (`LIV_AA`, `LIV_KB`, ...: columns whose rows
+  are all of kind `total`), which only count others again. Spacing 30, burn-in 2,000 and 12 bases as without a cap; the prototype
+  needed 40 and 48 bases. The chord test knows the cap. New check `cap`: no draw above it.
+- With a cap no loop is removed: `v` holds the draws, `v_uniform` is empty (draws x 0) and `in_loop` still marks the loop reactions.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
 
 - For the graph lane and the report: `v` is stored in single precision, and that alone gives a balance of 4e-7 in the liver (limit
-  1e-6). It is written in the checks as `stored_balance` and not judged. A cell with larger fluxes (HepG2) may pass 1e-6 there.
+  1e-6). It is written in the checks as `stored_balance` and not judged. Measured: 4e-7 to 7.1e-7 in the other
+  cases, HepG2 included, but 1.9e-6 and 2.0e-6 under the cap (`budget_healthy`, `budget_pku`), where internal fluxes reach 35. In double
+  precision their balance is 1e-12. If those two runs enter the graph, the limit of 1e-6 from the edges (tasks 5.1) needs an exception or a
+  limit relative to the turnover.

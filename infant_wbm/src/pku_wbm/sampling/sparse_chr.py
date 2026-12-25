@@ -4,6 +4,7 @@ Every chain moves one free flux at a time, with the dependent fluxes that follow
 are free decides how fast the chains mix. Short pilot runs measure the typical slack of every group of fluxes; from it come
 `bases` sets of free fluxes, by exchanges that end when no coefficient, in units of slack, exceeds 2 (the rule of Schork and
 Gondzio 2020). They are then frozen: a mixture of fixed kernels, chosen without looking at the state, keeps the uniform law exactly.
+Every sweep takes the vectors of a basis in a new random order (see _sweeps.cpp for what a fixed order does).
 The scheme adapts Hazelton 2015 (doi 10.1214/15-AOAS805) and Hazelton et al. 2021 (doi 10.1093/biomet/asaa083) to real-valued fluxes
 with two bounds.
 
@@ -151,7 +152,7 @@ def run_chains(basis: Basis, directions: Directions, starts: np.ndarray, draws: 
         rng = np.random.default_rng(seeds[a])
         at = slice(a * LANES, (a + 1) * LANES)
         x = np.ascontiguousarray(starts[at].T).copy()
-        state = rng.integers(1, 2**63, LANES).astype(np.uint64)
+        state = rng.integers(1, 2**63, LANES + 1).astype(np.uint64)      # one more for the order of the sweeps
 
         def walk(sweeps):
             seq = rng.integers(0, D.count, sweeps)
@@ -169,7 +170,7 @@ def run_chains(basis: Basis, directions: Directions, starts: np.ndarray, draws: 
 
     if kernel.name == "numba":  # compile in this thread, on a sweep that is thrown away
         tiny = np.ascontiguousarray(starts[:LANES].T).copy()
-        state, none = np.ones(LANES, dtype=np.uint64), np.zeros(0, dtype=np.int64)
+        state, none = np.ones(LANES + 1, dtype=np.uint64), np.zeros(0, dtype=np.int64)
         kernel.sweeps(tiny, none, D.dimension, D.ptr, D.mid, D.idx, D.val, lu, state)
         if cap is not None:
             kernel.sweeps_capped(tiny, none, D.dimension, D.ptr, D.mid, D.idx, D.val, lu, state, cap[0], cap[1])
@@ -178,9 +179,11 @@ def run_chains(basis: Basis, directions: Directions, starts: np.ndarray, draws: 
     return out
 
 
-def _typical_slack(basis: Basis, x: np.ndarray) -> np.ndarray:
+def _typical_slack(basis: Basis, x: np.ndarray, capped: bool = False) -> np.ndarray:
     x = x.reshape(-1, basis.groups)[-4000:]
     slack = np.median(np.maximum(np.minimum(x - basis.lower, basis.upper - x), 0), 0)
+    if capped:                  # the cap stops most fluxes long before their walls
+        slack = np.minimum(slack, x.std(0))
     return np.maximum(slack, 1e-3 * np.maximum(x.std(0), 1e-12))
 
 
@@ -220,12 +223,13 @@ def to_fluxes(problem: Problem, basis: Basis, x: np.ndarray) -> np.ndarray:
 
 
 def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2000, thin: int = 30, bases: int = 12, seed: int = 1,
-           threads: int = 3, *, longer: int = 3) -> Sample:
+           threads: int = 3, *, longer: int = 3, cap=None) -> Sample:
     """Uniform draws of the body: result.v (reactions x draws, float64), result.checks (dict), result.failed (names of failed checks).
 
     Half of the chains start at the centre and half next to vertices, and both halves must agree. When only convergence checks
     fail, the chains go on from where they are with twice the spacing, at most `longer` times. The seed is mixed with a
-    fingerprint of the bounds: with the seed alone, healthy and PKU draws of the same number would be correlated."""
+    fingerprint of the bounds: with the seed alone, healthy and PKU draws of the same number would be correlated. cap: a
+    budget.Cap, for draws under a limit of the total flux."""
     if chains % (2 * LANES) or draws % chains or draws // chains < 8:
         raise ValueError(f"chains must be a multiple of {2 * LANES}, and draws a multiple of chains with at least 8 draws each")
     nb.set_num_threads(min(threads, nb.config.NUMBA_NUM_THREADS))
@@ -245,16 +249,21 @@ def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2
     vertices = problem.random_vertices(chains // 2, rng, threads)
     lap("vertices")
 
+    on_groups = (lambda basis: None) if cap is None else cap.on_groups
+    slack = lambda basis, x: _typical_slack(basis, x, cap is not None)
+
     def pilot(basis, count):
         "Two short runs: with the plain basis, then with four bases made from its slacks."
-        x = run_chains(basis, _directions(basis, [_first_tableau(basis)]), np.tile(basis.group_centre, (count, 1)), 30, 10, 0, entropy(), threads)
-        some, _ = _new_bases(basis, _typical_slack(basis, x[10:]), 4, 0.7, rng, threads)
-        return run_chains(basis, some, x[-1], 40, 10, 0, entropy(), threads)[10:]
+        under = on_groups(basis)
+        x = run_chains(basis, _directions(basis, [_first_tableau(basis)]), np.tile(basis.group_centre, (count, 1)), 30, 10, 0, entropy(),
+                       threads, under)
+        some, _ = _new_bases(basis, slack(basis, x[10:]), 4, 0.7, rng, threads)
+        return run_chains(basis, some, x[-1], 40, 10, 0, entropy(), threads, under)[10:]
 
-    basis = problem.recentred(0.9 * np.clip(vertices.mean(0), inner.lower, inner.upper) + 0.1 * inner.v)
+    basis = problem.recentred(0.9 * np.clip(vertices.mean(0), inner.lower, inner.upper) + 0.1 * inner.v if cap is None else cap.start)
     average = pilot(basis, 16).reshape(-1, basis.groups).mean(0)
     basis = problem.recentred(basis.t0 + basis.N @ average[basis.free_group])
-    width = _typical_slack(basis, pilot(basis, chains))
+    width = slack(basis, pilot(basis, chains))
     directions, largest = _new_bases(basis, width, bases, 0.7, rng, threads)
     if not (np.isfinite(width).all() and (width > 0).all() and (basis.lower < basis.upper).all()):
         raise Refused("a group of fluxes has an empty interval, or a slack that is not a number")
@@ -263,7 +272,8 @@ def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2
     lap("pilots and bases")
 
     starts = np.tile(basis.group_centre, (chains, 1))
-    near = _next_to(basis, vertices[:, basis.representative])
+    near = _next_to(basis, vertices[:, basis.representative], cap)
+    under = on_groups(basis)
     if len(near):               # the last half; fewer vertices than chains are used in turn
         starts[chains // 2:] = near[np.arange(chains // 2) % len(near)]
     test_directions = _test_directions(basis, width, seed, key, threads)
@@ -273,19 +283,24 @@ def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2
     for attempt in range(longer + 1):
         spacing = thin * 2**attempt
         x = run_chains(basis, directions, starts if x is None else x[-1].copy(), draws // chains, spacing, burn if x is None else 0,
-                       entropy(), threads)
+                       entropy(), threads, under)
         lap("chains")
         v = to_fluxes(problem, basis, x)
         ess, rhat = dg.ess_rhat(x)
         rms, top = dg.start_agreement(x, chains // 2)
+        together_ess, together_rhat = dg.ess_rhat(dg.collective(x[:, :, basis.free_group]))
         last = x[-max(1, 2560 // chains):]
         checks = dict(dimension=basis.dimension, groups=basis.groups, constant=int((~basis.moves).sum()), always_zero=len(inner.held),
                       room=inner.room, debris=basis.debris[1], pulled=basis.pulled, exchange=largest, step_error=step,
                       wall_error=dg.wall_error(basis, inner.lb, inner.ub, width), spacing=spacing,
                       finite=bool(np.isfinite(v).all()), ess_min=float(ess.min()), ess_median=float(np.median(ess)),
-                      rhat_max=float(rhat.max()), stopped=dg.stopped(x), start_rms=rms, start_max=top,
-                      near_vertices=len(near), chord=dg.chord_positions(last, basis.lower, basis.upper, test_directions),
+                      rhat_max=float(rhat.max()), stopped=dg.stopped(x),
+                      collective_ess_min=float(together_ess.min()), collective_rhat_max=float(together_rhat.max()), start_rms=rms, start_max=top,
+                      near_vertices=len(near), chord=dg.chord_positions(last, basis.lower, basis.upper, test_directions, under),
                       largest=float(np.abs(v).max()), **dg.feasibility(problem.S, inner.lb, inner.ub, v))
+        if cap is not None:
+            total = np.concatenate([cap.weight @ np.abs(v[:, a:a + 1000]) for a in range(0, draws, 1000)])
+            checks.update(total_limit=cap.limit, total_least=cap.least, total_mean=float(total.mean()), total_max=float(total.max()))
         failed = dg.judge(checks)
         history.append(dict(spacing=spacing, failed=failed))
         lap("diagnostics")
@@ -294,14 +309,15 @@ def sample(problem: Problem, draws: int = 10240, chains: int = 64, burn: int = 2
     return Sample(v, x, basis, checks, failed, ess, rhat, history, {k: round(t, 2) for k, t in seconds.items()})
 
 
-def _next_to(basis: Basis, points: np.ndarray) -> np.ndarray:
-    "Vertices (points x groups) pulled a little towards the centre, on the balance and strictly inside; those that fail are left out."
+def _next_to(basis: Basis, points: np.ndarray, cap=None) -> np.ndarray:
+    """Vertices (points x groups) pulled a little towards the centre (under a cap, until they are below it), on the balance and
+    strictly inside; those that fail are left out."""
     near = []
     for p in points:
         for pull in (0.001, 0.003, 0.01, 0.03, 0.1, 0.3):
             y = _on_balance(basis, (basis.group_centre + (1 - pull) * (p - basis.group_centre))[:, None])[:, 0]
             if ((y > basis.lower) & (y < basis.upper)).all():
-                near.append(y)
+                near.append(y if cap is None else cap.pull_under(basis, y))
                 break
     return np.array(near)
 

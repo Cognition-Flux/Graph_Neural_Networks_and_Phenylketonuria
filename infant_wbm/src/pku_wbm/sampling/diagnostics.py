@@ -14,11 +14,13 @@ import pandas as pd
 import scipy.sparse as sp
 from scipy.stats import norm
 
+from .kernel import chord_end
+
 RHAT_MAX, ESS_MIN = 1.01, 400
 BALANCE_MAX = 1e-6
 START_RMS, START_MAX = 1.25, 6.0
 CHORD_MEAN, CHORD_SPREAD, CHORD_Z = 0.003, 0.015, 1.3
-CONVERGENCE = {"ess", "rhat", "stopped", "starts", "chord"}     # checks that a longer run can repair
+CONVERGENCE = {"ess", "rhat", "stopped", "collective", "starts", "chord"}     # checks that a longer run can repair
 
 
 # ---------------------------------------------------------------- convergence
@@ -100,6 +102,16 @@ def stopped(x: np.ndarray) -> int:
     return int((~(np.ptp(x, axis=0) > 0)).any(0).sum())
 
 
+def collective(x: np.ndarray, waves: int = 6) -> np.ndarray:
+    """Sums over all free fluxes, which can mix far more slowly than each flux alone: long waves along their list, and the sum of
+    squares. x: draws per chain, chains, fluxes; the result has 2 waves + 1 columns."""
+    d = x.shape[2]
+    spread = x.std((0, 1))
+    y = (x - x.mean((0, 1))) / np.where(spread > 0, spread, 1)
+    angle = 2 * np.pi * np.arange(1, waves + 1)[:, None] * np.arange(d) / d
+    return np.concatenate([y @ np.concatenate([np.cos(angle), np.sin(angle)]).T, (y**2).sum(2, keepdims=True)], 2)
+
+
 def start_agreement(x: np.ndarray, near_vertices: int) -> tuple[float, float]:
     "Means of the chains that started next to vertices (the last ones) against the others: rms and largest z."
     a, b = (part.mean(0) for part in (x[:, :-near_vertices], x[:, -near_vertices:]))
@@ -129,13 +141,44 @@ def _positions(X, l, u, ptr, idx, val):
     return out
 
 
-def chord_positions(x: np.ndarray, lower: np.ndarray, upper: np.ndarray, directions: sp.csc_matrix) -> dict[str, float]:
+@nb.njit(parallel=True, error_model="numpy", cache=True)
+def _positions_capped(X, l, u, ptr, idx, val, weight, limit):
+    "As _positions, under a cap on sum weight |x|; X: groups x draws."
+    m, n = len(ptr) - 1, X.shape[1]
+    out = np.empty((m, n))
+    total = np.zeros(n)
+    for i in range(X.shape[0]):
+        for s in range(n):
+            total[s] += weight[i] * abs(X[i, s])
+    for q in nb.prange(m):
+        a0, a1 = ptr[q], ptr[q + 1]
+        for s in range(n):
+            hi, lo = 1e300, -1e300
+            for p in range(a0, a1):
+                a = (u[idx[p]] - X[idx[p], s]) / val[p]
+                b = (l[idx[p]] - X[idx[p], s]) / val[p]
+                if val[p] < 0:
+                    a, b = b, a
+                hi = min(hi, a)
+                lo = max(lo, b)
+            room = max(limit - total[s], 0.0)
+            hi = chord_end(X, s, a0, a1, idx, val, weight, hi, room)
+            lo = chord_end(X, s, a0, a1, idx, val, weight, lo, room)
+            out[q, s] = -lo / (hi - lo) if hi > lo else np.nan
+    return out
+
+
+def chord_positions(x: np.ndarray, lower: np.ndarray, upper: np.ndarray, directions: sp.csc_matrix, cap=None) -> dict[str, float]:
     """Along any fixed direction, the position of a uniform draw inside its chord is uniform on (0, 1). x: draws per chain, chains,
     groups. It finds a wrong kernel; single walls are the task of `wall_error`, and missing convergence that of R-hat and of the
-    comparison of starts. z values take the chains as independent."""
+    comparison of starts. z values take the chains as independent. cap: weights of the groups and limit of their total."""
     C = x.shape[1]
     W = sp.csc_matrix(directions)
-    p = _positions(np.ascontiguousarray(x.reshape(-1, x.shape[2])), lower, upper, W.indptr.astype(np.int64), W.indices.astype(np.int64), W.data)
+    flat, sparse = x.reshape(-1, x.shape[2]), (W.indptr.astype(np.int64), W.indices.astype(np.int64), W.data)
+    if cap is None:
+        p = _positions(np.ascontiguousarray(flat), lower, upper, *sparse)
+    else:
+        p = _positions_capped(np.ascontiguousarray(flat.T), lower, upper, *sparse, *cap)
     dead = int(np.isnan(p).any(1).sum())
     if dead == len(p):
         return dict(mean=np.nan, spread=np.nan, z_mean=np.inf, z_spread=np.inf, dead=dead)
@@ -150,18 +193,23 @@ def chord_positions(x: np.ndarray, lower: np.ndarray, upper: np.ndarray, directi
 
 
 def wall_error(basis, lb: np.ndarray, ub: np.ndarray, width: np.ndarray) -> float:
-    """Largest distance between the walls that the kernel uses and those of the reactions, in units of the typical slack of the
-    group. The chord test cannot see a single wall that is slightly off; this comparison sees each one."""
+    """Largest distance between the walls that the kernel uses and those of the reactions, in units of the typical slack of the group
+    or, for a wall farther than that, of its distance to the centre: the last digit of a wall 1e10 slacks away is no error. The chord
+    test cannot see a single wall that is slightly off; this comparison sees each one."""
     j = np.flatnonzero(basis.group_of >= 0)
     q, a, b = basis.group_of[j], basis.group_scale[j], basis.group_shift[j]
     one, two = (lb[j] - b) / a, (ub[j] - b) / a
     lower, upper = np.full(basis.groups, -np.inf), np.full(basis.groups, np.inf)
     np.maximum.at(lower, q, np.minimum(one, two))
     np.minimum.at(upper, q, np.maximum(one, two))
-    off = [np.where(np.isfinite(mine) | np.isfinite(true), np.abs(np.subtract(mine, true, where=np.isfinite(mine) & np.isfinite(true),
-                                                                             out=np.full(len(mine), np.inf))), 0) / width
-           for mine, true in ((basis.lower, lower), (basis.upper, upper))]
-    return float(max(x.max() for x in off))
+    worst = 0.0
+    for mine, true in ((basis.lower, lower), (basis.upper, upper)):
+        finite = np.isfinite(true)
+        if not np.array_equal(finite, np.isfinite(mine)):
+            return float("inf")
+        unit = np.maximum(width[finite], np.abs(true[finite] - basis.group_centre[finite]))
+        worst = max(worst, float(np.max(np.abs(mine[finite] - true[finite]) / unit, initial=0.0)))
+    return worst
 
 
 # ---------------------------------------------------------------- feasibility
@@ -191,6 +239,7 @@ def judge(m: Mapping[str, Any]) -> list[str]:
         ess=m["ess_min"] >= ESS_MIN,
         rhat=m["rhat_max"] < RHAT_MAX,
         stopped=m["stopped"] == 0,
+        collective=not large or (m["collective_ess_min"] >= ESS_MIN and m["collective_rhat_max"] < RHAT_MAX),
         balance=m["relative"] < 1e-6 and m["balance"] <= BALANCE_MAX,
         bounds=m["violation"] <= 0,
         step=m["step_error"] < 1e-6,
@@ -199,6 +248,8 @@ def judge(m: Mapping[str, Any]) -> list[str]:
         chord=not large or (abs(chord["mean"] - 0.5) < CHORD_MEAN and abs(chord["spread"] - 1) < CHORD_SPREAD
                             and chord["z_mean"] < CHORD_Z and chord["z_spread"] < CHORD_Z and chord["dead"] == 0),
     )
+    if "total_limit" in m:
+        tests["cap"] = m["total_max"] <= m["total_limit"] * (1 + 1e-9)
     return [name for name, good in tests.items() if not good]
 
 

@@ -286,7 +286,7 @@ def test_kernel_handles_more_than_65536_groups():
     width = 1 + np.arange(n) / n
     ptr = np.arange(n + 1, dtype=np.int64)
     x = np.full((n, 8), 0.25)
-    state = np.random.default_rng(0).integers(1, 2**63, 8).astype(np.uint64)
+    state = np.random.default_rng(0).integers(1, 2**63, 9).astype(np.uint64)
     mean = np.zeros(n)
     for _ in range(200):
         kernel.get_kernel().sweeps(x, np.zeros(10, dtype=np.int64), n, ptr, ptr[1:].copy(), np.arange(n, dtype=np.uint32), np.ones(n),
@@ -408,13 +408,30 @@ def test_a_wall_moved_by_a_thousandth_is_seen():
     b = r.basis
     width = sc._typical_slack(b, r.x)
     assert r.failed == [] and dg.wall_error(b, p.inner.lb, p.inner.ub, width) < 1e-9
+    q = int(np.argmin(width))
     for walls in (b.lower, b.upper):
-        q = int(np.argmin(width))
-        walls[q] += 1e-3 * width[q]
+        right = walls[q]
+        unit = max(width[q], abs(right - b.group_centre[q]))
+        walls[q] = right + 1e-3 * unit
         error = dg.wall_error(b, p.inner.lb, p.inner.ub, width)
         assert error == pytest.approx(1e-3, rel=1e-6)
         assert dg.judge({**r.checks, "wall_error": error}) == ["walls"]
-        walls[q] -= 1e-3 * width[q]
+        walls[q] = np.inf
+        assert dg.wall_error(b, p.inner.lb, p.inner.ub, width) == np.inf
+        walls[q] = right
+
+
+def test_the_last_digit_of_a_far_wall_is_no_error():
+    "A flux of 1e-9 below a wall at 143: one unit in the last digit of the wall was 7.7e-6 slacks (HepG2)."
+    from types import SimpleNamespace
+    from pku_wbm.sampling import diagnostics as dg
+
+    top, width = 1000 / 7, np.array([4e-9])
+    b = SimpleNamespace(group_of=np.zeros(1, int), group_scale=np.ones(1), group_shift=np.zeros(1), groups=1, group_centre=np.array([5e-9]),
+                        lower=np.zeros(1), upper=np.array([np.nextafter(top, 200)]))
+    assert dg.wall_error(b, np.zeros(1), np.array([top]), width) < 1e-15
+    b.lower[0] = 4e-12                      # the near wall is still measured in slacks
+    assert dg.wall_error(b, np.zeros(1), np.array([top]), width) == pytest.approx(4e-12 / 5e-9)
 
 
 @pytest.mark.parametrize("sabotage, seen", [("still", {"stopped", "rhat", "ess"}), ("nan", {"finite", "rhat"}), ("outside", {"bounds"}),
@@ -526,3 +543,76 @@ def test_billiard_agrees_on_the_liver():
     q = billiard.contrast(p, sc.sample(p, threads=THREADS), threads=THREADS)
     assert q["rejected"] == 0 and q["start_outside"] < 0 and abs(q["correlation"]) < 0.1
     assert max(q["rms_z"]) < 1.06 and q["max_z"] < 6
+
+
+# ---------------------------------------------------------------- S7: a cap on the total flux
+
+def diamond(n, limit, rng):
+    """n fluxes, half of them reversible, each leaving through an exchange that does not count: sum w |x| <= limit is the only wall in
+    reach. Then w |x| follows the flat Dirichlet law: means limit / (n + 1), mean squares 2 limit^2 / (n + 1) / (n + 2)."""
+    S = rows_to_matrix([{i: 1, n + i: -1} for i in range(n)], 2 * n)
+    top = np.full(2 * n, 100 * limit)
+    return S, np.where(np.arange(2 * n) % n < n // 2, 0.0, -top), top, np.r_[decimals(10 ** rng.uniform(-1, 1, n)), np.zeros(n)]
+
+
+def test_known_moments_under_a_cap():
+    from pku_wbm.sampling import budget
+
+    n, limit = 400, 7.0
+    S, l, u, w = diamond(n, limit, np.random.default_rng(4))
+    B, lb, ub, at, unit = disguise(S, l, u, np.random.default_rng(5))
+    weight = np.zeros(B.shape[1])
+    weight[at] = w * unit
+    p = pt.prepare(B, lb, ub)
+    r = budget.sample_capped(p, weight, limit, threads=THREADS)
+    assert p.dimension == n and r.failed == [] and r.checks["total_least"] < 1e-6 and r.checks["total_max"] <= limit * (1 + 1e-9)
+    x = (r.v[at] * unit[:, None] * w[:, None])[:n]
+    for values, expected in ((np.abs(x), limit / (n + 1)), (x**2, 2 * limit**2 / (n + 1) / (n + 2)), (x[n // 2:], 0.0)):
+        by_chain = values.reshape(len(values), -1, 64).mean(1)
+        z = (by_chain.mean(1) - expected) / (by_chain.std(1, ddof=1) / 8)
+        assert 0.85 < np.sqrt(np.mean(z**2)) < 1.15
+
+
+def test_the_two_capped_kernels_agree(monkeypatch):
+    from pku_wbm.sampling import budget, kernel, sparse_chr as sc
+
+    S, lb, ub, ids = cobra_body("textbook.xml.gz")
+    p = pt.prepare(S, lb, ub, ids)
+    weight = (np.diff(S.indptr) > 1).astype(float)
+    run = lambda threads: budget.sample_capped(p, weight, 400.0, draws=1024, burn=100, thin=5, longer=0, threads=threads)
+    a = run(1)
+    assert np.array_equal(a.v, run(3).v) and a.checks["total_least"] < a.checks["total_max"] <= 400 * (1 + 1e-9)
+    if kernel.get_kernel().name == "c++":
+        monkeypatch.setattr(sc, "get_kernel", kernel.fallback)
+        np.testing.assert_allclose(run(1).v[:, :64], a.v[:, :64], rtol=1e-6, atol=1e-6)
+
+
+def test_a_cap_below_the_least_total_is_refused():
+    from pku_wbm.sampling import budget
+
+    p = pt.prepare(rows_to_matrix(ONE, 3), [0, 0, 1], [5, 5, 5])        # at least 1 through v0 + v1, and 1 through v2
+    with pytest.raises(pt.Refused, match="least total"):
+        budget.sample_capped(p, np.ones(3), 1.9)
+
+
+@pytest.mark.data
+@pytest.mark.slow
+def test_run_unit_under_a_cap(tmp_path):
+    from pku_wbm import campaign_io as cio
+    from pku_wbm.sampling.run import run_unit
+
+    liver_case("avg_healthy")
+    out = run_unit(dict(instance="proto", case="avg_healthy", seed=1, draws=10240, total_flux_cap=250.0), tmp_path, threads=THREADS)
+    c = out["checks"]
+    assert c["failed"] == [] and c["dimension"] == 2758 and c["total_least"] < c["total_mean"] < c["total_max"] <= 250 * (1 + 1e-9)
+    run = cio.read_run(tmp_path)
+    assert run["v"].shape[0] == 10240 and run["v_uniform"].shape == (10240, 0) and np.abs(run["v"]).max() < 125
+
+
+def test_sums_over_many_fluxes_mix_as_fast_as_single_ones():
+    "With a fixed order of the directions the slack travels along the list: R-hat was 1.06 here for the long waves, 1.004 for each flux."
+    from pku_wbm.sampling import sparse_chr as sc
+
+    S, l, u, *_ = simplex(1000)
+    c = sc.sample(pt.prepare(S, l, u), threads=THREADS, longer=0).checks
+    assert c["collective_rhat_max"] < 1.005 and c["collective_ess_min"] > 8000
