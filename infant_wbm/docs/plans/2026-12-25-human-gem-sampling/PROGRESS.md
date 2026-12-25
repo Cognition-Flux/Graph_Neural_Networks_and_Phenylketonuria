@@ -62,5 +62,5 @@ repository.
 | average | 9 | 0 | 0 | 0 | 0 |
 | people | 40 | 0 | 0 | 0 | 0 |
 | hepg2 | 2 | 0 | 0 | 0 | 0 |
-| sensitivity | 2 | 4 | 0 | 2 | 0 |
-| prediction | 0 | 0 | 0 | 21 | 2 |
+| sensitivity | 8 | 0 | 0 | 0 | 0 |
+| prediction | 4 | 4 | 0 | 13 | 2 |
