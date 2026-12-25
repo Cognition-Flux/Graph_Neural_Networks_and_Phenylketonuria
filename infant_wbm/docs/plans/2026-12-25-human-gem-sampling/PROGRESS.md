@@ -75,5 +75,5 @@ the figures, the report, and closing the `hg-*` work spaces.
 | average | 9 | 0 | 0 | 0 | 0 |
 | people | 40 | 0 | 0 | 0 | 0 |
 | hepg2 | 2 | 0 | 0 | 0 | 0 |
-| sensitivity | 2 | 4 | 0 | 0 | 3 |
-| prediction | 0 | 0 | 0 | 0 | 23 |
+| sensitivity | 9 | 0 | 0 | 0 | 0 |
+| prediction | 4 | 4 | 0 | 0 | 15 |

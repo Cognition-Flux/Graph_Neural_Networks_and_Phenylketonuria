@@ -52,21 +52,21 @@ hepg2_healthy_s1,hepg2,v2,hepg2_healthy,1,10240,done,1,3798,8050.837369708015,1.
 hepg2_pku_s1,hepg2,v2,hepg2_pku,1,10240,done,1,3798,8441.731168774824,1.0035900839766596,6.688201034123729e-10,,180.2,f06b4b4b36c2,cd65cb11f126,ef2ca8a746f380f996089e64fa58c52f9cfcdb54df56fa8dc12b7e28b34f8446
 budget_healthy_s1,sensitivity,v2,budget_healthy,1,10240,done,1,2722,6951.313524265402,1.004110278258909,1.1021186133858274e-13,,131.1,f06b4b4b36c2,cd65cb11f126,fd9ada665da648e3352cade375889cef9463d0ddca16a8d5e4a8fc63ab3ba968
 budget_pku_s1,sensitivity,v2,budget_pku,1,10240,done,1,2722,6746.185087674972,1.0042749567720228,1.0304391286779706e-13,,139.4,f06b4b4b36c2,cd65cb11f126,4416a0fd5ac1b29406b27b59da1c681a0a29b48364dbdbadd0d32ad07c3d291c
-nogenes_healthy_s1,sensitivity,v2,nogenes_healthy,1,10240,running,1,,,,,,,,,
-nogenes_pku_s1,sensitivity,v2,nogenes_pku,1,10240,running,1,,,,,,,,,
-wide_healthy_s1,sensitivity,v2,wide_healthy,1,10240,running,1,,,,,,,,,
-wide_pku_s1,sensitivity,v2,wide_pku,1,10240,running,1,,,,,,,,,
-altpku_pku_s1,sensitivity,v2,altpku_pku,1,10240,to do,0,,,,,,,,,
-tyrpku_pku_s1,sensitivity,v2,tyrpku_pku,1,10240,to do,0,,,,,,,,,
-gem211_healthy_s1,sensitivity,v2,gem211_healthy,1,10240,to do,0,,,,,,,,,
-loo_LIV_AA_s1,prediction,v2,loo_LIV_AA,1,10240,to do,0,,,,,,,,,
-loo_LIV_GNG_s1,prediction,v2,loo_LIV_GNG,1,10240,to do,0,,,,,,,,,
-loo_LIV_KB_s1,prediction,v2,loo_LIV_KB,1,10240,to do,0,,,,,,,,,
-loo_MAR04104_s1,prediction,v2,loo_MAR04104,1,10240,to do,0,,,,,,,,,
-loo_MAR04110_s1,prediction,v2,loo_MAR04110,1,10240,to do,0,,,,,,,,,
-loo_MAR04117_s1,prediction,v2,loo_MAR04117,1,10240,to do,0,,,,,,,,,
-loo_MAR04140_s1,prediction,v2,loo_MAR04140,1,10240,to do,0,,,,,,,,,
-loo_MAR04143_s1,prediction,v2,loo_MAR04143,1,10240,to do,0,,,,,,,,,
+nogenes_healthy_s1,sensitivity,v2,nogenes_healthy,1,10240,done,1,2966,8565.02656367638,1.003619791179425,3.7534946201525643e-10,,145.2,f06b4b4b36c2,509a6daaf378,0951510244d9cad8e038da8acc49475c831256871d33b9b201d5491d17e8fedc
+nogenes_pku_s1,sensitivity,v2,nogenes_pku,1,10240,done,1,2966,7801.745633363101,1.0034087337997581,3.4577851693029515e-10,,151.6,f06b4b4b36c2,509a6daaf378,3199b6a5fa41f6186a26a8c8ce93ef2b3a78ffaf627d802f401f32fb2c01deba
+wide_healthy_s1,sensitivity,v2,wide_healthy,1,10240,done,1,2722,7478.427844569994,1.004531157900829,3.140883109153947e-10,,158.0,f06b4b4b36c2,509a6daaf378,b0beac5bda2e63247ad22c61c913499f7463bcdd8037216b4eaa05e4fb149467
+wide_pku_s1,sensitivity,v2,wide_pku,1,10240,done,1,2722,8239.445964692066,1.003223212725744,3.085460775764659e-10,,149.8,f06b4b4b36c2,509a6daaf378,253ab906df2d4f1f738aecc23b0ccc4a8aacd930998505aa64b7c55f1cec7159
+altpku_pku_s1,sensitivity,v2,altpku_pku,1,10240,done,1,2722,8841.531484813879,1.0045713848509485,2.6147972675971687e-10,,114.3,f06b4b4b36c2,509a6daaf378,be83c3cdd20d198fe18fd767997838c7e4352343b117297e5734ff768dcbe451
+tyrpku_pku_s1,sensitivity,v2,tyrpku_pku,1,10240,done,1,2722,7996.219428968997,1.0039810323612124,2.7341684472048655e-10,,144.2,f06b4b4b36c2,509a6daaf378,30d6330eda763660d24e544af528729dbea29f573925a274d7dff1c6e3c700b0
+gem211_healthy_s1,sensitivity,v2,gem211_healthy,1,10240,done,1,2754,7765.834635303551,1.0039528286061066,2.6432189770275727e-10,,107.4,f06b4b4b36c2,509a6daaf378,d1f32c52330db39956dd6b653539d14746ffee01641cc7442196626f9972663e
+loo_LIV_AA_s1,prediction,v2,loo_LIV_AA,1,10240,done,1,2722,8926.304113074082,1.0039371759911913,4.711182555183768e-10,,114.1,f06b4b4b36c2,509a6daaf378,10c74c758b650d3c4eefbd20e716cd3777fa366c6087642d5bafb7508945f9a5
+loo_LIV_GNG_s1,prediction,v2,loo_LIV_GNG,1,10240,done,1,2722,8031.784461419657,1.0032377513813828,3.254854163969867e-10,,122.4,f06b4b4b36c2,509a6daaf378,226dec3db8a99d54addd64b5967cd7db3c472a9a3475c73c7eaead0593269670
+loo_LIV_KB_s1,prediction,v2,loo_LIV_KB,1,10240,done,1,2722,7823.616203768475,1.0032594946603064,2.958131517516449e-10,,117.8,f06b4b4b36c2,509a6daaf378,151ca63992b365ba7881a41e65bc5f5ff5e27240ff25f7a406ee66f84c75d0d0
+loo_MAR04104_s1,prediction,v2,loo_MAR04104,1,10240,done,1,2722,8957.267259390466,1.003486271956818,3.1116087484406307e-10,,108.6,f06b4b4b36c2,509a6daaf378,978a4acd33458178efe2e7a26cd8c159bb6efe520ad109176afd36dc6a2f8b83
+loo_MAR04110_s1,prediction,v2,loo_MAR04110,1,10240,running,1,,,,,,,,,
+loo_MAR04117_s1,prediction,v2,loo_MAR04117,1,10240,running,1,,,,,,,,,
+loo_MAR04140_s1,prediction,v2,loo_MAR04140,1,10240,running,1,,,,,,,,,
+loo_MAR04143_s1,prediction,v2,loo_MAR04143,1,10240,running,1,,,,,,,,,
 loo_MAR04145_s1,prediction,v2,loo_MAR04145,1,10240,to do,0,,,,,,,,,
 loo_MAR06725_s1,prediction,v2,loo_MAR06725,1,10240,to do,0,,,,,,,,,
 loo_MAR08539_s1,prediction,v2,loo_MAR08539,1,10240,to do,0,,,,,,,,,
