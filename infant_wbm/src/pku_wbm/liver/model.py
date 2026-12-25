@@ -67,6 +67,16 @@ def metabolite_index(network: Network) -> dict[tuple[str, str], int]:
     return {key: i for i, key in enumerate(zip(network.rows["name"], network.rows["compartment"]))}
 
 
+def exchange_column(network: Network, name: str) -> int:
+    """Column of the exchange of an extracellular metabolite."""
+    S, row = network.S, metabolite_index(network)[name, "e"]
+    columns = np.flatnonzero(network.reactions["exchange"])
+    found = columns[S.indices[S.indptr[columns]] == row]
+    if len(found) != 1:
+        raise ValueError(f"{name}[e] has {len(found)} exchange reactions")
+    return int(found[0])
+
+
 # ---------------------------------------------------------------- corrections
 
 def read_corrections(stage: str = "v1") -> pd.DataFrame:
@@ -103,13 +113,41 @@ def corrected(model: Network, stage: str = "v1") -> Network:
                    corrections=pd.DataFrame(log, columns=list(CORRECTION_COLUMNS)))
 
 
+def energy_directions(network: Network) -> dict[str, tuple[int, float, float]]:
+    """Reversible reactions of 2.2.0 that its own energies make one-way: id -> (direction, energy, its sd), kJ/mol.
+
+    The sign must hold for every reactant between 1 uM and 10 mM (H2O and H+ apart), with two sd of margin and an sd of
+    10 at most; reactions on the release's list of unreliable estimates are never touched. This is how the rows of kind
+    "energy" of the corrections table were chosen.
+    """
+    folder = raw_dir() / "Human-GEM-2.2.0" / "data" / "thermodynamics"
+    table = pd.read_csv(folder / "reactionDeltaG.tsv", sep="\t").rename(columns=lambda c: c.replace("_kJ_per_mol", ""))
+    unreliable = set(pd.read_csv(folder / "reversibilityExceptions.tsv", sep="\t")["reaction"])
+    table = table[(table["type"] == "single") & (table["sd"] <= 10) & ~table["reaction"].isin(unreliable)
+                  & table["reaction"].isin(network.index)]
+    lb, ub, names = network.reactions["lb"].to_numpy(), network.reactions["ub"].to_numpy(), network.rows["name"].to_numpy()
+    ends, S, found = 2.579 * np.log([1e-3, 10.0]), network.S, {}  # RT ln(mM), 37 C
+    for row in table.itertuples():
+        j = network.index[row.reaction]
+        if not lb[j] < 0 < ub[j]:
+            continue
+        a, b = S.indptr[j], S.indptr[j + 1]
+        x = S.data[a:b][~np.isin(names[S.indices[a:b]], ("H2O", "H+"))]
+        shift = np.outer(x, ends)
+        if row.dGm + shift.max(axis=1).sum() + 2 * row.sd < 0:
+            found[row.reaction] = (1, row.dGm, row.sd)
+        elif row.dGm + shift.min(axis=1).sum() - 2 * row.sd > 0:
+            found[row.reaction] = (-1, row.dGm, row.sd)
+    return found
+
+
 # ---------------------------------------------------------------- the liver
 
 def liver(model: Network, stage: str = "v1") -> Network:
     """campaign_io.Network with LIV_PYGL, LIV_VTAG and the four totals, named liver22 or liver211."""
     at, col = metabolite_index(model), model.index
     m = lambda name, compartment="c": at[name, compartment]
-    exchange = lambda name: _exchange(model, at, name)
+    exchange = lambda name: exchange_column(model, name)
     added = _Additions(model)
     added.reaction("LIV_PYGL", "glycogen phosphorylase (generic glycogen)",
                    {m("glycogen"): -1, m("Pi"): -1, m("glucose-1-phosphate"): 1})
@@ -124,16 +162,6 @@ def liver(model: Network, stage: str = "v1") -> Network:
     added.total("LIV_ATPM", f"maintenance ATP above {100 * ATP_SHARE:g} % of the ATP synthase",
                 {col[ATP_HYDROLYSIS]: 1.0, col[ATP_SYNTHASE]: -ATP_SHARE})
     return added.network(model.name.replace("gem", "liver"))
-
-
-def _exchange(model: Network, at: dict[tuple[str, str], int], name: str) -> int:
-    """Column of the exchange of an extracellular metabolite."""
-    S = model.S
-    columns = np.flatnonzero(model.reactions["exchange"])
-    found = columns[S.indices[S.indptr[columns]] == at[name, "e"]]
-    if len(found) != 1:
-        raise ValueError(f"{name}[e] has {len(found)} exchange reactions")
-    return int(found[0])
 
 
 class _Additions:

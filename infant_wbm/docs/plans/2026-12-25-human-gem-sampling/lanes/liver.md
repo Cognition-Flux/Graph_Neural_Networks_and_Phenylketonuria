@@ -44,8 +44,9 @@ Tasks L1 to L9 of section 8 in [README.md](../README.md), in the order of the li
       421 closed by genes, 1,695 blocked in the three; bounds within 4e-12 mmol/gDW/h of the prototype; common room 0.200, 0.192
       and 0.179. Built in 3 s.
 - [x] L4 `acceptance.py`: 57 of 57 and 265 of 265 functions (188 of 265 without free H+), 10 of 17 inborn errors.
-- [ ] L5 `hepg2.py`
-- [ ] L6 `tests/test_liver_instance.py`, on `v0`
+- [x] L5 `hepg2.py`: the measured growth and 23 exchanges force PAH to carry 5.162 to 5.750 umol/gDW/h; the closest feasible rates miss
+      by 0.39 half-widths at most and 21 of 24 are met exactly. Dimension 3,844; common room 0.160 healthy, 0.167 PKU. 7 s per cell.
+- [x] L6 `tests/test_liver_instance.py`: 30 tests green (16 without data in 2 s, 13 with data in 23 s, 1 slow in 12 s).
 - [ ] L7 second curation pass, 45 minutes at most
 - [ ] L8 liver fat store as a second source of VLDL
 - [ ] L9 instance `v1` on disk, with every case of `config/human_gem_campaign.yaml`
@@ -71,6 +72,11 @@ conversions|functions|inborn --stage v0|v1` runs the checks (2 s, 30 s and 5 s w
   rows of the totals are named like their reaction (`LIV_AA`, ...).
 - `inputs.parquet` holds in `value` the nearest feasible value itself. In `proto` it is the middle of the clipped window.
 - The status of the transamination (all conditions) and of the tyrosine uptake in PKU is `judgement`: no direct measurement in PKU.
+
+- HepG2: network `hepg2` is the corrected Human-GEM without the additions of the liver (8,349 x 12,677). "3 % of PAH" is 3 % of the middle
+  of the range that the measured rates force in the healthy cell, (5.162 + 5.750) / 2 = 5.456, so at most 0.1637 umol/gDW/h. It needs no
+  sampled run. In PKU the cell may take up tyrosine as fast as phenylalanine; those two exchanges are then not listed as inputs.
+- Processes are started with `spawn` (`liver/parallel.py`): HiGHS and Numba leave threads, and a fork could hang.
 
 ## Open problems
 

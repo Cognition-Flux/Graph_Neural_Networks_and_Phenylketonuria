@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import csv
 import functools
-import multiprocessing as mp
 import re
 import time
 from dataclasses import dataclass, field
@@ -22,7 +21,7 @@ import scipy.sparse as sp
 
 from ..campaign_io import Network
 from ..paths import raw_dir
-from . import linalg
+from . import linalg, parallel
 from .bounds import close_unexpressed, read_bounds, table_bounds
 from .model import STAGES, corrected, liver, load_model, metabolite_index
 
@@ -166,7 +165,7 @@ class TaskChecker:
 def functions(model: Network, which: str, free_protons: bool = True, processes: int = 1) -> tuple[int, int, list[str]]:
     """(passed, total, names of the failed ones) of a task list on a model without the additions of the liver."""
     checker, tasks = TaskChecker(model), read_tasks(which, free_protons)
-    good = _map(checker.passes, tasks, processes)
+    good = parallel.run(checker.passes, tasks, processes)
     return sum(good), len(tasks), [t.name for t, ok in zip(tasks, good) if not ok]
 
 
@@ -220,28 +219,10 @@ def lost_functions(network: Network, error: str, stage: str = "v1") -> list[str]
 
 def inborn_errors(network: Network, stage: str = "v1", processes: int = 1) -> dict[str, list[str]]:
     """Error -> measured functions lost, after checking that the healthy liver loses none."""
-    lost = _map(functools.partial(lost_functions, network, stage=stage), ["", *ERRORS], processes)
+    lost = parallel.run(functools.partial(lost_functions, network, stage=stage), ["", *ERRORS], processes)
     if lost[0]:
         raise ValueError(f"the healthy liver itself cannot meet {lost[0]}")
     return dict(zip(ERRORS, lost[1:]))
-
-
-# ---------------------------------------------------------------- running them
-
-_JOB = None  # the function of the workers, set before they are forked
-
-
-def _call(item):
-    return _JOB(item)
-
-
-def _map(function, items: list, processes: int) -> list:
-    global _JOB
-    if processes <= 1:
-        return [function(x) for x in items]
-    _JOB = function
-    with mp.get_context("fork").Pool(processes) as pool:
-        return pool.map(_call, items, chunksize=1)
 
 
 def main() -> None:
