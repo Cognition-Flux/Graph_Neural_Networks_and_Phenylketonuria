@@ -45,8 +45,10 @@ Tasks G1 to G9 of section 8 in [README.md](../README.md), in the order of the li
 - [x] G8 `pyg.py` (2026-12-25): **ready for phase 3**. A heterogeneous network trains, 3 layers carry the proteins to the reactions and
       2 do not, SchNet trains on the compounds and does not change with a rotation, `NeighborLoader` works with `pyg-lib`, 128,000
       draws per second with `gather` and 21,000 graphs per second one by one
-- [ ] G1 `download.py`: done for UniProt 2026_04 (2,851 of 2,852; Q3LFD5 was deleted), Rhea (2,992 of 2,993), Reactome (191 of 203) and
-      MetaNetX. **AlphaFold is running**: one model at a time, about 25 per minute, because the server answered 429 with four at once
+- [x] G1 `download.py` (2026-12-25): UniProt 2026_04 (2,851 of 2,852; Q3LFD5 was deleted), Rhea (2,993), Reactome (191 of 203), MetaNetX
+      and AlphaFold v6 (2,811 of 2,852), no block refused. The 41 proteins without a model: 25 are longer than 2,700 residues, 13 have
+      selenocysteine, Q3LFD5, and A0A087WZU1 and A0A6Q8PGB0, for which no reason is known. UniProt links six of the 41 to AlphaFold DB
+      (O43451, P49895, Q14571, Q14643, Q5T4S7, Q9P2P6), but it only has shorter isoforms of them
 - [x] G3 `compounds.py` (2026-12-25): structures for 3,349 compounds before MetaNetX (37 filled from reactions, 425 zwitterions), as
       planned. Blocks 0 and 2000: 41 s with one process and 9 s with two, no wrong atoms, same bytes with 1 and 2 processes. **All 41 blocks are in `proto`**: 2,948 whole
       structures with the atoms and charge of the model, 3,353 with 3D that give back their molecule, 0 wrong
@@ -76,13 +78,13 @@ Human-GEM 2.2.0 (listed in the table `excluded_run`). Rebuilding keeps the files
 
 ## Next step
 
-**For the supervisor:** the 41 blocks of `compounds` are done and checked. Those of `proteins` can run when AlphaFold is complete: a block
-stops with an error, and does not invent an absence, while one of its models is missing. Then `--part bundle` picks them up.
+**For the supervisor:** the 41 blocks of `compounds` are done and checked. **The 29 blocks of `proteins` can run now**: AlphaFold is
+complete, and blocks 1400 and 2800 passed in 2.4 and 1.0 s. Then `--part bundle` picks them up.
 
 Five runs of `v1` (average person, both runs under a cap, one of HepG2) were built and checked in a scratch folder, all ok. It took 47 s to
 build and 0.38 GB a run: expect some 9 minutes plus the checks, and 21 GB, for the 56 runs.
 
-For this lane: finish AlphaFold (G1), then the whole test file (G9).
+For this lane: once the 29 blocks are done, `proto` again with every part and the whole test file (G9).
 
 ## Decisions
 
@@ -130,5 +132,3 @@ For this lane: finish AlphaFold (G1), then the whole test file (G9).
 ## Open problems
 
 - `compare_structures` in `compounds.py` is not used any more (see Decisions). Remove it when the blocks have to be made again anyway.
-- AlphaFold DB limits the rate. If 25 models per minute is too slow, its official bulk file of the human proteome (4.8 GB) holds the
-  same models; the plan chose single files.
