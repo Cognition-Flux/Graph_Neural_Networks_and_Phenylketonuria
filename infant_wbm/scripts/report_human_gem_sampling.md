@@ -4,8 +4,8 @@
 
 ## In short
 
-- **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy and with classic PKU, in an average person and in 20 virtual people. Mild PKU was sampled too, but nobody has measured its bounds.
-- **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
+- **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy and with classic PKU, in an average person and in 20 virtual people. Mild PKU was sampled too, but we found no measured means for it, only ranges.
+- **What comes out.** Each run gives {{ draws() }} draws of about {{ moving() }} fluxes in {{ seconds() }} with three threads, with three or four runs at a time on one desktop computer. Every run must pass the same list of checks, or it is not saved as valid.
 - **What we put in for PKU.** Less PAH ({{ percent('Phe → Tyr') }} of the healthy flux), more transamination of phenylalanine ({{ times('Phe → phenylpyruvate') }} times), less tyrosine uptake ({{ percent('Tyr uptake') }}), and higher ceilings for phenylacetate. Everything else is the same in both. The value of PAH is our choice inside a published range, and the other two are our judgement.
 - **What follows from it.** BH4 recycling falls as much as PAH. Tyrosine breakdown falls to {{ percent('Tyr breakdown') }}, more because of the tyrosine uptake than because of PAH. Phenylpyruvate and phenyllactate together rise {{ times('Phenylpyruvate +') }} times, as the transamination does. The balances force all three, so they are consequences of the inputs and not discoveries.
 - **What does not follow.** Beyond those routes we found no change that holds for every person (section 6).
@@ -117,7 +117,7 @@ When the windows around the measurements are five times wider, the small fluxes 
 
 {{ altpku_text() }}
 
-**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the first table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
+**The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the first table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h; {{ split_note() }}). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
 
 {{ split_table() }}
 

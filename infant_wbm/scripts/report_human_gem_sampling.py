@@ -131,22 +131,42 @@ class Numbers:
                      f"{self.share('Tyr breakdown', 'tyrpku_pku_s1'):.0f} % of the healthy flux instead of {self.share('Tyr breakdown'):.0f} %.")
         return text
 
+    ROUTES = {"MAR05074", "MAR05099", "MAR02299", "MAR06768", "MAR06772", "MAR06774", "MAR06776", "MAR06778", "MAR06780", "MAR06781", "MAR08538", "MAR03925", "MAR04523", "MAR09936", "MAR09960",
+              "MAR10440", "MAR11438", "MAR11442", "MAR05536", "MAR06726", "MAR11440", "MAR11780"}  # transport and reactions of Phe, Tyr, their acids and BH4
+
     def reach_text(self) -> str:
         t, noise = self.saved("reach"), self.saved("reach_noise")
         if t is None:
             return PENDING
         n, q = int(t["people"].iloc[0]), t[~t["bounds_differ"]]
-        a, most = q[q["average"] != 0], q[["people_grow", "people_shrink"]].max(axis=1)
-        routes = {"MAR05074", "MAR05099", "MAR02299", "MAR06768", "MAR06772", "MAR06774", "MAR06776", "MAR06778", "MAR06780", "MAR06781", "MAR08538", "MAR03925", "MAR04523", "MAR09936", "MAR09960"}
-        out = a[~a["id"].isin(routes | {"MAR11438", "MAR10440", "MAR11442"})]
-        steady = out[out[["people_grow", "people_shrink"]].max(axis=1) >= .75 * n]
-        top = out["subsystem"].value_counts()
-        return (f"**Does the change reach further?** We count a flux as changed when its mean differs by 10 % or more and by more than five standard errors. In the average person, {len(a)} reactions whose bounds are the same in "
-                f"both conditions change so with each of the three seeds; between two seeds of one condition, {noise['reactions'].min()} to {noise['reactions'].max()} do. {len(a) - len(out)} of them belong to the routes above. "
-                f"The other {len(out)} are mostly in: {', '.join(f'{k.lower()} ({v})' for k, v in top.head(5).items())}. "
-                f"Between people they do not repeat: {len(steady) if len(steady) else 'none'} of the {len(out)} change{'s' if len(steady) == 1 else ''} in the same direction in at least {int(np.ceil(.75 * n))} of the {n}. "
-                f"In all {n}, only {int((most == n).sum())} reactions do, all on the routes above. "
-                "So beyond phenylalanine, tyrosine and BH4 this model gives no change that holds for every person, and we do not read the others as effects of PKU.")
+        q = q.assign(most=q[["people_grow", "people_shrink"]].max(axis=1), least=q[["people_grow", "people_shrink"]].min(axis=1))
+        a, everybody = q[q["average"] != 0], q[q["most"] == n]
+        out = a[~a["id"].isin(self.ROUTES)]
+        half = out[(out["most"] >= n / 2) & (out["least"] <= 1)].sort_values("most", ascending=False)
+        text = (f"**Does the change reach further?** We count a flux as changed when its mean differs by 10 % or more and by more than five standard errors. In the average person, {len(a)} reactions whose bounds are the same in "
+                f"both conditions change so with each of the three seeds; between two seeds of one condition, {noise['reactions'].min()} to {noise['reactions'].max()} do. {len(a) - len(out)} of the {len(a)} carry phenylalanine, tyrosine, their acids or BH4. "
+                f"The other {len(out)} are carriers and side routes. ")
+        if len(half):
+            text += (f"Of these, {len(half)} change in one direction in at least half of the people: "
+                     + "; ".join(f"{x['name'][:1].lower() + x['name'][1:]} ({x['id']}, {'more' if x['people_grow'] > x['people_shrink'] else 'less'} in {x['most']})" for _, x in half.iterrows())
+                     + ". They are hints at most, because the bounds leave the choice of carrier and of side route open. ")
+        inside = everybody["id"].isin(self.ROUTES).all()
+        each = q[["people_grow", "people_shrink"]].to_numpy().sum() / n
+        text += f"Within a single person more fluxes change, {each:,.0f} on average, but mostly in directions that vary from person to person. "
+        return text + (f"In all {n} people, {len(everybody)} reactions change in the same direction" + (", and every one of them is on the routes of phenylalanine, tyrosine and BH4." if inside else
+                       f"; {', '.join(everybody.loc[~everybody['id'].isin(self.ROUTES), 'id'])} lie outside the routes of phenylalanine, tyrosine and BH4.") + self.earlier_text())
+
+    def earlier_text(self) -> str:
+        """What the first round of the campaign, with windows searched separately for each condition, would have said."""
+        path = io.base_dir() / "v1" / "analysis" / "reach.csv"
+        if self.V != "v2" or not path.exists():
+            return ""
+        per = lambda t: float((t[~t["bounds_differ"]][["people_grow", "people_shrink"]].sum(axis=1)).sum() / t["people"].iloc[0])
+        old, new = pd.read_csv(path), self.saved("reach")
+        count = lambda t: int((~t["bounds_differ"] & (t["average"] != 0)).sum())
+        return (f"\n\n**A fault that the review of this report found.** In an earlier round (instance `v1`) we searched the nearest feasible state separately for each condition. Windows that healthy and PKU should share, such as those of VLDL and "
+                f"oxygen, moved apart, and the comparison mixed PKU with that shift: {count(old)} reactions changed in the average person instead of {count(new)}, and {per(old):,.0f} per virtual person instead of {per(new):,.0f}. "
+                "All results here come from the corrected instance.")
 
     def altpku_text(self) -> str:
         if "altpku_pku_s1" not in self.done:
@@ -222,9 +242,11 @@ class Numbers:
             return ""
         far, cases = t[t["z"].abs() > .5], t["case"].nunique()
         count = lambda r: far[far["reaction"] == r]["case"].nunique()
-        healthy = t["case"].str.endswith("healthy")
+        healthy, top = t["case"].str.endswith("healthy"), t.loc[t["z"].abs().idxmax()]
+        names = pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv").drop_duplicates("reaction").set_index("reaction")["name"]
         return (f"Independent draws do not always fit together. In {far['case'].nunique()} of the {cases} combinations at least one flux had to move by more than half a standard deviation from its draw: "
-                f"VLDL in {count('MAR09049')}, and phenylalanine uptake in {count('MAR09043')} of the {t[healthy]['case'].nunique()} healthy ones.")
+                f"VLDL in {count('MAR09049')}, and phenylalanine uptake in {count('MAR09043')} of the {t[healthy]['case'].nunique()} healthy ones. The largest move is {abs(top['z']):.1f} standard deviations "
+                f"({names.get(top['reaction'], top['reaction'])}, {top['case'].replace('_', ', ').replace('pku', 'PKU')}).")
 
     def hepg2_text(self) -> str:
         t = self.saved("ranges")
@@ -381,9 +403,13 @@ class Numbers:
         x = t.set_index("run").loc["wide_healthy_s1"]
         return f"{100 * x['small_n'] / (x['small_n'] + x['medium_n'] + x['large_n']):.0f} %"
 
+    def split_note(self) -> str:
+        t = self.saved("phenyl_acid_split")
+        return "" if t is None else f"short runs of {t['draws'].iloc[0]:,} draws with R̂ up to {t['rhat_max'].max():.3f}, enough for a mean but outside the limits of the campaign"
+
     def split_table(self) -> str:
         t = self.saved("phenyl_acid_split")
-        return "" if t is None else table(["Taken back from v1 to v0", "Phenylpyruvate", "Phenyllactate", "Sum"], [
+        return "" if t is None else table(["Taken back to v0", "Phenylpyruvate", "Phenyllactate", "Sum"], [
             [x["taken_back"], num(x["phenylpyruvate"], 2), num(x["phenyllactate"], 2), num(x["total"])] for _, x in t.iterrows()])
 
     def sensitivity_table(self) -> str:

@@ -37,7 +37,7 @@ PANELS = [  # reactions whose absolute fluxes are added, title, where the differ
 
 PLAIN = {"MAR09960": "Phenyllactate leaves the cell", "MAR10440": "Phenyllactate leaves the cell", "MAR11442": "Phenylpyruvate leaves the cell", "MAR05074": "Tyrosine enters the cell",
          "MAR05099": "Tyrosine enters the mitochondrion", "MAR06781": "4-Hydroxyphenylpyruvate transport", "MAR06772": "4-Hydroxyphenylpyruvate dioxygenase (HPD)",
-         "MAR06768": "Tyrosine transaminase", "MAR04523": "Dihydropteridine reductase, NADPH", "MAR03925": "Dihydropteridine reductase, NADH",
+         "MAR06768": "Tyrosine transaminase", "MAR06780": "Tyrosine transaminase, 2-oxoglutarate", "MAR06774": "Homogentisate dioxygenase", "MAR04523": "Dihydropteridine reductase, NADPH", "MAR03925": "Dihydropteridine reductase, NADH",
          "MAR08538": "Pterin-4a-carbinolamine dehydratase", "MAR02299": "Tyrosine to the mitochondrion, vesicular"}
 
 

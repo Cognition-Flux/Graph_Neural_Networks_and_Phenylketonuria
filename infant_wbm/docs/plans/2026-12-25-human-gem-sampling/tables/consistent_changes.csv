@@ -1,17 +1,19 @@
 id,name,ratio_median,ratio_min,ratio_max,group,shown
-MAR05074,Tyrosine enters the cell,0.6429,0.6421,0.6458,0,True
-MAR06772,4-Hydroxyphenylpyruvate dioxygenase (HPD),0.4751,0.4203,0.5148,1,True
-MAR06774,"Homogentisate:oxygen 1,2-oxidoreductase (decyclizing)",0.4751,0.4203,0.5148,1,False
-MAR06778,4-fumarylacetoacetate fumarylhydrolase,0.4751,0.4203,0.5148,1,False
-MAR06776,4-Maleylacetoacetate cis-trans-isomerase,0.4751,0.4203,0.5148,1,False
-MAR06781,4-Hydroxyphenylpyruvate transport,0.4978,0.428,0.5451,2,True
-MAR06780,L-tyrosine:2-oxoglutarate aminotransferase,0.4978,0.428,0.5451,2,False
-MAR06768,Tyrosine transaminase,0.4258,0.3839,0.4744,3,True
-MAR02299,"Tyrosine to the mitochondrion, vesicular",0.4277,0.39,0.4752,4,True
-MAR04523,"Dihydropteridine reductase, NADPH",0.1503,0.03839,0.2184,5,True
-MAR08538,Pterin-4a-carbinolamine dehydratase,0.1467,0.03799,0.1996,6,True
-MAR03925,"Dihydropteridine reductase, NADH",0.1434,0.03761,0.1955,7,True
-MAR05099,Tyrosine enters the mitochondrion,0.6847,0.4522,0.9881,8,True
-MAR09936,Formation of Phenyl-Lactate,14.71,2.096,18.79,9,True
-MAR09960,Phenyllactate leaves the cell,14.71,2.096,18.79,9,False
-MAR11442,Phenylpyruvate leaves the cell,9.527,2.75,22.47,10,True
+MAR06774,Homogentisate dioxygenase,0.4666,0.4099,0.5007,0,True
+MAR06778,4-fumarylacetoacetate fumarylhydrolase,0.4666,0.4099,0.5007,0,False
+MAR06776,4-Maleylacetoacetate cis-trans-isomerase,0.4666,0.4099,0.5007,0,False
+MAR06772,4-Hydroxyphenylpyruvate dioxygenase (HPD),0.4666,0.4099,0.5007,0,False
+MAR05074,Tyrosine enters the cell,0.643,0.6423,0.6433,1,True
+MAR06780,"Tyrosine transaminase, 2-oxoglutarate",0.4878,0.4295,0.5284,2,True
+MAR06781,4-Hydroxyphenylpyruvate transport,0.4878,0.4295,0.5284,2,False
+MAR02299,"Tyrosine to the mitochondrion, vesicular",0.4327,0.3799,0.4669,3,True
+MAR06768,Tyrosine transaminase,0.4324,0.378,0.4666,4,True
+MAR04523,"Dihydropteridine reductase, NADPH",0.1489,0.03949,0.2163,5,True
+MAR08538,Pterin-4a-carbinolamine dehydratase,0.1468,0.03898,0.1995,6,True
+MAR03925,"Dihydropteridine reductase, NADH",0.1449,0.03848,0.1999,7,True
+MAR05099,Tyrosine enters the mitochondrion,0.678,0.4532,0.952,8,True
+MAR09960,Phenyllactate leaves the cell,15.62,2.042,18.71,9,True
+MAR09936,Formation of Phenyl-Lactate,15.62,2.042,18.71,9,False
+MAR10440,Phenyllactate leaves the cell,15.62,2.042,18.71,9,False
+MAR11442,Phenylpyruvate leaves the cell,8.098,2.867,22.5,10,True
+MAR11438,Exchange of phenylpyruvate,8.098,2.867,22.5,10,False
