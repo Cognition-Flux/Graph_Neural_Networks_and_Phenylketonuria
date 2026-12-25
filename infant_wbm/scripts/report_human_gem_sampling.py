@@ -35,7 +35,7 @@ FLUXES = [("MAR08539", "Phe → Tyr (PAH)"), ("MAR06725", "Phe → phenylpyruvat
 
 
 def table(head: list[str], rows: list[list[Any]]) -> str:
-    return "\n".join("| " + " | ".join(str(c).replace("|", "/") for c in r) + " |" for r in [head, ["---"] * len(head), *rows])
+    return "\n".join("| " + " | ".join(re.sub(r"\|([^|]+)\|", r"abs(\1)", str(c)).replace("|", "/") for c in r) + " |" for r in [head, ["---"] * len(head), *rows])
 
 
 def num(x: float, digits: int = 3) -> str:
@@ -96,6 +96,28 @@ class Numbers:
         got = io.read_run(io.run_dir(self.V, run))
         ids = summary(self.V, run).index
         return 1000 * sum(np.abs(got["v"][:, np.flatnonzero(got["rxn"] == ids.get_loc(r))[0]]) for r in ("MAR11438", "MAR10440"))
+
+    def altpku_ratios(self) -> dict[str, float] | None:
+        """PKU / healthy with the PAH flux of the other article, and with ours."""
+        if not {"avg_healthy_s1", "avg_pku_s1", "altpku_pku_s1"} <= set(self.done):
+            return None
+        h, p, a = (summary(self.V, r)["mean"] for r in ("avg_healthy_s1", "avg_pku_s1", "altpku_pku_s1"))
+        return {f"{r}_{k}": 100 * float(x[r] / h[r]) for r in ("MAR08539", "MAR03925", "MAR06772") for k, x in (("ours", p), ("other", a))}
+
+    def altpku_short(self) -> str:
+        x = self.altpku_ratios()
+        return "" if x is None else (f"The size of both falls depends on the PAH flux that one takes: with the higher value of another article, BH4 recycling falls to {x['MAR03925_other']:.0f} % "
+                                     f"and tyrosine breakdown to {x['MAR06772_other']:.0f} %.")
+
+    def altpku_text(self) -> str:
+        x = self.altpku_ratios()
+        return "" if x is None else (f"**The fall of BH4 recycling is as sure as the PAH flux.** Two articles measured PAH in classic PKU and disagree. With the one we use, PAH keeps {x['MAR08539_ours']:.0f} % of its healthy "
+                                     f"flux and BH4 recycling {x['MAR03925_ours']:.0f} %; with the other, {x['MAR08539_other']:.0f} % and {x['MAR03925_other']:.0f} %. Tyrosine breakdown depends less on it, "
+                                     f"{x['MAR06772_ours']:.0f} % against {x['MAR06772_other']:.0f} %, because most of the tyrosine comes from blood.")
+
+    def capped_balance(self) -> str:
+        worst = [self.check(r)["stored_balance"] for r in ("budget_healthy_s1", "budget_pku_s1") if r in self.done]
+        return f"{max(worst):.0e}" if worst else "–"
 
     def left_out_close(self) -> str:
         t = self.saved("prediction_left_out")
@@ -360,9 +382,14 @@ class Numbers:
                 f"{strict['n']:,} fluxes are left and {100 * strict['accuracy_by_person']:.0f} % of the answers are right for unseen people (50 % is chance), against {100 * strict['accuracy_by_draw']:.0f} % when draws of the same "
                 "person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.")
         if f is not None:
-            g = f[~f["shuffled_edges"]].groupby("hidden")[["least squares", "network", "network + balance"]].mean()
-            out.append("**A small graph network does not replace algebra.** With hidden fluxes to fill in for unseen people, the mean squared error (1 is about the error of answering the mean) is:\n\n" + table(
-                ["Hidden", "Least change that restores the balance", "Network", "Network, then balance"], [[f"{100 * h:.0f} %", *(f"{v:.3f}" for v in r)] for h, r in g.iterrows()]))
+            g = f.groupby(["hidden", "shuffled_edges"])[["least squares", "network", "network + balance"]].mean()
+            row = lambda h: [f"{100 * h:.0f} %", *(f"{v:.3f}" for v in g.loc[(h, False)]), *((f"{v:.3f}" for v in g.loc[(h, True)].iloc[1:]) if (h, True) in g.index else ("–", "–"))]
+            n = f.groupby(["hidden", "shuffled_edges"]).size()
+            out.append("**A small graph network adds nothing to the algebra here.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:\n\n" + table(
+                ["Hidden", "Least change that restores the balance", "Network", "Network, then balance", "Network, edges shuffled", "Edges shuffled, then balance"], [row(h) for h in sorted(f["hidden"].unique())])
+                + f"\n\nThe values are means of {n[n.index.get_level_values(1) == False].min()} seeds, and of {n[n.index.get_level_values(1) == True].min()} with shuffled edges, after a minute of training each. Alone, the network does "
+                "worse than one step of linear algebra, although it does use the map: with shuffled edges its error grows. Followed by the balance step it only equals the balance step, and so does the network with shuffled edges. "
+                "A model that learns from this graph should be compared with that step, not with the mean.")
         return "\n\n".join(out)
 
 

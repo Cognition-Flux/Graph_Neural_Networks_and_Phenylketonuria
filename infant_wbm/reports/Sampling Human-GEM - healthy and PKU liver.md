@@ -6,7 +6,7 @@
 
 - **What was done.** We drew steady-state fluxes, uniformly, from the genome-scale human network Human-GEM 2.2.0, set up as the liver of an adult after a night of fasting: healthy, with mild PKU and with classic PKU.
 - **What comes out.** Each run gives 10,240 draws of about 4,800 fluxes in about 70 s of computing with three threads. Every run must pass the same list of checks, or it is not saved as valid.
-- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to 45 % of the healthy flux and BH4 recycling with NADH to 15 %. Phenylpyruvate and phenyllactate output together are 11 times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set 11 times higher. How the two acids share that flux is not a finding (section 8).
+- **What PKU changes, beyond what we put in.** Tyrosine breakdown falls to 45 % of the healthy flux and BH4 recycling with NADH to 15 %. Phenylpyruvate and phenyllactate output together are 11 times the healthy flux. These follow from the inputs: BH4 recycling follows PAH, and the two acids follow a transamination that we set 11 times higher. How the two acids share that flux is not a finding (section 8). The size of both falls depends on the PAH flux that one takes: with the higher value of another article, BH4 recycling falls to 67 % and tyrosine breakdown to 57 %.
 - **What we put in.** The fluxes of PAH, of phenylalanine transamination and of tyrosine uptake are inputs in both conditions, and partly a judgement in PKU. Their difference between healthy and PKU is not a finding.
 - **What it cannot do.** It does not predict fluxes that nobody measured. Leaving out one measurement at a time, the sample came within two standard deviations of the measured value in 8 of 23 cases. Read a flux that no measurement ties as what the bounds allow, not as what a liver does. The absolute size of the small fluxes, 80 % of all, depends on the width of the windows that we chose (section 8).
 - **What is delivered.** All draws, with the network, genes, proteins and compounds, as one graph ready for PyTorch Geometric.
@@ -244,6 +244,8 @@ Each variant changes one choice and is compared with the matching average run. T
 
 When the windows around the measurements are five times wider, the small fluxes all grow by about the same factor, 4.7. They are 80 % of the reactions, and they share what the measurements leave free, so the width of the window sets how much there is to share. Compare small fluxes with each other, or between conditions with the same window, and do not read their absolute size. The large fluxes keep theirs better: their median barely moves, although many of them differ by more than 10 %. The fluxes of phenylalanine, tyrosine and BH4 stay, as the table before shows, apart from the split that follows.
 
+**The fall of BH4 recycling is as sure as the PAH flux.** Two articles measured PAH in classic PKU and disagree. With the one we use, PAH keeps 15 % of its healthy flux and BH4 recycling 15 %; with the other, 67 % and 67 %. Tyrosine breakdown depends less on it, 45 % against 57 %, because most of the tyrosine comes from blood.
+
 **The split between phenylpyruvate and phenyllactate is not robust.** One reaction (MAR09936) turns phenylpyruvate into phenyllactate with cytosolic NADH, so the split follows the supply of NADH, which the bounds barely fix. It turned round between our own two instances (last rows of the table). We looked for the cause by taking the changes back one at a time in the average PKU liver (mean output in µmol/gDW/h). It is not the corrections but the fat store: without it the liver must make the triglyceride of VLDL anew, and the glycerol 3-phosphate for that takes cytosolic NADH too. Use the sum.
 
 | Taken back from v1 to v0 | Phenylpyruvate | Phenyllactate | Sum |
@@ -256,7 +258,42 @@ When the windows around the measurements are five times wider, the small fluxes 
 
 ## 9. The graph
 
-*Not run yet.*
+The folder `humangem-liver-pku-graph-v1` holds the whole release, the instance and all draws as plain safetensors and Parquet files, plus a view for PyTorch Geometric. 18 of its 18 checks pass. Everything is joined by identifier, never by position.
+
+| Node type | Nodes |
+| --- | --- |
+| metabolite | 8,349 |
+| compound | 4,096 |
+| gene | 2,859 |
+| protein | 2,852 |
+| enzyme | 2,913 |
+| compartment | 9 |
+| subsystem | 146 |
+| reaction | 12,685 |
+| constraint | 5 |
+
+It carries 58 runs and takes 25 GB.
+
+| Check | Result | Measured |
+| --- | --- | --- |
+| Human-GEM is rebuilt without differences | pass | 5750510 items compared, differences: 0 |
+| PAH: gene, protein, liver and reaction agree | pass | 6 of 6 |
+| S v = 0, bounds, summaries and order of the runs | pass | 58 runs, largest abs(S v) 2e-06, beyond a bound 1.4e-08, mean 0, share 2.4e-08; abs(S v) above 1e-06, judged against 1e-07 of the turnover of the metabolite: budget_healthy_s1 (2e-06, 2.3e-08 of the turnover), budget_pku_s1 (1.9e-06, 2.3e-08 of the turnover) |
+| an unknown number is NaN and has a mask | pass | 0 attributes wrong |
+| atoms and charge of every whole structure = formula and charge of the model | pass | 2948 structures, 0 wrong |
+| atoms, mass and carbons follow the formula | pass | 0 differences |
+| checksums | pass | 215 files, 0 wrong, 0 not listed |
+| edges in range, none repeated | pass | all |
+| every structure is the molecule of its compound, stereochemistry included | pass | 3353 rebuilt from atoms and coordinates, 0 wrong; 0 differ from Human-GEM |
+| gene rules = enzyme and gene edges | pass | 7512 rules, 0 wrong |
+| healthy and PKU differ in PAH, and no person is on two sides of the split | pass | train 44, val 6, test 6, none 2 |
+| one table row per node, identifiers unique | pass | compartment 9, compound 4096, constraint 5, enzyme 2913, gene 2859, metabolite 8349, protein 2852, reaction 12685, subsystem 146 |
+| reaction energies = sum of the energies of the compounds | pass | 2357 reactions, largest difference 0.0019 kJ/mol |
+| residues of the model = sequence of the protein | pass | 2807 models, 0 wrong; 0.980 of the steps between C-alphas near 3.8 A |
+| the PyTorch Geometric view opens safely and equals the arrays | pass | 218 attributes, 0 wrong |
+| the changes of the bounds lead from the release to every case | pass | 11757 changes, 9 runs rebuilt, 0 differences, 0 without reason |
+| the schema covers every attribute, and nothing from the fluxes is an input | pass | 506 attributes, 0 not matched, 0 leaks |
+| the uniform draws also balance | pass | largest abs(S v) over the turnover 5.9e-08; runs under a cap, without them: 2 |
 
 **The data dictionary** gives the role (input, target, information), unit, meaning, source, licence and coverage of every array: [Data dictionary of the results graph](Sampling%20Human-GEM%20-%20data%20dictionary%20of%20the%20graph.md). An unknown number is NaN on disk, with a mask beside it, and never zero.
 
@@ -281,13 +318,23 @@ one = run_view(data, run, draws=range(32))
 
 PAH alone is enough, and PAH is an input. Leaving the inputs out changes little, because many fluxes follow from them. Without every flux that the inputs explain to 10 % or more, 129 fluxes are left and 59 % of the answers are right for unseen people (50 % is chance), against 68 % when draws of the same person fall on both sides. So a high score here is not a discovery. Split by person; the graph carries the split.
 
+**A small graph network adds nothing to the algebra here.** We hid part of the fluxes of people it had not seen and asked for them back. The mean squared error (1 is about the error of answering the mean of training) is:
+
+| Hidden | Least change that restores the balance | Network | Network, then balance | Network, edges shuffled | Edges shuffled, then balance |
+| --- | --- | --- | --- | --- | --- |
+| 50 % | 0.094 | 0.169 | 0.095 | 0.531 | 0.110 |
+| 90 % | 0.437 | 0.461 | 0.393 | 0.528 | 0.346 |
+
+The values are means of 3 seeds, and of 1 with shuffled edges, after a minute of training each. Alone, the network does worse than one step of linear algebra, although it does use the map: with shuffled edges its error grows. Followed by the balance step it only equals the balance step, and so does the network with shuffled edges. A model that learns from this graph should be compared with that step, not with the mean.
+
 ## 10. Limits
 
 - **The model is one organ of an adult after a night of fasting.** It says nothing about infants, about the brain, or about a fed state.
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
 - **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies 0.9 standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
-- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. It supplies 100 % of the VLDL fat in the average person, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.
+- **Stored fat.** The fat of VLDL may come from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon. In the average person it supplies 100 % of the fat of VLDL, because the measured uptake of fatty acids leaves little for new triglyceride once ketones and oxygen are met.
 - **Uniform is an assumption.** It says that nothing beyond the bounds is known. A cell need not visit its possible states equally often.
+- **The capped runs keep their loops.** In the two runs with a cap on the total flux, no loop is removed, so fluxes inside loops are large. Their balance error, stored with 32 bits, reaches 2e-06 mmol/gDW/h; the check of the graph accepts it because it is under 1e-7 of the flux through the metabolite.
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.
 - **The virtual people are not patients.** Differences between them come from published standard deviations. We give the size and the direction of the effects and no p-values, because with simulated draws any difference becomes significant.

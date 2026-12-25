@@ -30,9 +30,9 @@ repository.
 | 4 | 4.1 campaign, 82 runs on `v1` | done with the final sampler (S8): 82 of 82 pass every check, 152 units agree with their SHA-256. In a first round 79 passed and 3 failed `loops_solved` |
 | 4 | 4.2 prediction, one flux left out | done: 8 of 23 within two standard deviations, 2 of 23 inside the 5 to 95 % range. The sampler does not predict fluxes that nobody measured |
 | 4 | 4.3 contrast between people | done: 18 reactions in 11 groups change by 10 % or more in the same direction in all 20, all on the routes of Phe, Tyr and BH4 |
-| 5 | 5.1 graph with 58 runs | building |
-| 5 | 5.2 classifier and network | classifier done with 20 people; network running |
-| 5 | 5.3 dictionary, licences, Croissant | written by the builder of the graph; to check on the final one |
+| 5 | 5.1 graph with 58 runs | done: 23 GB, 18 of 18 checks pass, no part missing; 47 tests pass |
+| 5 | 5.2 classifier and network | done: 20 people; without fluxes explained by the inputs, 59 % for unseen people. The network alone is worse than least squares, and with the balance step equal |
+| 5 | 5.3 dictionary, licences, Croissant | done: opened with safetensors, mlcroissant (0 errors) and PyTorch Geometric, without our package |
 | 6 | 6.1 to 6.4 | to do |
 
 ## Records outside git
