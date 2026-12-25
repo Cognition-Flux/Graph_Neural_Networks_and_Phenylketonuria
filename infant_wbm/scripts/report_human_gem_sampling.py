@@ -136,6 +136,26 @@ class Numbers:
                 rows.append([f"{names.get(r, net.reactions['name'][net.index[r]])} ({r})", who, f"{num(1000 * x['mean'])} ± {num(1000 * x['sd'], 2)}", f"{x['z']:+.2f}".replace("-0.00", "0").replace("+0.00", "0"), x["status"]])
         return table(["Flux", "Condition", "Published mean ± SD, µmol/gDW/h (uptake negative)", "Moved, SD", "Kind"], rows)
 
+    def moved(self, reaction: str) -> str:
+        z = self.inputs.set_index(["case", "reaction"]).loc[("avg_healthy", reaction), "z"]
+        return f"{abs(z):.1f}"
+
+    def moved_people_text(self) -> str:
+        t = self.inputs[self.inputs["case"].str.fullmatch(r"p\d+_(healthy|pku)")]
+        if t.empty:
+            return ""
+        far, cases = t[t["z"].abs() > .5], t["case"].nunique()
+        count = lambda r: far[far["reaction"] == r]["case"].nunique()
+        healthy = t["case"].str.endswith("healthy")
+        return (f"Independent draws do not always fit together. In {far['case'].nunique()} of the {cases} combinations at least one flux had to move by more than half a standard deviation from its draw: "
+                f"VLDL in {count('MAR09049')}, and phenylalanine uptake in {count('MAR09043')} of the {t[healthy]['case'].nunique()} healthy ones.")
+
+    def hepg2_range(self) -> str:
+        if "hepg2_healthy" not in self.cases.index:
+            return "5.2 and 5.8"
+        lo, hi = json.loads(self.cases.loc["hepg2_healthy", "options"])["pah_range"]
+        return f"{1000 * lo:.2f} and {1000 * hi:.2f}"
+
     def bounds_rows(self) -> int:
         return len(pd.read_csv(PROJECT_ROOT / "config" / "liver_fasting_bounds.csv"))
 
@@ -150,6 +170,7 @@ class Numbers:
         f = lambda key, form: [form.format(x[key]) for x in k]
         return table(["Check", "Limit", *(self.cases.loc[r.removesuffix("_s1"), "condition"].replace("pku", "classic PKU") for r in runs)], [
             ["Largest R̂ of any sampled flux", "< 1.01", *f("rhat_max", "{:.4f}")], ["Effective draws of the slowest flux", "≥ 400", *f("ess_min", "{:,.0f}")],
+            ["Largest R̂ of 13 sums over all free fluxes", "< 1.01", *f("collective_rhat_max", "{:.4f}")], ["Effective draws of those sums", "≥ 400", *f("collective_ess_min", "{:,.0f}")],
             ["Largest R̂ after removing loops", "< 1.01", *f("loops_rhat_max", "{:.4f}")], ["Effective draws after removing loops", "≥ 400", *f("loops_ess_min", "{:,.0f}")],
             ["Centre starts against vertex starts, RMS of z", "< 1.25", *f("start_rms", "{:.3f}")], ["The same, largest z", "< 6", *f("start_max", "{:.2f}")],
             ["Place of the draw in its stretch, mean", "0.5 ± 0.003", *(f"{x['chord']['mean']:.4f}" for x in k)], ["The same, spread", "1 ± 0.015", *(f"{x['chord']['spread']:.4f}" for x in k)],

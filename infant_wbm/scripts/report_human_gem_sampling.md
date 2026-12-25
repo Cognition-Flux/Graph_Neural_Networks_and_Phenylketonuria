@@ -22,7 +22,7 @@ A steady state of a metabolic network is a set of fluxes that leaves no metaboli
 
 {{ corrections_table() }}
 
-**Added.** Two reactions that the release lacks (glycogen phosphorylase, and VLDL triglyceride made from fatty acids and glycerol 3-phosphate) and four totals that measurements report as one number: amino-acid uptake, ketone output, gluconeogenesis, and the ATP spent above 45 % of ATP synthase.
+**Added.** Three reactions that the release lacks (glycogen phosphorylase, VLDL triglyceride made from fatty acids and glycerol 3-phosphate, and VLDL triglyceride from the fat stored in the liver) and four totals that measurements report as one number: amino-acid uptake, ketone output, gluconeogenesis, and the ATP spent above 45 % of ATP synthase.
 
 **Genes.** A reaction is closed when its gene rule is false without the genes that liver expresses below 1 nTPM (Human Protein Atlas). ATP synthase and cytochrome oxidase stay open, because their rules ask for isoforms of other tissues.
 
@@ -36,7 +36,7 @@ Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of
 
 **PKU.** Classic PKU differs from healthy in four places: the flux of PAH, the transamination of phenylalanine, the uptake of tyrosine, and the uptake of phenylalanine, which is held near its measured mean only in the healthy liver and has a wide range in PKU.
 
-**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2), with the same draw for both conditions. They are draws from published spreads, not patients.
+**Virtual people.** Twenty people, `p00` to `p19`, each healthy and with classic PKU. The measured fluxes of each person are drawn from the published means and standard deviations (normal, cut at ±2), with the same draw for both conditions. They are draws from published spreads, not patients. {{ moved_people_text() }}
 
 ## 4. The sampler
 
@@ -52,6 +52,8 @@ Every other exchange has a ceiling. Where nobody has measured one, it is 25 % of
 {{ checks_table() }}
 
 {{ convergence_text() }} R̂ compares the chains with each other; at 1.00 they cannot be told apart. The effective draws say how many independent draws the correlated ones are worth. These checks can expose a bad sample; they cannot prove a good one. What is proved is that the target law is uniform and which dimension it has.
+
+**A defect that the usual checks did not see.** The first version of the sampler took its directions in the same order in every sweep. Every single flux passed, but a test with known moments gave a wrong answer: the slack that one move leaves is taken by the next flux of the list, so sums over many fluxes mixed far more slowly than any flux alone (R̂ up to 1.015). Now every sweep has its own random order, and 13 such sums are checked in every run. All results here come from the corrected version.
 
 {{ replicates_text() }}
 
@@ -73,11 +75,13 @@ Read the last column first. An input shows what we assumed. A result follows fro
 
 ## 7. Tests against measurements
 
-**HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between 5.2 and 5.8 µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
+**HepG2 cells.** The measured growth and 23 measured exchanges of HepG2 cells force PAH to carry between {{ hepg2_range() }} µmol/gDW/h, although the model is told nothing about PAH. The ceiling on oxygen uptake (0.5 mmol/gDW/h) is assumed.
 
 **One flux left out.** {{ prediction_text() }}
 
 {{ prediction_table() }}
+
+The fluxes left out are not fully blind. Ranges of related fluxes stay: glucose is tied by gluconeogenesis and by the glycogen used, and 3-hydroxybutanoate by the ketone total. The ceilings of oxygen (8.8 mM in blood) and of fatty acids (600 µM) are textbook values without an article behind them.
 
 **Inborn errors.** {{ inborn_text() }}
 
@@ -98,6 +102,8 @@ Read the last column first. An input shows what we assumed. A result follows fro
 ## 10. Limits
 
 - **The bounds are not all measurements of the liver alone.** The oxygen figure includes the gut, and many ceilings are the 25 % rule of section 3.
+- **VLDL.** In the average person the published secretion of VLDL cannot be reached; the nearest feasible value lies {{ moved('MAR09049') }} standard deviations below the mean. The missing part is the cholesterol and phospholipid of the particle: with ten times the cholesterol uptake the gap almost closes, but we have no source for the cholesterol that returns to the liver in lipoproteins.
+- **Stored fat.** Part of the VLDL fat comes from the fat already stored in the liver (`LIV_VSTORE`). That store is not a compound of the network, so this one reaction does not balance carbon.
 - **Uniform is an assumption.** It says that nothing beyond the bounds is known. A cell need not visit its possible states equally often.
 - **Net transport only.** When a metabolite can cross a membrane through several carriers, the data cannot say which one carries it.
 - **After the removal of loops** the replaced fluxes are no longer a uniform sample; they are a function of the others.

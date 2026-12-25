@@ -1,14 +1,14 @@
 error,loses,functions_lost
 PCK1+PCK2,True,gluconeogenesis = glucose output - glycogen used
 PCK1,False,
-PC,False,
+PC,True,gluconeogenesis = glucose output - glycogen used
 FBP1,True,gluconeogenesis = glucose output - glycogen used; glucose
 CPS1,True,urea
 OTC,True,urea
 ASS1,True,urea
 ASL,True,urea
 SLC25A15,True,urea
-HMGCS2,False,
+HMGCS2,True,total ketone output
 HMGCL,True,total ketone output
 CPT1A,False,
 CPT2,False,
