@@ -1,0 +1,111 @@
+reaction,name,condition,positive,min,max,mean,sd,unit,molar_mass,status,source,since
+MAR09048,O2,all,uptake,1.41,2.77,2,0.3,mmol/min,,measured,"Splanchnic O2, mmol/min: 2.18 (1.41-3.31) PMID 16373281; 2.35 PMID 7614813; 62 mL/min = 2.77 PMID 8177052",v0
+MAR09034,glucose,all,release,0.53,0.96,0.73,0.08,mmol/min,,measured,"Glucose output, mmol/min: 0.53 PMID 3193901; 0.73 PMID 10831183; 0.96 PMID 10469012",v0
+MAR09729,glycogen,all,uptake,0.2,0.5,,,mmol/min,,measured,Glycogenolysis 40 +- 10 % of 10 umol/kg/min PMID 10070020; upper end 52 % of 0.96 mmol/min,v0
+LIV_GNG,"gluconeogenesis, total",all,forward,0.35,0.53,0.43,0.04,mmol/min,,measured,"Gluconeogenesis 54-60 % PMID 10070020, 64 +- 5 % PMID 1948033, of 0.73 mmol/min",v0
+MAR09135,L-lactate,all,uptake,4.3,7.1,5.7,0.7,umol/kg/min,,measured,Lactate uptake 5.7 +- 0.7 umol/kg/min PMID 10831183,v0
+MAR09061,alanine,all,uptake,1.6,2.4,1.8,0.1,umol/kg/min,,measured,"Alanine uptake 1.8 +- 0.1 umol/kg/min PMID 10831183; upper end 0.140 mmol/min + 20 % (COBRA Toolbox, after Frayn)",v0
+MAR09085,glycerol,all,uptake,0.049,0.147,0.08,0.03,mmol/min,,measured,Glycerol uptake 0.7 umol/kg/min PMID 10831183 to 111 + 36 umol/min PMID 10329980,v0
+MAR09033,NEFA blood pool,all,uptake,0.082,0.35,0.109,0.06,mmol/min,,measured,NEFA uptake 5.5-9.0 umol/100 mL/min PMID 17053033; upper end = sum of the measured sinks (judgement),v0
+LIV_KB,"ketone bodies, total",all,forward,0.149,0.335,0.25,0.05,mmol/min,,measured,Ketone production 206 +- 57 and 294 +- 41 umol/min PMID 2336923,v0
+MAR09132,acetoacetate,all,release,0,0.225,,,mmol/min,,measured,"Part of the ketone total, about equal shares PMID 4430728",v0
+MAR09134,(R)-3-hydroxybutanoate,all,release,0,0.225,0.125,0.03,mmol/min,,measured,"Part of the ketone total, about equal shares PMID 4430728",v0
+MAR09438,urea,all,release,196,285,242,19,umol/kg/h,,measured,Urea production 224 +- 14 and 261 +- 12 umol/kg/h PMID 6742113,v0
+MAR11420,NH4+,all,uptake,0.012,0.12,,,mmol/min,,measured,Net splanchnic 12 umol/min PMID 4042572; ceiling: 1.5 L/min x 80 uM (HMDB),v0
+LIV_AA,"amino acids, total",all,forward,0.143,0.319,0.231,0.044,mmol/min,,measured,Total amino acid uptake 231 +- 44 umol/min PMID 3193901,v0
+MAR09730,albumin,all,release,5.2,16.2,10,2,g/day,69000,measured,Albumin 74 mg/kg/day PMID 10642360 to 13.8 + 2.4 g/day PMID 16443881,v0
+MAR04117,fibrinogen,all,release,1.2,2,1.6,0.2,g/day,300000,measured,Fibrinogen 1.6 +- 0.2 g/day PMID 16443881,v0
+MAR04140,transferrin,all,release,0.42,0.62,0.52,0.05,g/day,79570,measured,Transferrin 7.4 +- 0.7 mg/kg/day PMID 11316861,v0
+MAR04110,apoA-I,all,release,0.46,1.11,0.78,0.16,g/day,28100,measured,ApoA-I 11.2 +- 2.3 mg/kg/day PMID 10428988,v0
+MAR04104,antitrypsin,all,release,0.92,1.49,1.2,0.25,g/day,52000,measured,"Antitrypsin: 0.26-0.28 of the plasma pool per day PMID 301079, 307478 x 3 L x 1.48 +- 0.30 g/L PMID 10562938",v0
+MAR09049,VLDL,all,release,0.0087,0.108,0.054,0.035,mmol TAG/min,,measured,VLDL-TAG 2.9 umol/L/min x 3 L PMID 12475756 to 78 + 30 umol/min PMID 22752024; 10385 TAG per particle,v0
+MAR09075,urate,all,release,0,0.872,,,g/day,168.1,measured,Uric acid turnover 612-872 mg/day PMID 1117839,v0
+MAR09285,cholesterol,all,release,-0.6,0.6,,,g/day,386.65,measured,Biliary cholesterol 600 mg/day PMID 8704015,v0
+MAR09281,glycocholate,all,release,0,0.202,,,g/day,450,measured,Bile acid synthesis: 17.6 mg/day is 8.7 % of the total PMID 10393204,v0
+MAR09282,taurocholate,all,release,0,0.202,,,g/day,450,measured,Bile acid synthesis: 17.6 mg/day is 8.7 % of the total PMID 10393204,v0
+MAR09283,glycochenodeoxycholate,all,release,0,0.202,,,g/day,450,measured,Bile acid synthesis: 17.6 mg/day is 8.7 % of the total PMID 10393204,v0
+MAR09284,taurochenodeoxycholate,all,release,0,0.202,,,g/day,450,measured,Bile acid synthesis: 17.6 mg/day is 8.7 % of the total PMID 10393204,v0
+MAR04145,citrate synthase,all,forward,0.35,0.51,0.43,0.04,umol/g wet/min,,measured,TCA flux 0.43 +- 0.04 umol/g wet/min PMID 24317120,v0
+MAR04143,pyruvate carboxylase,all,forward,0.38,0.82,0.6,0.11,umol/g wet/min,,measured,Anaplerosis 0.60 +- 0.11 umol/g wet/min PMID 24317120,v0
+MAR03964,ATP hydrolysis,all,forward,0.34,1.48,,,mmol/gDW/h,,judgement,"ATP for pumps, contraction and protein turnover: 45-100 % of the ATP made from O2; shares from PMID 9234964",v0
+MAR13082,biomass,all,forward,0,0,,,mmol/gDW/h,,judgement,Adult hepatocytes do not grow: secretion and maintenance replace biomass,v0
+MAR00006,"lipoprotein lipase, VLDL",all,forward,0,0,,,mmol/gDW/h,,judgement,"Lipoprotein lipase works on capillaries, not in the hepatocyte (LPL 0.7 nTPM in liver, HPA v26)",v0
+MAR00007,"triacylglycerol lipase, extracellular",all,forward,0,0,,,mmol/gDW/h,,judgement,"Lipoprotein lipase works on capillaries, not in the hepatocyte (LPL 0.7 nTPM in liver, HPA v26)",v0
+MAR00008,"diacylglycerol lipase, extracellular",all,forward,0,0,,,mmol/gDW/h,,judgement,"Lipoprotein lipase works on capillaries, not in the hepatocyte (LPL 0.7 nTPM in liver, HPA v26)",v0
+MAR06627,"pyruvate kinase, dTDP",all,forward,0,,,,mmol/gDW/h,,judgement,The dTDP copy of pyruvate kinase is reversible: it makes PEP from pyruvate and skips PEPCK; the other copies are irreversible,v0
+MAR20070,sedoheptulose bisphosphatase,all,forward,0,0,,,mmol/gDW/h,,judgement,"Has no gene and skips FBPase; in mammals it is a side activity of FBPase PMID 20624, 212415",v0
+MAR13087,cis-aconitate decarboxylase,all,forward,0,0,,,mmol/gDW/h,,judgement,ACOD1 has 0.0 nTPM in liver (HPA v26),v0
+MAR04681,phenylalanine decarboxylase,all,forward,0,0,,,mmol/gDW/h,,judgement,Phenylacetate comes from gut microbes PMID 32142679,v0
+MAR09066,arginine,all,release,-114,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09038,histidine,all,release,-131,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09041,lysine,all,release,-179,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09042,methionine,all,release,-30,30,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09045,tryptophan,all,release,-54.5,54.5,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09067,glycine,all,release,-325,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09069,serine,all,release,-160,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09044,threonine,all,release,-128,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: Psychogios 2011 PMC3040193; net uptake measured PMID 3193901, 17209193",v0
+MAR09070,aspartate,all,release,-21,21,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09071,glutamate,all,release,-97,97,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09062,asparagine,all,release,-82,82,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09063,glutamine,all,release,-620,620,,,"plasma uM, 25 % of flow",,judgement,Plasma: PMID 2377079,v0
+MAR09039,isoleucine,all,release,-61,61,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09040,leucine,all,release,-99,99,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09068,proline,all,release,-198,198,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09046,valine,all,release,-212,212,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09065,cysteine,all,release,-33.5,33.5,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09363,cystine,all,release,-63,63,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09201,citrulline,all,release,-55,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: HMDB blood table of the COBRA Toolbox; net uptake measured PMID 3193901, 17209193",v0
+MAR09087,ornithine,all,release,-67,67,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09418,taurine,all,release,-50,0,,,"plasma uM, 25 % of flow",,judgement,"Plasma: HMDB blood table of the COBRA Toolbox; net uptake measured PMID 3193901, 17209193",v0
+MAR09133,pyruvate,all,release,-64,64,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09086,acetate,all,release,-42,42,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09083,choline,all,release,-14.5,14.5,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09286,citrate,all,release,-114,114,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09341,betaine,all,release,-72,72,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09848,dimethylglycine,all,release,-3.7,3.7,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09292,L-carnitine,all,release,-45.7,45.7,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09920,O-acetylcarnitine,all,release,-5.5,5.5,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09361,inositol,all,release,-23,23,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09358,hypoxanthine,all,release,-8,8,,,"plasma uM, 25 % of flow",,judgement,Plasma: HMDB blood table of the COBRA Toolbox,v0
+MAR09318,formate,all,release,-33,33,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09351,GSH,all,release,-4,4,,,"plasma uM, 25 % of flow",,judgement,Plasma: HMDB blood table of the COBRA Toolbox,v0
+MAR09378,nicotinamide,all,release,-0.45,0.45,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09074,sulfate,all,release,-300,300,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09072,Pi,all,release,-1100,1100,,,"plasma uM, 25 % of flow",,judgement,Plasma: Psychogios 2011 PMC3040193,v0
+MAR09852,guanidinoacetate,all,uptake,0,2.4,,,"plasma uM, all of flow",,judgement,"Kidney to liver, plasma 2.4 uM PMID 17928413",v0
+MAR09290,creatine,all,release,0,2.4,,,"plasma uM, all of flow",,judgement,Made from guanidinoacetate PMID 17928413,v0
+MAR09035,linoleate,all,uptake,0,84,,,"plasma uM, 25 % of flow",,judgement,Essential; plasma 84 uM PMC3040193,v0
+MAR09036,linolenate,all,uptake,0,34.3,,,"plasma uM, 25 % of flow",,judgement,Essential; up to 34 uM (HMDB),v0
+MAR09047,H2O,all,release,-2,2,,,mmol/gDW/h,,judgement,Not limiting,v0
+MAR09079,H+,all,release,-1,1,,,mmol/gDW/h,,judgement,Not limiting,v0
+MAR09058,CO2,all,release,0,1,,,mmol/gDW/h,,judgement,Free; HCO3- closed so that CO2 carries the net flux,v0
+MAR08539,PAH,healthy,forward,1.6,7.385,3,0.7,umol/min,,measured,Splanchnic hydroxylation 3.0 +- 0.7 umol/min PMID 10655515; upper end 6.33 umol/kg/h in the whole body PMID 9637722,v0
+MAR08539,PAH,mild,forward,0.95,5.3,,,umol/kg/h,,judgement,"Between classic PKU (0.95 umol/kg/h PMID 9637722) and the highest residual hydroxylation in mild PKU, 5.3 PMID 2365821",v0
+MAR08539,PAH,pku,forward,0.0481,0.95,0.4,0.2,umol/kg/h,,measured,"Classic PKU, whole body 0.13-0.95 umol/kg/h PMID 9637722; lower end x 0.37, the share of the liver",v0
+MAR09043,phenylalanine,healthy,uptake,7.1,11.9,9.5,1.2,umol/min,,measured,Splanchnic uptake 9.5 +- 1.2 umol/min PMID 10655515,v0
+MAR09043,phenylalanine,mild,uptake,4,20.0666666666667,,,umol/min,,judgement,"Healthy uptake PMID 10655515 plus the transaminase capacity, 7 umol/kg/h; no measurement in PKU",v0
+MAR09043,phenylalanine,pku,uptake,4,29.05,,,umol/min,,judgement,"Healthy uptake PMID 10655515 plus the transaminase capacity, 14.7 umol/kg/h; no measurement in PKU",v0
+MAR09064,tyrosine,healthy,uptake,11.7,16.9,14.3,1.3,umol/min,,measured,Splanchnic uptake 14.3 +- 1.3 umol/min PMID 10655515,v0
+MAR09064,tyrosine,mild,uptake,9.74390625,14.07453125,,,umol/min,,judgement,"Splanchnic uptake 14.3 +- 1.3 umol/min PMID 10655515; x 53.3/64, the ratio of plasma tyrosine PMID 10870846",v0
+MAR09064,tyrosine,pku,uptake,7.51359375,10.85296875,9.18328125,0.83484375,umol/min,,judgement,"Splanchnic uptake 14.3 +- 1.3 umol/min PMID 10655515; x 41.1/64, the ratio of plasma tyrosine PMID 10870846",v0
+MAR06725,phenylalanine transamination,healthy,forward,0,1.3,0.65,0.325,umol/kg/h,,judgement,"Vmax 0.063 mmol/L/h, Km 1.37 mM PMC8298439 at plasma Phe 0.06 mM; the liver takes half of the whole-body rate, sd half of that (judgement)",v0
+MAR11438,phenylpyruvate,healthy,release,0,1.3,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR10440,phenyllactate,healthy,release,0,1.3,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR11440,2-hydroxyphenylacetate,healthy,release,0,1.3,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR06725,phenylalanine transamination,mild,forward,0,7,3.5,1.75,umol/kg/h,,judgement,"Vmax 0.063 mmol/L/h, Km 1.37 mM PMC8298439 at plasma Phe 0.4 mM; the liver takes half of the whole-body rate, sd half of that (judgement)",v0
+MAR11438,phenylpyruvate,mild,release,0,7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR10440,phenyllactate,mild,release,0,7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR11440,2-hydroxyphenylacetate,mild,release,0,7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR06725,phenylalanine transamination,pku,forward,0,14.7,7.35,3.675,umol/kg/h,,judgement,"Vmax 0.063 mmol/L/h, Km 1.37 mM PMC8298439 at plasma Phe 1.2 mM; the liver takes half of the whole-body rate, sd half of that (judgement)",v0
+MAR11438,phenylpyruvate,pku,release,0,14.7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR10440,phenyllactate,pku,release,0,14.7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR11440,2-hydroxyphenylacetate,pku,release,0,14.7,,,umol/kg/h,,judgement,At most the transamination flux,v0
+MAR01616,"phenylalanine transaminase, mitochondrial",all,forward,0,0,,,mmol/gDW/h,,judgement,Closed so that the rate is counted once,v0
+MAR10439,phenylacetate,healthy,uptake,0,4,,,"plasma uM, 25 % of flow",,judgement,"Made by gut microbes, conjugated in the liver PMID 32142679",v0
+MAR09391,phenylacetylglutamine,healthy,release,0,4,,,"plasma uM, 25 % of flow",,judgement,Plasma up to 4 uM (HMDB),v0
+MAR10439,phenylacetate,mild,uptake,0,10.4,,,"plasma uM, 25 % of flow",,judgement,"Made by gut microbes, conjugated in the liver PMID 32142679; x 2.6 in PKU PMC10343293",v0
+MAR09391,phenylacetylglutamine,mild,release,0,10.4,,,"plasma uM, 25 % of flow",,judgement,Plasma up to 4 uM (HMDB); x 2.6 in PKU PMC10343293,v0
+MAR10439,phenylacetate,pku,uptake,0,10.4,,,"plasma uM, 25 % of flow",,judgement,"Made by gut microbes, conjugated in the liver PMID 32142679; x 2.6 in PKU PMC10343293",v0
+MAR09391,phenylacetylglutamine,pku,release,0,10.4,,,"plasma uM, 25 % of flow",,judgement,Plasma up to 4 uM (HMDB); x 2.6 in PKU PMC10343293,v0
+MAR09010,4-hydroxyphenylpyruvate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
+MAR10184,4-hydroxyphenyllactate,all,release,0,1,,,"plasma uM, 25 % of flow",,judgement,Plasma 1 uM (HMDB),v0
