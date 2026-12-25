@@ -184,3 +184,144 @@ def mat_mets(path):
     from pku_wbm.io.matlab import load_mat_model
 
     return list(load_mat_model(path).mets)
+
+
+# ---------------------------------------------------------------- S2: the sampler on bodies with known moments
+
+def decimals(x, k=2):
+    return np.array([float(f"{y:.{k}g}") for y in np.atleast_1d(np.asarray(x, dtype=float))])
+
+
+def disguise(S, l, u, rng):
+    """The same body behind exact decimals: units over nine orders of magnitude, 30 % of the fluxes split in two steps, half of the
+    rows mixed with others, rows rescaled, everything permuted. Returns matrix, bounds, where the fluxes went, and units."""
+    S = sp.csc_matrix(S)
+    m, n = S.shape
+    unit = decimals(10 ** rng.uniform(-3, 6, n))
+    pick = np.flatnonzero(rng.random(n) < 0.3)
+    q = len(pick)
+    c = decimals(10 ** rng.uniform(-1, 1, q))
+    l1, u1 = l / unit, u / unit
+    A = (S @ sp.diags(unit)).tolil()
+    W = sp.lil_matrix((m, q))
+    for a, j in enumerate(pick):
+        W[:, a] = A[:, [j]].toarray() * c[a]
+        A[:, j] = 0
+    E = sp.csc_matrix((np.ones(q), (np.arange(q), pick)), shape=(q, n))
+    B = sp.csr_matrix(sp.bmat([[A.tocsc(), W.tocsc()], [E, -sp.diags(c)]]))
+    M = B.shape[0]
+    order = rng.permutation(M)
+    src, dst = order[: M // 2], order[M // 2: 2 * (M // 2)]
+    B = B + sp.csr_matrix((rng.choice([-2.0, -1.0, 1.0, 2.0, 3.0], M // 2), (dst, src)), shape=(M, M)) @ B
+    B = sp.csc_matrix(sp.diags(10.0 ** rng.integers(-2, 3, M)) @ B)
+    B.data = decimals(B.data, 8)
+    B.eliminate_zeros()
+    big = np.full(q, 1e6 * max(np.abs(u1).max(), 1))
+    p = rng.permutation(n + q)
+    return B[:, p], np.r_[l1, np.where(l[pick] >= 0, 0.0, -big)][p], np.r_[u1, big][p], np.argsort(p)[:n], unit
+
+
+def box(n):
+    w = decimals(10 ** np.linspace(-6, 3, n))
+    S = rows_to_matrix([{i: 1, n + i: -1} for i in range(n)], 2 * n)
+    return S, np.zeros(2 * n), np.r_[w, w], np.r_[w, w] / 2, np.r_[w, w] ** 2 / 3, n
+
+
+def simplex(n, total=0.037):
+    S = rows_to_matrix([{**{i: 1 for i in range(n)}, n: -1}], n + 1)
+    return (S, np.r_[np.zeros(n), total], np.r_[np.full(n, 2 * total), total], np.full(n + 1, total / n),
+            np.full(n + 1, 2 * total**2 / n / (n + 1)), n - 1)
+
+
+def slab(n, m, c, eps):
+    "Simplex with the sum of its first m fluxes inside [c, c + eps]; moments by quadrature over that sum."
+    S = rows_to_matrix([{**{i: 1 for i in range(n)}, n: -1}, {**{i: 1 for i in range(m)}, n + 1: -1}], n + 2)
+    s = np.linspace(c, c + eps, 20001)
+    f = (m - 1) * np.log(s) + (n - m - 1) * np.log1p(-s)
+    f = np.exp(f - f.max())
+    f[[0, -1]] *= 0.5
+    f /= f.sum()
+    E = lambda g: (f * g).sum()
+    first = np.r_[np.full(m, E(s) / m), np.full(n - m, E(1 - s) / (n - m)), 1, E(s)]
+    second = np.r_[np.full(m, 2 * E(s * s) / (m * (m + 1))), np.full(n - m, 2 * E((1 - s) ** 2) / ((n - m) * (n - m + 1))), 1, E(s * s)]
+    return S, np.r_[np.zeros(n), 1, c], np.r_[np.full(n, 2.0), 1, c + eps], first, second, n - 1
+
+
+@pytest.mark.parametrize("body, room", [
+    (box(1000), 1e-5), (simplex(1000), 1e-5), (slab(1000, 400, 0.3, 1e-6), 1e-9), (slab(400, 150, 0.3, 0.02), 1e-5),
+], ids=["box", "simplex", "thin slab", "slab"])
+def test_known_moments(body, room):
+    from pku_wbm.sampling import sparse_chr as sc
+
+    S, l, u, first, second, dimension = body
+    B, lb, ub, at, unit = disguise(S, l, u, np.random.default_rng(1))
+    p = pt.prepare(B, lb, ub, room=room)
+    assert p.dimension == dimension and p.proof
+    r = sc.sample(p, threads=THREADS)
+    assert r.failed == []
+    x = r.v[at] * unit[:, None]
+    ok = x.std(1) > 1e-9 * np.abs(x).max(1)
+    for power, expected in ((1, first), (2, second)):
+        by_chain = (x[ok] ** power).reshape(ok.sum(), -1, 64).mean(1)
+        z = (by_chain.mean(1) - expected[ok]) / (by_chain.std(1, ddof=1) / 8)
+        assert 0.9 < np.sqrt(np.mean(z**2)) < 1.1
+
+
+def test_threads_and_kernels_give_the_same_bytes(monkeypatch):
+    from pku_wbm.sampling import kernel, sparse_chr as sc
+
+    p = pt.prepare(*cobra_body("textbook.xml.gz"))
+    run = lambda **kw: sc.sample(p, draws=1024, burn=100, thin=5, longer=0, **kw).v
+    a = run(threads=1)
+    assert np.array_equal(a, run(threads=3)) and not np.array_equal(a, run(threads=1, seed=2))
+    if kernel.get_kernel().name == "c++":
+        monkeypatch.setattr(sc, "get_kernel", kernel.fallback)
+        assert np.array_equal(a, run(threads=2))
+
+
+def test_kernel_handles_more_than_65536_groups():
+    from pku_wbm.sampling import kernel
+
+    n = 70000
+    width = 1 + np.arange(n) / n
+    ptr = np.arange(n + 1, dtype=np.int64)
+    x = np.full((n, 8), 0.25)
+    state = np.random.default_rng(0).integers(1, 2**63, 8).astype(np.uint64)
+    mean = np.zeros(n)
+    for _ in range(200):
+        kernel.get_kernel().sweeps(x, np.zeros(10, dtype=np.int64), n, ptr, ptr[1:].copy(), np.arange(n, dtype=np.uint32), np.ones(n),
+                                   np.stack([np.zeros(n), width], 1).copy(), state)
+        mean += x.mean(1) / 200
+    error = 2 * mean / width - 1
+    assert max(np.sqrt(np.mean(e**2)) for e in (error[:65536], error[65536:])) < 0.02
+
+
+def test_a_library_is_compiled_once_and_whole(tmp_path, monkeypatch):
+    import shutil
+
+    from pku_wbm.sampling import kernel
+
+    if shutil.which("g++") is None:
+        pytest.skip("no compiler")
+    monkeypatch.setenv("PKU_WBM_CACHE", str(tmp_path))
+    first = kernel.library()
+    stamp = first.stat().st_mtime_ns
+    assert kernel.library() == first and first.stat().st_mtime_ns == stamp
+    assert [f.name for f in tmp_path.iterdir()] == [first.name]
+
+
+@pytest.mark.data
+@pytest.mark.slow
+def test_liver_healthy_and_pku_are_independent():
+    from pku_wbm.sampling import sparse_chr as sc
+
+    draws = []
+    for case in ("avg_healthy", "avg_pku"):
+        k = liver_case(case)
+        r = sc.sample(pt.prepare(k.S, k.lb, k.ub, k.ids), seed=1, threads=THREADS)
+        assert r.failed == [], r.checks
+        draws.append(r.v)
+    ok = np.logical_and(*(v.std(1) > 1e-9 for v in draws))
+    a, b = ((v[ok] - v[ok].mean(1, keepdims=True)) / v[ok].std(1, keepdims=True) for v in draws)
+    c = (a * b).mean(1)
+    assert np.sqrt(np.mean(c**2)) < 0.015 and np.abs(c).max() < 0.06

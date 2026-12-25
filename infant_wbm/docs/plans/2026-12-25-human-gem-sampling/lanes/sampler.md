@@ -34,7 +34,9 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 - [x] S1 `polytope.py`: dimensions 24, 582, 2,758 (twice), 4,207, 4,624 and 4,563, all proved in rational arithmetic; 24 tests pass.
       The liver takes 2.5 s with one thread (programs 0.6, elimination 1.4, proof 0.6)
-- [ ] S2 `_sweeps.cpp`, `sparse_chr.py`
+- [x] S2 `_sweeps.cpp`, `kernel.py` (compiles it, Numba fallback), `sparse_chr.py`. Healthy liver, 3 threads: 26 s, effective
+      draws of the slowest flux 6,663, largest R-hat 1.0045, same SHA-256 with 1 and with 3 threads. Box, simplex and two slabs
+      (400 to 1,000 dimensions, disguised) give standardised errors inside 0.9 to 1.1; healthy and PKU are independent
 - [ ] S3 `loops.py`
 - [ ] S4 `diagnostics.py`, and `run.py` (`run_unit`), which the campaign calls. **Phase 3 waits for S1 to S4: do them first and fast**
 - [ ] S5 `billiard.py`
@@ -44,13 +46,16 @@ Tasks S1 to S7 of section 8 in [README.md](../README.md), in the order of the li
 
 ## Next step
 
-S2: `_sweeps.cpp` and `sparse_chr.py`, on `polytope.Problem`.
+S3: `loops.py`.
 
 ## Decisions
 
 - `polytope.prepare` returns a `Problem`; its `basis` is centred at the interior point, and the sampler asks for others with
   `problem.recentred(point)`. The proof runs once, in `prepare`: a later basis changes the centre, not the theorem.
 - Numba functions use `cache=True` and are compiled at the first call, never during an import.
+- `kernel.py` is a file of its own (not in section 9.3). It compiles with `-ffp-contract=off` and the Numba version uses a true
+  fused multiply-add, so both kernels give the same bits. `PKU_WBM_KERNEL=numba` forces the fallback.
+- Half of the chains (32) start next to vertices, each at its own one, as in the prototype.
 - Recon3D itself (4,861) is not tested: the model is not on this disk. The project's reduced one (4,207) is.
 
 ## Open problems
